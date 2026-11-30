@@ -13,7 +13,7 @@ namespace ExpenseTrackerAPI.Repositories
             _connectionString = configuration.GetConnectionString("DefaultConnection")!;
         }
 
-        public async Task<List<TransactionDto>> GetAllAsync(int? categoryId, string? search, string? paymentMethod)
+        public async Task<List<TransactionDto>> GetAllAsync(int? categoryId, string? search, string? paymentMethod, DateTime? startDate, DateTime? endDate)
         {
             var list = new List<TransactionDto>();
             using var conn = new SqlConnection(_connectionString);
@@ -24,6 +24,8 @@ namespace ExpenseTrackerAPI.Repositories
             cmd.Parameters.AddWithValue("@CategoryID", (object?)categoryId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Search", string.IsNullOrWhiteSpace(search) ? DBNull.Value : search.Trim());
             cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(paymentMethod) ? DBNull.Value : paymentMethod.Trim());
+            cmd.Parameters.AddWithValue("@StartDate", (object?)startDate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@EndDate", (object?)endDate ?? DBNull.Value);
 
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())

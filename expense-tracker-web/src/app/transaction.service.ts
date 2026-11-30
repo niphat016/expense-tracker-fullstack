@@ -15,7 +15,13 @@ export class TransactionService {
         return this.http.get<Category[]>(`${this.baseUrl}/Category`);
     }
 
-    getTransactions(categoryId: number | null, search: string, paymentMethod: string): Observable<Transaction[]> {
+    getTransactions(
+        categoryId: number | null,
+        search: string,
+        paymentMethod: string,
+        startDate: string,
+        endDate: string
+    ): Observable<Transaction[]> {
         let params = new HttpParams();
         if (categoryId !== null && categoryId !== undefined && categoryId !== 0) {
             params = params.set('categoryId', categoryId.toString());
@@ -25,6 +31,12 @@ export class TransactionService {
         }
         if (paymentMethod.trim()) {
             params = params.set('paymentMethod', paymentMethod.trim());
+        }
+        if (startDate) {
+            params = params.set('startDate', startDate);
+        }
+        if (endDate) {
+            params = params.set('endDate', endDate);
         }
         return this.http.get<Transaction[]>(this.apiUrl, { params });
     }

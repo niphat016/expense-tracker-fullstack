@@ -104,6 +104,10 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
           <option value="บัตรเครดิต">บัตรเครดิต</option>
         </select>
 
+        <!-- ตัวกรองช่วงวันที่ -->
+        <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event); loadData()" title="วันที่เริ่มต้น" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #ced4da; font-size: 14px;">
+        <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event); loadData()" title="วันที่สิ้นสุด" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #ced4da; font-size: 14px;">
+
         <!-- ช่องค้นหารายละเอียด -->
         <input type="text" 
                [ngModel]="searchKeyword()" 
@@ -111,7 +115,7 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
                placeholder="ค้นหาจากรายละเอียด (เช่น กาแฟ)..." 
                style="padding: 7px 12px; border-radius: 6px; border: 1px solid #ced4da; flex: 1; min-width: 180px; font-size: 14px;">
 
-        @if (filterCategoryId() !== null || filterPaymentMethod() !== '' || searchKeyword().trim() !== '') {
+        @if (filterCategoryId() !== null || filterPaymentMethod() !== '' || searchKeyword().trim() !== '' || filterStartDate() !== '' || filterEndDate() !== '') {
           <button (click)="clearFilter()" style="padding: 7px 14px; background: #6c757d; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
             ล้างตัวกรอง
           </button>
@@ -221,6 +225,8 @@ export class App implements OnInit {
 
   filterCategoryId = signal<number | null>(null);
   filterPaymentMethod = signal<string>('');
+  filterStartDate = signal<string>('');
+  filterEndDate = signal<string>('');
   searchKeyword = signal<string>('');
   editingId = signal<number | null>(null);
 
@@ -251,7 +257,13 @@ export class App implements OnInit {
 
   loadData() {
     this.transactionService
-      .getTransactions(this.filterCategoryId(), this.searchKeyword(), this.filterPaymentMethod())
+      .getTransactions(
+        this.filterCategoryId(),
+        this.searchKeyword(),
+        this.filterPaymentMethod(),
+        this.filterStartDate(),
+        this.filterEndDate()
+      )
       .subscribe(res => {
         this.transactions.set(res);
       });
@@ -261,6 +273,8 @@ export class App implements OnInit {
     this.filterCategoryId.set(null);
     this.filterPaymentMethod.set('');
     this.searchKeyword.set('');
+    this.filterStartDate.set('');
+    this.filterEndDate.set('');
     this.loadData();
   }
 

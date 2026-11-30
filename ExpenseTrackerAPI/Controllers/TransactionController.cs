@@ -17,9 +17,14 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] int? categoryId, [FromQuery] string? search, [FromQuery] string? paymentMethod)
+        public async Task<IActionResult> GetAll(
+            [FromQuery] int? categoryId, 
+            [FromQuery] string? search, 
+            [FromQuery] string? paymentMethod, 
+            [FromQuery] DateTime? startDate, 
+            [FromQuery] DateTime? endDate)
         {
-            var result = await _service.GetAllTransactionsAsync(categoryId, search, paymentMethod);
+            var result = await _service.GetAllTransactionsAsync(categoryId, search, paymentMethod, startDate, endDate);
             return Ok(result);
         }
 

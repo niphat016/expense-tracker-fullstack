@@ -13,9 +13,9 @@ namespace ExpenseTrackerAPI.Services
             _repository = repository;
         }
 
-        public async Task<List<TransactionDto>> GetAllTransactionsAsync(int? categoryId, string? search, string? paymentMethod)
+        public async Task<List<TransactionDto>> GetAllTransactionsAsync(int? categoryId, string? search, string? paymentMethod, DateTime? startDate, DateTime? endDate)
         {
-            return await _repository.GetAllAsync(categoryId, search, paymentMethod);
+            return await _repository.GetAllAsync(categoryId, search, paymentMethod, startDate, endDate);
         }
 
         public async Task CreateTransactionAsync(TransactionRequest req)

@@ -1,0 +1,25 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.angular/
+bin/
+obj/
+publish_out/
+
+# IDE & OS files
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
+.DS_Store
+Thumbs.db
+
+# Uploaded slip & item images (keep folder via .gitkeep)
+ExpenseTrackerAPI/wwwroot/uploads/*
+!ExpenseTrackerAPI/wwwroot/uploads/.gitkeep
+
+# Local environment / secrets
+.env
+.env.*
+appsettings.Local.json

@@ -16,7 +16,7 @@ export interface AuthResponse {
 export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
-  private authUrl = `${environment.apiBaseUrl}/Auth`;
+  private authUrl = `${environment.apiUrl}/Auth`;
 
   private readonly TOKEN_KEY = 'et_jwt_token';
   private readonly USERNAME_KEY = 'et_username';

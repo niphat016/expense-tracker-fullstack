@@ -56,19 +56,37 @@ BEGIN
         Amount        DECIMAL(10, 2) NOT NULL,
         CreatedDate   DATETIME NOT NULL DEFAULT GETDATE(),
         PaymentMethod NVARCHAR(50) NOT NULL DEFAULT N'เงินสด',
+        ImageUrl      NVARCHAR(500) NULL,
+        SlipUrl       NVARCHAR(500) NULL,
         CONSTRAINT FK_Transaction_Category FOREIGN KEY (CategoryID) REFERENCES dbo.T_Category(CategoryID),
         CONSTRAINT FK_Transaction_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID)
     );
 END
-ELSE IF COL_LENGTH('dbo.T_Transaction', 'UserID') IS NULL
+ELSE
 BEGIN
-    ALTER TABLE dbo.T_Transaction ADD UserID INT NULL;
-    -- ผูก Foreign Key หากยังไม่มี
-    IF OBJECT_ID(N'dbo.FK_Transaction_User', N'F') IS NULL
+    IF COL_LENGTH('dbo.T_Transaction', 'UserID') IS NULL
     BEGIN
-        ALTER TABLE dbo.T_Transaction WITH NOCHECK
-        ADD CONSTRAINT FK_Transaction_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID);
+        ALTER TABLE dbo.T_Transaction ADD UserID INT NULL;
+        IF OBJECT_ID(N'dbo.FK_Transaction_User', N'F') IS NULL
+        BEGIN
+            ALTER TABLE dbo.T_Transaction WITH NOCHECK
+            ADD CONSTRAINT FK_Transaction_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID);
+        END
     END
+
+    IF COL_LENGTH('dbo.T_Transaction', 'ImageUrl') IS NULL
+    BEGIN
+        ALTER TABLE dbo.T_Transaction ADD ImageUrl NVARCHAR(500) NULL;
+    END
+
+    IF COL_LENGTH('dbo.T_Transaction', 'SlipUrl') IS NULL
+    BEGIN
+        ALTER TABLE dbo.T_Transaction ADD SlipUrl NVARCHAR(500) NULL;
+    END
+
+    -- แปลงคอลัมน์เป็น NVARCHAR เพื่อรองรับภาษาไทย (Unicode) โดยไม่ทำให้ข้อมูลเก่าหาย
+    ALTER TABLE dbo.T_Transaction ALTER COLUMN Description NVARCHAR(255) NULL;
+    ALTER TABLE dbo.T_Transaction ALTER COLUMN PaymentMethod NVARCHAR(50) NULL;
 END
 GO
 
@@ -96,13 +114,15 @@ BEGIN
         t.Description,
         t.Amount,
         t.CategoryID,
-        t.PaymentMethod
+        t.PaymentMethod,
+        t.ImageUrl,
+        t.SlipUrl
     FROM dbo.T_Transaction AS t
     INNER JOIN dbo.T_Category AS c ON t.CategoryID = c.CategoryID
     WHERE t.UserID = @UserID
       AND (@CategoryID IS NULL OR t.CategoryID = @CategoryID)
-      AND (@Search IS NULL OR @Search = N'' OR t.Description LIKE N'%' + @Search + N'%')
-      AND (@PaymentMethod IS NULL OR @PaymentMethod = N'' OR t.PaymentMethod = @PaymentMethod)
+      AND (NULLIF(LTRIM(RTRIM(@Search)), N'') IS NULL OR t.Description LIKE N'%' + LTRIM(RTRIM(@Search)) + N'%')
+      AND (NULLIF(LTRIM(RTRIM(@PaymentMethod)), N'') IS NULL OR t.PaymentMethod = LTRIM(RTRIM(@PaymentMethod)))
       AND (@StartDate IS NULL OR t.TransDate >= @StartDate)
       AND (@EndDate IS NULL OR t.TransDate <= @EndDate)
     ORDER BY t.TransDate DESC, t.TransID DESC;
@@ -114,15 +134,17 @@ CREATE OR ALTER PROCEDURE dbo.sp_AddTransaction
     @UserID        INT,
     @TransDate     DATE,
     @CategoryID    INT,
-    @Description   NVARCHAR(255),
+    @Description   NVARCHAR(255) = NULL,
     @Amount        DECIMAL(10, 2),
-    @PaymentMethod NVARCHAR(50)
+    @PaymentMethod NVARCHAR(50) = N'เงินสด',
+    @ImageUrl      NVARCHAR(500) = NULL,
+    @SlipUrl       NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    INSERT INTO dbo.T_Transaction (UserID, TransDate, CategoryID, Description, Amount, PaymentMethod)
-    VALUES (@UserID, @TransDate, @CategoryID, @Description, @Amount, @PaymentMethod);
+    INSERT INTO dbo.T_Transaction (UserID, TransDate, CategoryID, Description, Amount, PaymentMethod, ImageUrl, SlipUrl)
+    VALUES (@UserID, @TransDate, @CategoryID, @Description, @Amount, @PaymentMethod, @ImageUrl, @SlipUrl);
 END;
 GO
 
@@ -132,9 +154,11 @@ CREATE OR ALTER PROCEDURE dbo.sp_UpdateTransaction
     @UserID        INT,
     @TransDate     DATE,
     @CategoryID    INT,
-    @Description   NVARCHAR(255),
+    @Description   NVARCHAR(255) = NULL,
     @Amount        DECIMAL(10, 2),
-    @PaymentMethod NVARCHAR(50)
+    @PaymentMethod NVARCHAR(50) = N'เงินสด',
+    @ImageUrl      NVARCHAR(500) = NULL,
+    @SlipUrl       NVARCHAR(500) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -145,7 +169,9 @@ BEGIN
         CategoryID    = @CategoryID,
         Description   = @Description,
         Amount        = @Amount,
-        PaymentMethod = @PaymentMethod
+        PaymentMethod = @PaymentMethod,
+        ImageUrl      = @ImageUrl,
+        SlipUrl       = @SlipUrl
     WHERE TransID = @TransID AND UserID = @UserID;
 END;
 GO

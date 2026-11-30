@@ -7,6 +7,8 @@ export interface Transaction {
     amount: number;
     categoryID: number;
     paymentMethod: string;
+    imageUrl?: string | null;
+    slipUrl?: string | null;
 }
 
 export interface TransactionRequest {
@@ -15,6 +17,8 @@ export interface TransactionRequest {
     description: string;
     amount: number;
     paymentMethod: string;
+    imageUrl?: string | null;
+    slipUrl?: string | null;
 }
 
 export interface Category {
@@ -35,6 +39,7 @@ export interface SlipParseResult {
     description: string;
     categoryId: number | null;
     paymentMethod: string;
+    slipUrl?: string | null;
     rawText: string;
     engine: string;
 }

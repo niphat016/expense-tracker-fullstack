@@ -11,6 +11,8 @@ namespace ExpenseTrackerAPI.Models
         public decimal Amount { get; set; }
         public int CategoryID { get; set; }
         public string PaymentMethod { get; set; } = "เงินสด";
+        public string? ImageUrl { get; set; }
+        public string? SlipUrl { get; set; }
     }
 
     // กล่องข้อมูลสำหรับรับค่าจากหน้าเว็บตอนเพิ่ม/แก้ไข
@@ -21,6 +23,8 @@ namespace ExpenseTrackerAPI.Models
         public string? Description { get; set; }
         public decimal Amount { get; set; }
         public string? PaymentMethod { get; set; }
+        public string? ImageUrl { get; set; }
+        public string? SlipUrl { get; set; }
     }
 
     // กล่องข้อมูลสำหรับยอดสรุป 3 ช่องด้านบน
@@ -47,6 +51,7 @@ namespace ExpenseTrackerAPI.Models
         public string Description { get; set; } = string.Empty;
         public int? CategoryId { get; set; }
         public string PaymentMethod { get; set; } = "โอนจ่าย";
+        public string? SlipUrl { get; set; }
         public string RawText { get; set; } = string.Empty;
         public string Engine { get; set; } = string.Empty;
     }

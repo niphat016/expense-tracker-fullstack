@@ -19,11 +19,11 @@ namespace ExpenseTrackerAPI.Services
 
         public async Task CreateTransactionAsync(int userId, TransactionRequest req)
         {
-            if (req.Amount <= 0)
-                throw new ArgumentException("จำนวนเงินต้องมากกว่า 0 บาท");
-
             if (string.IsNullOrWhiteSpace(req.Description))
-                throw new ArgumentException("กรุณาระบุรายละเอียดรายการ");
+                throw new ArgumentException("กรุณากรอกรายละเอียดรายการ เพื่อให้ง่ายต่อการตรวจสอบย้อนหลัง");
+
+            if (req.Amount <= 0)
+                throw new ArgumentException("กรุณาระบุจำนวนเงินที่มากกว่า 0 บาท");
 
             await _repository.AddAsync(userId, req);
         }
@@ -33,11 +33,11 @@ namespace ExpenseTrackerAPI.Services
             if (id <= 0)
                 throw new ArgumentException("รหัสรายการไม่ถูกต้อง");
 
-            if (req.Amount <= 0)
-                throw new ArgumentException("จำนวนเงินต้องมากกว่า 0 บาท");
-
             if (string.IsNullOrWhiteSpace(req.Description))
-                throw new ArgumentException("กรุณาระบุรายละเอียดรายการ");
+                throw new ArgumentException("กรุณากรอกรายละเอียดรายการ เพื่อให้ง่ายต่อการตรวจสอบย้อนหลัง");
+
+            if (req.Amount <= 0)
+                throw new ArgumentException("กรุณาระบุจำนวนเงินที่มากกว่า 0 บาท");
 
             await _repository.UpdateAsync(userId, id, req);
         }

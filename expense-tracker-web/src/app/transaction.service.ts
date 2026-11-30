@@ -9,7 +9,7 @@ import { Category, SlipParseResult, Transaction, TransactionRequest, Transaction
 })
 export class TransactionService {
     private http = inject(HttpClient);
-    private baseUrl = environment.apiBaseUrl;
+    private baseUrl = environment.apiUrl;
     private apiUrl = `${this.baseUrl}/Transaction`;
 
     getCategories(): Observable<Category[]> {
@@ -62,5 +62,20 @@ export class TransactionService {
         const formData = new FormData();
         formData.append('file', file);
         return this.http.post<SlipParseResult>(`${this.apiUrl}/parse-slip`, formData);
+    }
+
+    uploadImage(file: File): Observable<{ imageUrl: string }> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return this.http.post<{ imageUrl: string }>(`${this.apiUrl}/upload-image`, formData);
+    }
+
+    resolveImageUrl(imageUrl?: string | null): string | null {
+        if (!imageUrl) return null;
+        if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+            return imageUrl;
+        }
+        const hostRoot = this.baseUrl.replace(/\/api\/?$/, '');
+        return `${hostRoot}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
     }
 }

@@ -11,13 +11,24 @@ namespace ExpenseTrackerAPI.Controllers
     [Authorize]
     public class TransactionController : ControllerBase
     {
+        private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".jpg", ".jpeg", ".png", ".webp"
+        };
+
+        private const long MaxImageBytes = 5 * 1024 * 1024;
         private readonly ITransactionService _service;
         private readonly ISlipParserService _slipParserService;
+        private readonly IWebHostEnvironment _env;
 
-        public TransactionController(ITransactionService service, ISlipParserService slipParserService)
+        public TransactionController(
+            ITransactionService service,
+            ISlipParserService slipParserService,
+            IWebHostEnvironment env)
         {
             _service = service;
             _slipParserService = slipParserService;
+            _env = env;
         }
 
         private int GetCurrentUserId()
@@ -75,6 +86,47 @@ namespace ExpenseTrackerAPI.Controllers
         {
             var result = await _slipParserService.ParseSlipAsync(file, cancellationToken);
             return Ok(result);
+        }
+
+        [HttpPost("upload-image")]
+        public async Task<IActionResult> UploadImage(IFormFile? file, CancellationToken cancellationToken)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("กรุณาเลือกไฟล์รูปภาพที่ต้องการแนบ");
+
+            if (file.Length > MaxImageBytes)
+                throw new ArgumentException("ขนาดรูปภาพต้องไม่เกิน 5 MB");
+
+            var ext = Path.GetExtension(file.FileName);
+            if (string.IsNullOrWhiteSpace(ext) || !AllowedImageExtensions.Contains(ext))
+                throw new ArgumentException("รองรับเฉพาะไฟล์รูปภาพ (.jpg, .jpeg, .png, .webp) เท่านั้น");
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, cancellationToken);
+            var bytes = ms.ToArray();
+
+            if (!HasValidImageSignature(bytes))
+                throw new ArgumentException("ไฟล์ที่อัปโหลดไม่ใช่ไฟล์รูปภาพที่ถูกต้อง");
+
+            var webRoot = _env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot");
+            var uploadsDir = Path.Combine(webRoot, "uploads");
+            Directory.CreateDirectory(uploadsDir);
+
+            var fileName = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
+            var fullPath = Path.Combine(uploadsDir, fileName);
+            await System.IO.File.WriteAllBytesAsync(fullPath, bytes, cancellationToken);
+
+            return Ok(new { imageUrl = $"/uploads/{fileName}" });
+        }
+
+        private static bool HasValidImageSignature(byte[] bytes)
+        {
+            if (bytes.Length < 12) return false;
+            if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) return true;
+            if (bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) return true;
+            if (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F' &&
+                bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') return true;
+            return false;
         }
     }
 }

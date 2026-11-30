@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TransactionService } from './transaction.service';
@@ -35,6 +35,33 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
           </div>
         </div>
       </div>
+
+      <!-- กล่องสรุปสัดส่วนรายจ่ายแยกตามหมวดหมู่ -->
+      @if (categoryBreakdown().length > 0) {
+        <div style="background: #ffffff; padding: 16px 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 20px;">
+          <h3 style="margin: 0 0 12px 0; font-size: 16px; color: #333;">📊 สัดส่วนรายจ่ายตามหมวดหมู่</h3>
+
+          @for (item of categoryBreakdown(); track item.categoryName) {
+            <div style="margin-bottom: 12px;">
+              <!-- บรรทัดบน: ชื่อหมวดหมู่ กับ ยอดเงิน + เปอร์เซ็นต์ -->
+              <div style="display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px;">
+                <span style="font-weight: 500; color: #444;">{{ item.categoryName }}</span>
+                <span style="color: #666;">
+                  {{ item.amount | number:'1.2-2' }} บาท (<strong>{{ item.percentage }}%</strong>)
+                </span>
+              </div>
+
+              <!-- บรรทัดล่าง: แถบกราฟความยาวตามเปอร์เซ็นต์ -->
+              <div style="background: #e9ecef; height: 10px; border-radius: 5px; overflow: hidden;">
+                <div
+                  [style.width.%]="item.percentage"
+                  style="background: #e74c3c; height: 100%; border-radius: 5px; transition: width 0.3s ease;">
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
 
       <!-- ฟอร์มกรอกข้อมูล -->
       <div [style.background]="editingId() ? '#fff3cd' : '#f4f6f8'" 
@@ -216,6 +243,31 @@ export class App implements OnInit {
   private transactionService = inject(TransactionService);
 
   transactions = signal<Transaction[]>([]);
+
+  categoryBreakdown = computed(() => {
+    // 1. คัดเอาเฉพาะรายการที่เป็น "รายจ่าย" (EXPENSE)
+    const expenses = this.transactions().filter(t => t.transType === 'EXPENSE');
+
+    // 2. หาผลรวมรายจ่ายทั้งหมด (เพื่อเอาไปเป็นตัวหารหาเปอร์เซ็นต์)
+    const totalExpense = expenses.reduce((sum, t) => sum + t.amount, 0);
+    if (totalExpense === 0) return [];
+
+    // 3. จัดกลุ่มรวมยอดเงินตามชื่อหมวดหมู่ (เช่น ค่าอาหาร 500, ค่าเดินทาง 200)
+    const grouped = new Map<string, number>();
+    for (const item of expenses) {
+      const current = grouped.get(item.categoryName) || 0;
+      grouped.set(item.categoryName, current + item.amount);
+    }
+
+    // 4. แปลงเป็น Array พร้อมคำนวณเปอร์เซ็นต์ และเรียงจากจ่ายมากไปน้อย
+    return Array.from(grouped.entries())
+      .map(([categoryName, amount]) => ({
+        categoryName,
+        amount,
+        percentage: Math.round((amount / totalExpense) * 100)
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  });
   categories = signal<Category[]>([]);
   summary = signal<TransactionSummary>({
     totalIncome: 0,

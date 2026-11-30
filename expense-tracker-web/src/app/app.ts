@@ -1,7 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { TransactionService } from './transaction.service';
+import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 
 @Component({
   selector: 'app-root',
@@ -56,7 +57,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 
           <input type="text" [(ngModel)]="formItem.description" placeholder="รายละเอียด (เช่น กาแฟ)" style="padding: 6px; flex: 1;">
           
-          <!-- เพิ่มจุดที่ 1: Dropdown เลือกช่องทางการจ่ายเงิน -->
+          <!-- Dropdown เลือกช่องทางการจ่ายเงิน -->
           <select [(ngModel)]="formItem.paymentMethod" style="padding: 6px;">
             <option value="เงินสด">เงินสด</option>
             <option value="โอนจ่าย">โอนจ่าย</option>
@@ -117,7 +118,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
             <th>ประเภท</th>
             <th>หมวดหมู่</th>
             <th>รายละเอียด</th>
-            <th>ช่องทางจ่าย</th> <!-- เพิ่มจุดที่ 2: หัวตาราง -->
+            <th>ช่องทางจ่าย</th>
             <th style="text-align: right;">จำนวนเงิน (บาท)</th>
             <th style="text-align: center;">จัดการ</th>
           </tr>
@@ -131,7 +132,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
               </td>
               <td>{{ item.categoryName }}</td>
               <td>{{ item.description }}</td>
-              <td>{{ item.paymentMethod }}</td> <!-- เพิ่มจุดที่ 2: แสดงข้อมูลช่องทางจ่าย -->
+              <td>{{ item.paymentMethod }}</td>
               <td style="text-align: right;">{{ item.amount | number:'1.2-2' }}</td>
               <td style="text-align: center; white-space: nowrap;">
                 <button (click)="startEdit(item)" style="padding: 4px 10px; background: #ffc107; color: black; border: none; border-radius: 4px; cursor: pointer; margin-right: 5px; font-weight: 500;">
@@ -174,7 +175,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
               <div><strong>📅 วันที่:</strong> {{ item.transDate }}</div>
               <div><strong>🏷️ หมวดหมู่:</strong> {{ item.categoryName }} ({{ item.transType }})</div>
               <div><strong>📝 รายละเอียด:</strong> {{ item.description || '-' }}</div>
-              <div><strong>💳 ช่องทางจ่าย:</strong> {{ item.paymentMethod || 'เงินสด' }}</div> <!-- เพิ่มจุดที่ 3 -->
+              <div><strong>💳 ช่องทางจ่าย:</strong> {{ item.paymentMethod || 'เงินสด' }}</div>
               <div><strong>💰 จำนวนเงิน:</strong> <span [style.color]="item.transType === 'INCOME' ? '#16a34a' : '#dc2626'" style="font-weight: bold;">{{ item.amount | number:'1.2-2' }} บาท</span></div>
             </div>
           }
@@ -200,35 +201,30 @@ import { HttpClient, HttpParams } from '@angular/common/http';
   `
 })
 export class App implements OnInit {
-  private http = inject(HttpClient);
-  private baseUrl = 'http://localhost:5255/api';
-  private apiUrl = `${this.baseUrl}/Transaction`;
+  private transactionService = inject(TransactionService);
 
-  transactions = signal<any[]>([]);
-  categories = signal<any[]>([]);
-  summary = signal<{ totalIncome: number; totalExpense: number; netBalance: number }>({
+  transactions = signal<Transaction[]>([]);
+  categories = signal<Category[]>([]);
+  summary = signal<TransactionSummary>({
     totalIncome: 0,
     totalExpense: 0,
     netBalance: 0
   });
 
-  // State สำหรับ Search & Filter
   filterCategoryId = signal<number | null>(null);
   searchKeyword = signal<string>('');
-
   editingId = signal<number | null>(null);
 
-  formItem = {
+  formItem: TransactionRequest = {
     transDate: new Date().toISOString().split('T')[0],
     categoryID: 2,
     description: '',
     amount: 0,
-    paymentMethod: 'เงินสด' // <-- เพิ่มจุดที่ 4
+    paymentMethod: 'เงินสด'
   };
 
-  // State สำหรับ Modal ลบข้อมูลแบบสวยงามกลางหน้าจอ
   showModal = signal<boolean>(false);
-  selectedItem = signal<any>(null);
+  selectedItem = signal<Transaction | null>(null);
   deleteError = signal<string | null>(null);
   isDeleting = signal<boolean>(false);
 
@@ -239,27 +235,17 @@ export class App implements OnInit {
   }
 
   loadCategories() {
-    this.http.get<any[]>(`${this.baseUrl}/Category`).subscribe(res => {
+    this.transactionService.getCategories().subscribe(res => {
       this.categories.set(res);
     });
   }
 
-  // ส่ง params (categoryId และ search) ผ่าน HttpParams ไปที่ GET /api/Transaction
   loadData() {
-    let params = new HttpParams();
-    const catId = this.filterCategoryId();
-    const search = this.searchKeyword().trim();
-
-    if (catId !== null && catId !== undefined && catId !== 0) {
-      params = params.set('categoryId', catId.toString());
-    }
-    if (search) {
-      params = params.set('search', search);
-    }
-
-    this.http.get<any[]>(this.apiUrl, { params }).subscribe(res => {
-      this.transactions.set(res);
-    });
+    this.transactionService
+      .getTransactions(this.filterCategoryId(), this.searchKeyword())
+      .subscribe(res => {
+        this.transactions.set(res);
+      });
   }
 
   clearFilter() {
@@ -269,20 +255,19 @@ export class App implements OnInit {
   }
 
   loadSummary() {
-    this.http.get<any>(`${this.apiUrl}/summary`).subscribe(res => {
+    this.transactionService.getSummary().subscribe(res => {
       this.summary.set(res);
     });
   }
 
-  startEdit(item: any) {
-    const id = item.transID ?? item.transId ?? item.TransID;
-    this.editingId.set(id);
+  startEdit(item: Transaction) {
+    this.editingId.set(item.transID);
     this.formItem = {
       transDate: item.transDate,
-      categoryID: item.categoryID ?? item.CategoryID,
+      categoryID: item.categoryID,
       description: item.description,
       amount: item.amount,
-      paymentMethod: item.paymentMethod ?? item.PaymentMethod ?? 'เงินสด' // <-- เพิ่มจุดที่ 5
+      paymentMethod: item.paymentMethod || 'เงินสด'
     };
   }
 
@@ -293,7 +278,7 @@ export class App implements OnInit {
       categoryID: 2,
       description: '',
       amount: 0,
-      paymentMethod: 'เงินสด' // <-- เพิ่มจุดที่ 4
+      paymentMethod: 'เงินสด'
     };
   }
 
@@ -302,13 +287,13 @@ export class App implements OnInit {
 
     const currentId = this.editingId();
     if (currentId !== null) {
-      this.http.put(`${this.apiUrl}/${currentId}`, this.formItem).subscribe(() => {
+      this.transactionService.updateTransaction(currentId, this.formItem).subscribe(() => {
         this.cancelEdit();
         this.loadData();
         this.loadSummary();
       });
     } else {
-      this.http.post(this.apiUrl, this.formItem).subscribe(() => {
+      this.transactionService.createTransaction(this.formItem).subscribe(() => {
         this.cancelEdit();
         this.loadData();
         this.loadSummary();
@@ -316,7 +301,7 @@ export class App implements OnInit {
     }
   }
 
-  openDeleteModal(item: any) {
+  openDeleteModal(item: Transaction) {
     this.selectedItem.set(item);
     this.deleteError.set(null);
     this.showModal.set(true);
@@ -333,20 +318,14 @@ export class App implements OnInit {
     const item = this.selectedItem();
     if (!item) return;
 
-    const id = item.transID ?? item.transId ?? item.TransID;
-    if (!id) {
-      this.deleteError.set('ไม่พบ ID ของรายการนี้');
-      return;
-    }
-
     this.isDeleting.set(true);
     this.deleteError.set(null);
 
-    this.http.delete(`${this.apiUrl}/${id}`).subscribe({
+    this.transactionService.deleteTransaction(item.transID).subscribe({
       next: () => {
         this.isDeleting.set(false);
         this.closeDeleteModal();
-        if (this.editingId() === id) {
+        if (this.editingId() === item.transID) {
           this.cancelEdit();
         }
         this.loadData();
@@ -354,7 +333,6 @@ export class App implements OnInit {
       },
       error: (err) => {
         this.isDeleting.set(false);
-        console.error('Delete error:', err);
         const detail = err.error?.message || (typeof err.error === 'string' ? err.error : '') || err.message || err.statusText;
         this.deleteError.set(`ลบไม่สำเร็จ (Status: ${err.status}): ${detail}`);
       }

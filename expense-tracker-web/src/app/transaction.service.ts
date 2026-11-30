@@ -1,0 +1,44 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+
+@Injectable({
+    providedIn: 'root'
+})
+export class TransactionService {
+    private http = inject(HttpClient);
+    private baseUrl = 'http://localhost:5255/api';
+    private apiUrl = `${this.baseUrl}/Transaction`;
+
+    getCategories(): Observable<Category[]> {
+        return this.http.get<Category[]>(`${this.baseUrl}/Category`);
+    }
+
+    getTransactions(categoryId: number | null, search: string): Observable<Transaction[]> {
+        let params = new HttpParams();
+        if (categoryId !== null && categoryId !== undefined && categoryId !== 0) {
+            params = params.set('categoryId', categoryId.toString());
+        }
+        if (search.trim()) {
+            params = params.set('search', search.trim());
+        }
+        return this.http.get<Transaction[]>(this.apiUrl, { params });
+    }
+
+    getSummary(): Observable<TransactionSummary> {
+        return this.http.get<TransactionSummary>(`${this.apiUrl}/summary`);
+    }
+
+    createTransaction(data: TransactionRequest): Observable<any> {
+        return this.http.post(this.apiUrl, data);
+    }
+
+    updateTransaction(id: number, data: TransactionRequest): Observable<any> {
+        return this.http.put(`${this.apiUrl}/${id}`, data);
+    }
+
+    deleteTransaction(id: number): Observable<any> {
+        return this.http.delete(`${this.apiUrl}/${id}`);
+    }
+}

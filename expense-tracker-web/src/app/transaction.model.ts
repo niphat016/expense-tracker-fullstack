@@ -28,3 +28,13 @@ export interface TransactionSummary {
     totalExpense: number;
     netBalance: number;
 }
+
+export interface SlipParseResult {
+    amount: number | null;
+    transDate: string;
+    description: string;
+    categoryId: number | null;
+    paymentMethod: string;
+    rawText: string;
+    engine: string;
+}

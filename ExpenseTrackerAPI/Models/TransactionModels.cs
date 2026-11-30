@@ -30,4 +30,24 @@ namespace ExpenseTrackerAPI.Models
         public decimal TotalExpense { get; set; }
         public decimal NetBalance { get; set; }
     }
+
+    // กล่องข้อมูลหมวดหมู่จากตาราง T_Category
+    public class CategoryDto
+    {
+        public int CategoryID { get; set; }
+        public string CategoryName { get; set; } = string.Empty;
+        public string TransType { get; set; } = string.Empty;
+    }
+
+    // กล่องข้อมูลผลลัพธ์จากการอ่านสลิปโอนเงิน
+    public class SlipParseResultDto
+    {
+        public decimal? Amount { get; set; }
+        public string TransDate { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public int? CategoryId { get; set; }
+        public string PaymentMethod { get; set; } = "โอนจ่าย";
+        public string RawText { get; set; } = string.Empty;
+        public string Engine { get; set; } = string.Empty;
+    }
 }

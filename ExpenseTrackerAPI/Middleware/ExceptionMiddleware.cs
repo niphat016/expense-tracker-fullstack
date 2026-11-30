@@ -38,6 +38,7 @@ namespace ExpenseTrackerAPI.Middleware
             var statusCode = exception switch
             {
                 ArgumentException => (int)HttpStatusCode.BadRequest,
+                UnauthorizedAccessException => (int)HttpStatusCode.Unauthorized,
                 _ => (int)HttpStatusCode.InternalServerError
             };
 
@@ -46,7 +47,7 @@ namespace ExpenseTrackerAPI.Middleware
             var response = new
             {
                 statusCode,
-                message = statusCode == 400
+                message = statusCode is 400 or 401
                     ? exception.Message
                     : "เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์ กรุณาลองใหม่อีกครั้ง"
             };

@@ -1,14 +1,15 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+import { environment } from '../environments/environment';
+import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 
 @Injectable({
     providedIn: 'root'
 })
 export class TransactionService {
     private http = inject(HttpClient);
-    private baseUrl = 'http://localhost:5255/api';
+    private baseUrl = environment.apiBaseUrl;
     private apiUrl = `${this.baseUrl}/Transaction`;
 
     getCategories(): Observable<Category[]> {
@@ -55,5 +56,11 @@ export class TransactionService {
 
     deleteTransaction(id: number): Observable<any> {
         return this.http.delete(`${this.apiUrl}/${id}`);
+    }
+
+    parseSlip(file: File): Observable<SlipParseResult> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return this.http.post<SlipParseResult>(`${this.apiUrl}/parse-slip`, formData);
     }
 }

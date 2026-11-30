@@ -1,1 +1,181 @@
-﻿{"metadata":{"kernel_spec":{"name":"SQL","language":"sql","display_name":"SQL"},"language_info":{"name":"sql","version":""}},"nbformat":4,"nbformat_minor":2,"cells":[{"cell_type":"markdown","source":["# [ExpenseTracker_DB]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["USE [master]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  Database [ExpenseTracker_DB]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nCREATE DATABASE [ExpenseTracker_DB]\r\n CONTAINMENT = NONE\r\n ON  PRIMARY \r\n( NAME = N'ExpenseTracker_DB', FILENAME = N'C:\\Program Files\\Microsoft SQL Server\\MSSQL17.SQLEXPRESS\\MSSQL\\DATA\\ExpenseTracker_DB.mdf' , SIZE = 8192KB , MAXSIZE = UNLIMITED, FILEGROWTH = 65536KB )\r\n LOG ON \r\n( NAME = N'ExpenseTracker_DB_log', FILENAME = N'C:\\Program Files\\Microsoft SQL Server\\MSSQL17.SQLEXPRESS\\MSSQL\\DATA\\ExpenseTracker_DB_log.ldf' , SIZE = 8192KB , MAXSIZE = 2048GB , FILEGROWTH = 65536KB )\r\n WITH CATALOG_COLLATION = DATABASE_DEFAULT, LEDGER = OFF\r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET COMPATIBILITY_LEVEL = 170\r\n","GO\r\n","IF (1 = FULLTEXTSERVICEPROPERTY('IsFullTextInstalled'))\r\nbegin\r\nEXEC [ExpenseTracker_DB].[dbo].[sp_fulltext_database] @action = 'enable'\r\nend\r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ANSI_NULL_DEFAULT OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ANSI_NULLS OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ANSI_PADDING OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ANSI_WARNINGS OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ARITHABORT OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET AUTO_CLOSE ON \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET AUTO_SHRINK OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET AUTO_UPDATE_STATISTICS ON \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET CURSOR_CLOSE_ON_COMMIT OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET CURSOR_DEFAULT  GLOBAL \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET CONCAT_NULL_YIELDS_NULL OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET NUMERIC_ROUNDABORT OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET QUOTED_IDENTIFIER OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET RECURSIVE_TRIGGERS OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET  ENABLE_BROKER \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET AUTO_UPDATE_STATISTICS_ASYNC OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET DATE_CORRELATION_OPTIMIZATION OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET TRUSTWORTHY OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ALLOW_SNAPSHOT_ISOLATION OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET PARAMETERIZATION SIMPLE \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET READ_COMMITTED_SNAPSHOT OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET HONOR_BROKER_PRIORITY OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET RECOVERY SIMPLE \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET  MULTI_USER \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET PAGE_VERIFY CHECKSUM  \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET DB_CHAINING OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET FILESTREAM( NON_TRANSACTED_ACCESS = OFF ) \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET TARGET_RECOVERY_TIME = 60 SECONDS \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET DELAYED_DURABILITY = DISABLED \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET OPTIMIZED_LOCKING = OFF \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET ACCELERATED_DATABASE_RECOVERY = OFF  \r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET QUERY_STORE = ON\r\n","GO\r\n","ALTER DATABASE [ExpenseTracker_DB] SET QUERY_STORE (OPERATION_MODE = READ_WRITE, CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 30), DATA_FLUSH_INTERVAL_SECONDS = 900, INTERVAL_LENGTH_MINUTES = 60, MAX_STORAGE_SIZE_MB = 1000, QUERY_CAPTURE_MODE = AUTO, SIZE_BASED_CLEANUP_MODE = AUTO, MAX_PLANS_PER_QUERY = 200, WAIT_STATS_CAPTURE_MODE = ON)\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}},{"cell_type":"markdown","source":["# [dbo].[T_Category]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Category' and @Schema='dbo']","object_type":"Table"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["USE [ExpenseTracker_DB]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Category' and @Schema='dbo']","object_type":"Table"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  Table [dbo].[T_Category]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE TABLE [dbo].[T_Category](\r\n\t[CategoryID] [int] IDENTITY(1,1) NOT NULL,\r\n\t[CategoryName] [nvarchar](100) NOT NULL,\r\n\t[TransType] [varchar](10) NOT NULL,\r\nPRIMARY KEY CLUSTERED \r\n(\r\n\t[CategoryID] ASC\r\n)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]\r\n) ON [PRIMARY]\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Category' and @Schema='dbo']","object_type":"Table"}},{"cell_type":"markdown","source":["# [dbo].[T_Transaction]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']","object_type":"Table"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  Table [dbo].[T_Transaction]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE TABLE [dbo].[T_Transaction](\r\n\t[TransID] [int] IDENTITY(1,1) NOT NULL,\r\n\t[TransDate] [date] NOT NULL,\r\n\t[CategoryID] [int] NOT NULL,\r\n\t[Description] [nvarchar](255) NULL,\r\n\t[Amount] [decimal](10, 2) NOT NULL,\r\n\t[CreatedDate] [datetime] NULL,\r\n\t[PaymentMethod] [nvarchar](50) NULL,\r\nPRIMARY KEY CLUSTERED \r\n(\r\n\t[TransID] ASC\r\n)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]\r\n) ON [PRIMARY]\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']","object_type":"Table"}},{"cell_type":"markdown","source":["# [dbo].[T_Category]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Category' and @Schema='dbo']","object_type":"Table"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["SET IDENTITY_INSERT [dbo].[T_Category] ON \r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (1, N'เงินเดือน / เบี้ยเลี้ยง', N'INCOME')\r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (2, N'ค่าอาหารและเครื่องดื่ม', N'EXPENSE')\r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (3, N'ค่าเดินทาง / BTS', N'EXPENSE')\r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (4, N'ค่าอุปกรณ์เกม / ไอที', N'EXPENSE')\r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (5, N'รายได้พิเศษ / ฟรีแลนซ์', N'INCOME')\r\n","INSERT [dbo].[T_Category] ([CategoryID], [CategoryName], [TransType]) VALUES (6, N'ค่าช้อปปิ้ง / ของใช้ส่วนตัว', N'EXPENSE')\r\n","SET IDENTITY_INSERT [dbo].[T_Category] OFF\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Category' and @Schema='dbo']","object_type":"Table"}},{"cell_type":"markdown","source":["# [dbo].[T_Transaction]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']","object_type":"Table"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["SET IDENTITY_INSERT [dbo].[T_Transaction] ON \r\n","INSERT [dbo].[T_Transaction] ([TransID], [TransDate], [CategoryID], [Description], [Amount], [CreatedDate], [PaymentMethod]) VALUES (11, CAST(N'2026-11-30' AS Date), 3, N'รถเมย์', CAST(15.00 AS Decimal(10, 2)), CAST(N'2026-11-30T08:26:17.630' AS DateTime), N'เงินสด')\r\n","INSERT [dbo].[T_Transaction] ([TransID], [TransDate], [CategoryID], [Description], [Amount], [CreatedDate], [PaymentMethod]) VALUES (14, CAST(N'2026-11-30' AS Date), 2, N'ข้าวเที่ยง', CAST(60.00 AS Decimal(10, 2)), CAST(N'2026-11-30T10:35:00.203' AS DateTime), N'โอนจ่าย')\r\n","SET IDENTITY_INSERT [dbo].[T_Transaction] OFF\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']","object_type":"Table"}},{"cell_type":"markdown","source":["# [DF__T_Transac__Creat__4CA06362]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/Column[@Name='CreatedDate']/Default[@Name='DF__T_Transac__Creat__4CA06362']","object_type":"Default"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["ALTER TABLE [dbo].[T_Transaction] ADD  DEFAULT (getdate()) FOR [CreatedDate]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/Column[@Name='CreatedDate']/Default[@Name='DF__T_Transac__Creat__4CA06362']","object_type":"Default"}},{"cell_type":"markdown","source":["# [DF__T_Transac__Payme__5DCAEF64]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/Column[@Name='PaymentMethod']/Default[@Name='DF__T_Transac__Payme__5DCAEF64']","object_type":"Default"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["ALTER TABLE [dbo].[T_Transaction] ADD  DEFAULT ('เงินสด') FOR [PaymentMethod]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/Column[@Name='PaymentMethod']/Default[@Name='DF__T_Transac__Payme__5DCAEF64']","object_type":"Default"}},{"cell_type":"markdown","source":["# [FK_Transaction_Category]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/ForeignKey[@Name='FK_Transaction_Category']","object_type":"ForeignKey"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["ALTER TABLE [dbo].[T_Transaction]  WITH CHECK ADD  CONSTRAINT [FK_Transaction_Category] FOREIGN KEY([CategoryID])\r\nREFERENCES [dbo].[T_Category] ([CategoryID])\r\n","GO\r\n","ALTER TABLE [dbo].[T_Transaction] CHECK CONSTRAINT [FK_Transaction_Category]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/Table[@Name='T_Transaction' and @Schema='dbo']/ForeignKey[@Name='FK_Transaction_Category']","object_type":"ForeignKey"}},{"cell_type":"markdown","source":["# [dbo].[sp_AddTransaction]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_AddTransaction' and @Schema='dbo']","object_type":"StoredProcedure"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  StoredProcedure [dbo].[sp_AddTransaction]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE PROCEDURE [dbo].[sp_AddTransaction]\r\n\t@TransDate [date],\r\n\t@CategoryID [int],\r\n\t@Description [nvarchar](255),\r\n\t@Amount [decimal](10, 2),\r\n\t@PaymentMethod [nvarchar](50)\r\nWITH EXECUTE AS CALLER\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n\r\n    INSERT INTO dbo.T_Transaction (TransDate, CategoryID, Description, Amount, PaymentMethod)\r\n    VALUES (@TransDate, @CategoryID, @Description, @Amount, @PaymentMethod);\r\nEND;\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_AddTransaction' and @Schema='dbo']","object_type":"StoredProcedure"}},{"cell_type":"markdown","source":["# [dbo].[sp_GetSummary]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_GetSummary' and @Schema='dbo']","object_type":"StoredProcedure"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  StoredProcedure [dbo].[sp_GetSummary]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE PROCEDURE [dbo].[sp_GetSummary]\r\nWITH EXECUTE AS CALLER\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n\r\n    SELECT \r\n        -- 1. รวมเฉพาะยอดที่เป็นรายรับ (INCOME) ถ้าไม่มีเลยให้เป็น 0\r\n        ISNULL(SUM(CASE WHEN c.TransType = 'INCOME' THEN t.Amount ELSE 0 END), 0) AS TotalIncome,\r\n        \r\n        -- 2. รวมเฉพาะยอดที่เป็นรายจ่าย (EXPENSE) ถ้าไม่มีเลยให้เป็น 0\r\n        ISNULL(SUM(CASE WHEN c.TransType = 'EXPENSE' THEN t.Amount ELSE 0 END), 0) AS TotalExpense,\r\n        \r\n        -- 3. เอา (รายรับ - รายจ่าย) = ยอดคงเหลือสุทธิ\r\n        ISNULL(SUM(CASE WHEN c.TransType = 'INCOME' THEN t.Amount ELSE -t.Amount END), 0) AS NetBalance\r\n    FROM dbo.T_Transaction AS t\r\n    INNER JOIN dbo.T_Category AS c ON t.CategoryID = c.CategoryID;\r\nEND;\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_GetSummary' and @Schema='dbo']","object_type":"StoredProcedure"}},{"cell_type":"markdown","source":["# [dbo].[sp_GetTransactions]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_GetTransactions' and @Schema='dbo']","object_type":"StoredProcedure"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  StoredProcedure [dbo].[sp_GetTransactions]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE PROCEDURE [dbo].[sp_GetTransactions]\r\n\t@CategoryID [int] = NULL,\r\n\t@Search [nvarchar](100) = NULL\r\nWITH EXECUTE AS CALLER\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n\r\n    SELECT \r\n        t.TransID, \r\n        t.TransDate, \r\n        c.TransType, \r\n        c.CategoryName, \r\n        t.Description, \r\n        t.Amount, \r\n        t.CategoryID,\r\n        t.PaymentMethod\r\n    FROM dbo.T_Transaction AS t\r\n    INNER JOIN dbo.T_Category AS c ON t.CategoryID = c.CategoryID\r\n    WHERE \r\n        (@CategoryID IS NULL OR t.CategoryID = @CategoryID)\r\n        AND (@Search IS NULL OR @Search = '' OR t.Description LIKE '%' + @Search + '%')\r\n    ORDER BY t.TransDate DESC, t.TransID DESC;\r\nEND;\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_GetTransactions' and @Schema='dbo']","object_type":"StoredProcedure"}},{"cell_type":"markdown","source":["# [dbo].[sp_UpdateTransaction]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_UpdateTransaction' and @Schema='dbo']","object_type":"StoredProcedure"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["/****** Object:  StoredProcedure [dbo].[sp_UpdateTransaction]    Script Date: 30/11/2026 10:41:22 AM ******/\r\nSET ANSI_NULLS ON\r\n","GO\r\n","SET QUOTED_IDENTIFIER ON\r\n","GO\r\n","CREATE PROCEDURE [dbo].[sp_UpdateTransaction]\r\n\t@TransID [int],\r\n\t@TransDate [date],\r\n\t@CategoryID [int],\r\n\t@Description [nvarchar](255),\r\n\t@Amount [decimal](10, 2),\r\n\t@PaymentMethod [nvarchar](50)\r\nWITH EXECUTE AS CALLER\r\nAS\r\nBEGIN\r\n    SET NOCOUNT ON;\r\n\r\n    UPDATE dbo.T_Transaction\r\n    SET \r\n        TransDate = @TransDate,\r\n        CategoryID = @CategoryID,\r\n        Description = @Description,\r\n        Amount = @Amount,\r\n        PaymentMethod = @PaymentMethod\r\n    WHERE TransID = @TransID;\r\nEND;\r\nGO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']/StoredProcedure[@Name='sp_UpdateTransaction' and @Schema='dbo']","object_type":"StoredProcedure"}},{"cell_type":"markdown","source":["# [ExpenseTracker_DB]"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["USE [master]\r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}},{"outputs":[],"execution_count":0,"cell_type":"code","source":["ALTER DATABASE [ExpenseTracker_DB] SET  READ_WRITE \r\n","GO\r\n"],"metadata":{"urn":"Server[@Name='LAPTOP-HMDPAMUO\\SQLEXPRESS']/Database[@Name='ExpenseTracker_DB']","object_type":"Database"}}]}
+-- =========================================================================
+-- ExpenseTracker_DB Setup Script (Multi-User + JWT Ready)
+-- =========================================================================
+
+IF DB_ID(N'ExpenseTracker_DB') IS NULL
+BEGIN
+    CREATE DATABASE [ExpenseTracker_DB];
+END
+GO
+
+USE [ExpenseTracker_DB];
+GO
+
+-- 1. ตารางผู้ใช้งาน (T_User)
+IF OBJECT_ID(N'dbo.T_User', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_User (
+        UserID       INT IDENTITY(1,1) PRIMARY KEY,
+        Username     NVARCHAR(100) NOT NULL UNIQUE,
+        PasswordHash NVARCHAR(500) NOT NULL,
+        CreatedAt    DATETIME NOT NULL DEFAULT GETDATE()
+    );
+END
+GO
+
+-- 2. ตารางหมวดหมู่ (T_Category)
+IF OBJECT_ID(N'dbo.T_Category', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_Category (
+        CategoryID   INT IDENTITY(1,1) PRIMARY KEY,
+        CategoryName NVARCHAR(100) NOT NULL,
+        TransType    VARCHAR(10) NOT NULL
+    );
+
+    SET IDENTITY_INSERT dbo.T_Category ON;
+    INSERT INTO dbo.T_Category (CategoryID, CategoryName, TransType) VALUES
+        (1, N'เงินเดือน / เบี้ยเลี้ยง', 'INCOME'),
+        (2, N'ค่าอาหารและเครื่องดื่ม', 'EXPENSE'),
+        (3, N'ค่าเดินทาง / BTS', 'EXPENSE'),
+        (4, N'ค่าอุปกรณ์เกม / ไอที', 'EXPENSE'),
+        (5, N'รายได้พิเศษ / ฟรีแลนซ์', 'INCOME'),
+        (6, N'ค่าช้อปปิ้ง / ของใช้ส่วนตัว', 'EXPENSE');
+    SET IDENTITY_INSERT dbo.T_Category OFF;
+END
+GO
+
+-- 3. ตารางบันทึกรายรับ-รายจ่าย (T_Transaction) พร้อม UserID
+IF OBJECT_ID(N'dbo.T_Transaction', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_Transaction (
+        TransID       INT IDENTITY(1,1) PRIMARY KEY,
+        UserID        INT NOT NULL,
+        TransDate     DATE NOT NULL,
+        CategoryID    INT NOT NULL,
+        Description   NVARCHAR(255) NULL,
+        Amount        DECIMAL(10, 2) NOT NULL,
+        CreatedDate   DATETIME NOT NULL DEFAULT GETDATE(),
+        PaymentMethod NVARCHAR(50) NOT NULL DEFAULT N'เงินสด',
+        CONSTRAINT FK_Transaction_Category FOREIGN KEY (CategoryID) REFERENCES dbo.T_Category(CategoryID),
+        CONSTRAINT FK_Transaction_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID)
+    );
+END
+ELSE IF COL_LENGTH('dbo.T_Transaction', 'UserID') IS NULL
+BEGIN
+    ALTER TABLE dbo.T_Transaction ADD UserID INT NULL;
+    -- ผูก Foreign Key หากยังไม่มี
+    IF OBJECT_ID(N'dbo.FK_Transaction_User', N'F') IS NULL
+    BEGIN
+        ALTER TABLE dbo.T_Transaction WITH NOCHECK
+        ADD CONSTRAINT FK_Transaction_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID);
+    END
+END
+GO
+
+-- =========================================================================
+-- Stored Procedures (แยกข้อมูลตาม @UserID ของผู้ที่ล็อกอินอยู่เท่านั้น)
+-- =========================================================================
+
+-- 1. ดึงรายการตาม UserID และตัวกรอง
+CREATE OR ALTER PROCEDURE dbo.sp_GetTransactions
+    @UserID        INT,
+    @CategoryID    INT = NULL,
+    @Search        NVARCHAR(100) = NULL,
+    @PaymentMethod NVARCHAR(50) = NULL,
+    @StartDate     DATE = NULL,
+    @EndDate       DATE = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        t.TransID,
+        t.TransDate,
+        c.TransType,
+        c.CategoryName,
+        t.Description,
+        t.Amount,
+        t.CategoryID,
+        t.PaymentMethod
+    FROM dbo.T_Transaction AS t
+    INNER JOIN dbo.T_Category AS c ON t.CategoryID = c.CategoryID
+    WHERE t.UserID = @UserID
+      AND (@CategoryID IS NULL OR t.CategoryID = @CategoryID)
+      AND (@Search IS NULL OR @Search = N'' OR t.Description LIKE N'%' + @Search + N'%')
+      AND (@PaymentMethod IS NULL OR @PaymentMethod = N'' OR t.PaymentMethod = @PaymentMethod)
+      AND (@StartDate IS NULL OR t.TransDate >= @StartDate)
+      AND (@EndDate IS NULL OR t.TransDate <= @EndDate)
+    ORDER BY t.TransDate DESC, t.TransID DESC;
+END;
+GO
+
+-- 2. เพิ่มรายการใหม่โดยผูกกับ @UserID
+CREATE OR ALTER PROCEDURE dbo.sp_AddTransaction
+    @UserID        INT,
+    @TransDate     DATE,
+    @CategoryID    INT,
+    @Description   NVARCHAR(255),
+    @Amount        DECIMAL(10, 2),
+    @PaymentMethod NVARCHAR(50)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.T_Transaction (UserID, TransDate, CategoryID, Description, Amount, PaymentMethod)
+    VALUES (@UserID, @TransDate, @CategoryID, @Description, @Amount, @PaymentMethod);
+END;
+GO
+
+-- 3. แก้ไขรายการเดิม (ต้องตรงทั้ง TransID และ UserID)
+CREATE OR ALTER PROCEDURE dbo.sp_UpdateTransaction
+    @TransID       INT,
+    @UserID        INT,
+    @TransDate     DATE,
+    @CategoryID    INT,
+    @Description   NVARCHAR(255),
+    @Amount        DECIMAL(10, 2),
+    @PaymentMethod NVARCHAR(50)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.T_Transaction
+    SET
+        TransDate     = @TransDate,
+        CategoryID    = @CategoryID,
+        Description   = @Description,
+        Amount        = @Amount,
+        PaymentMethod = @PaymentMethod
+    WHERE TransID = @TransID AND UserID = @UserID;
+END;
+GO
+
+-- 4. ลบรายการ (ต้องตรงทั้ง TransID และ UserID)
+CREATE OR ALTER PROCEDURE dbo.sp_DeleteTransaction
+    @TransID INT,
+    @UserID  INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.T_Transaction
+    WHERE TransID = @TransID AND UserID = @UserID;
+END;
+GO
+
+-- 5. ดึงยอดสรุปรายรับ-รายจ่าย-คงเหลือ เฉพาะของ @UserID
+CREATE OR ALTER PROCEDURE dbo.sp_GetSummary
+    @UserID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        ISNULL(SUM(CASE WHEN c.TransType = 'INCOME' THEN t.Amount ELSE 0 END), 0) AS TotalIncome,
+        ISNULL(SUM(CASE WHEN c.TransType = 'EXPENSE' THEN t.Amount ELSE 0 END), 0) AS TotalExpense,
+        ISNULL(SUM(CASE WHEN c.TransType = 'INCOME' THEN t.Amount ELSE -t.Amount END), 0) AS NetBalance
+    FROM dbo.T_Transaction AS t
+    INNER JOIN dbo.T_Category AS c ON t.CategoryID = c.CategoryID
+    WHERE t.UserID = @UserID;
+END;
+GO

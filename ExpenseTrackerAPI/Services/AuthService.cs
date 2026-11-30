@@ -1,0 +1,104 @@
+using ExpenseTrackerAPI.Models;
+using ExpenseTrackerAPI.Repositories;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+
+namespace ExpenseTrackerAPI.Services
+{
+    public class AuthService : IAuthService
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly IConfiguration _configuration;
+        private readonly PasswordHasher<object> _passwordHasher = new();
+
+        public AuthService(IUserRepository userRepository, IConfiguration configuration)
+        {
+            _userRepository = userRepository;
+            _configuration = configuration;
+        }
+
+        public async Task<AuthResponseDto> RegisterAsync(RegisterRequest req)
+        {
+            var username = req.Username?.Trim() ?? string.Empty;
+            var password = req.Password ?? string.Empty;
+
+            if (username.Length < 3)
+                throw new ArgumentException("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
+
+            if (password.Length < 6)
+                throw new ArgumentException("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร");
+
+            var existing = await _userRepository.GetByUsernameAsync(username);
+            if (existing != null)
+                throw new ArgumentException("ชื่อผู้ใช้นี้ถูกใช้งานแล้ว กรุณาใช้ชื่ออื่น");
+
+            var hash = _passwordHasher.HashPassword(new object(), password);
+            var userId = await _userRepository.CreateUserAsync(username, hash);
+
+            var token = GenerateJwtToken(userId, username);
+            return new AuthResponseDto
+            {
+                Token = token,
+                Username = username,
+                UserId = userId
+            };
+        }
+
+        public async Task<AuthResponseDto> LoginAsync(LoginRequest req)
+        {
+            var username = req.Username?.Trim() ?? string.Empty;
+            var password = req.Password ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+                throw new ArgumentException("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
+
+            var user = await _userRepository.GetByUsernameAsync(username);
+            if (user == null)
+                throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+
+            var verifyResult = _passwordHasher.VerifyHashedPassword(new object(), user.PasswordHash, password);
+            if (verifyResult == PasswordVerificationResult.Failed)
+                throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+
+            var token = GenerateJwtToken(user.UserID, user.Username);
+            return new AuthResponseDto
+            {
+                Token = token,
+                Username = user.Username,
+                UserId = user.UserID
+            };
+        }
+
+        private string GenerateJwtToken(int userId, string username)
+        {
+            var jwtKey = _configuration["Jwt:Key"]
+                ?? throw new InvalidOperationException("Jwt:Key is not configured.");
+            var issuer = _configuration["Jwt:Issuer"] ?? "ExpenseTrackerAPI";
+            var audience = _configuration["Jwt:Audience"] ?? "ExpenseTrackerWeb";
+            var expireMinutes = int.TryParse(_configuration["Jwt:ExpireMinutes"], out var mins) ? mins : 1440;
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var claims = new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
+                new Claim(ClaimTypes.Name, username),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            };
+
+            var token = new JwtSecurityToken(
+                issuer: issuer,
+                audience: audience,
+                claims: claims,
+                expires: DateTime.UtcNow.AddMinutes(expireMinutes),
+                signingCredentials: creds
+            );
+
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+    }
+}

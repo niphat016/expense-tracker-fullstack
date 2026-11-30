@@ -13,7 +13,7 @@ namespace ExpenseTrackerAPI.Repositories
             _connectionString = configuration.GetConnectionString("DefaultConnection")!;
         }
 
-        public async Task<List<TransactionDto>> GetAllAsync(int? categoryId, string? search, string? paymentMethod, DateTime? startDate, DateTime? endDate)
+        public async Task<List<TransactionDto>> GetAllAsync(int userId, int? categoryId, string? search, string? paymentMethod, DateTime? startDate, DateTime? endDate)
         {
             var list = new List<TransactionDto>();
             using var conn = new SqlConnection(_connectionString);
@@ -21,6 +21,7 @@ namespace ExpenseTrackerAPI.Repositories
 
             using var cmd = new SqlCommand("dbo.sp_GetTransactions", conn);
             cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@UserID", userId);
             cmd.Parameters.AddWithValue("@CategoryID", (object?)categoryId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Search", string.IsNullOrWhiteSpace(search) ? DBNull.Value : search.Trim());
             cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(paymentMethod) ? DBNull.Value : paymentMethod.Trim());
@@ -45,13 +46,14 @@ namespace ExpenseTrackerAPI.Repositories
             return list;
         }
 
-        public async Task AddAsync(TransactionRequest req)
+        public async Task AddAsync(int userId, TransactionRequest req)
         {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
 
             using var cmd = new SqlCommand("dbo.sp_AddTransaction", conn);
             cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@UserID", userId);
             cmd.Parameters.AddWithValue("@TransDate", req.TransDate);
             cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
             cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
@@ -61,7 +63,7 @@ namespace ExpenseTrackerAPI.Repositories
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public async Task UpdateAsync(int id, TransactionRequest req)
+        public async Task UpdateAsync(int userId, int id, TransactionRequest req)
         {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
@@ -69,6 +71,7 @@ namespace ExpenseTrackerAPI.Repositories
             using var cmd = new SqlCommand("dbo.sp_UpdateTransaction", conn);
             cmd.CommandType = CommandType.StoredProcedure;
             cmd.Parameters.AddWithValue("@TransID", id);
+            cmd.Parameters.AddWithValue("@UserID", userId);
             cmd.Parameters.AddWithValue("@TransDate", req.TransDate);
             cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
             cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
@@ -78,7 +81,7 @@ namespace ExpenseTrackerAPI.Repositories
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public async Task DeleteAsync(int id)
+        public async Task DeleteAsync(int userId, int id)
         {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
@@ -86,17 +89,19 @@ namespace ExpenseTrackerAPI.Repositories
             using var cmd = new SqlCommand("dbo.sp_DeleteTransaction", conn);
             cmd.CommandType = CommandType.StoredProcedure;
             cmd.Parameters.AddWithValue("@TransID", id);
+            cmd.Parameters.AddWithValue("@UserID", userId);
 
             await cmd.ExecuteNonQueryAsync();
         }
 
-        public async Task<TransactionSummaryDto> GetSummaryAsync()
+        public async Task<TransactionSummaryDto> GetSummaryAsync(int userId)
         {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
 
             using var cmd = new SqlCommand("dbo.sp_GetSummary", conn);
             cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@UserID", userId);
 
             using var reader = await cmd.ExecuteReaderAsync();
             if (await reader.ReadAsync())

@@ -96,6 +96,14 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
           }
         </select>
 
+        <!-- ตัวกรองช่องทางจ่ายเงิน -->
+        <select [ngModel]="filterPaymentMethod()" (ngModelChange)="filterPaymentMethod.set($event); loadData()" style="padding: 7px 12px; border-radius: 6px; border: 1px solid #ced4da; background: white; font-size: 14px;">
+          <option value="">-- ทุกช่องทางจ่าย --</option>
+          <option value="เงินสด">เงินสด</option>
+          <option value="โอนจ่าย">โอนจ่าย</option>
+          <option value="บัตรเครดิต">บัตรเครดิต</option>
+        </select>
+
         <!-- ช่องค้นหารายละเอียด -->
         <input type="text" 
                [ngModel]="searchKeyword()" 
@@ -103,7 +111,7 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
                placeholder="ค้นหาจากรายละเอียด (เช่น กาแฟ)..." 
                style="padding: 7px 12px; border-radius: 6px; border: 1px solid #ced4da; flex: 1; min-width: 180px; font-size: 14px;">
 
-        @if (filterCategoryId() !== null || searchKeyword().trim() !== '') {
+        @if (filterCategoryId() !== null || filterPaymentMethod() !== '' || searchKeyword().trim() !== '') {
           <button (click)="clearFilter()" style="padding: 7px 14px; background: #6c757d; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
             ล้างตัวกรอง
           </button>
@@ -212,6 +220,7 @@ export class App implements OnInit {
   });
 
   filterCategoryId = signal<number | null>(null);
+  filterPaymentMethod = signal<string>('');
   searchKeyword = signal<string>('');
   editingId = signal<number | null>(null);
 
@@ -242,7 +251,7 @@ export class App implements OnInit {
 
   loadData() {
     this.transactionService
-      .getTransactions(this.filterCategoryId(), this.searchKeyword())
+      .getTransactions(this.filterCategoryId(), this.searchKeyword(), this.filterPaymentMethod())
       .subscribe(res => {
         this.transactions.set(res);
       });
@@ -250,6 +259,7 @@ export class App implements OnInit {
 
   clearFilter() {
     this.filterCategoryId.set(null);
+    this.filterPaymentMethod.set('');
     this.searchKeyword.set('');
     this.loadData();
   }

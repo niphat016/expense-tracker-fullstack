@@ -15,13 +15,16 @@ export class TransactionService {
         return this.http.get<Category[]>(`${this.baseUrl}/Category`);
     }
 
-    getTransactions(categoryId: number | null, search: string): Observable<Transaction[]> {
+    getTransactions(categoryId: number | null, search: string, paymentMethod: string): Observable<Transaction[]> {
         let params = new HttpParams();
         if (categoryId !== null && categoryId !== undefined && categoryId !== 0) {
             params = params.set('categoryId', categoryId.toString());
         }
         if (search.trim()) {
             params = params.set('search', search.trim());
+        }
+        if (paymentMethod.trim()) {
+            params = params.set('paymentMethod', paymentMethod.trim());
         }
         return this.http.get<Transaction[]>(this.apiUrl, { params });
     }

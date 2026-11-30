@@ -3,12 +3,12 @@ using ExpenseTrackerAPI.Repositories;
 
 namespace ExpenseTrackerAPI.Services
 {
-    public class TransactionService
+    public class TransactionService : ITransactionService
     {
-        private readonly TransactionRepository _repository;
+        private readonly ITransactionRepository _repository;
 
-        // รับตัว Repository เข้ามาใช้งานผ่าน Dependency Injection
-        public TransactionService(TransactionRepository repository)
+        // รับใบสัญญา ITransactionRepository เข้ามาใช้งานแทนคลาสจริง
+        public TransactionService(ITransactionRepository repository)
         {
             _repository = repository;
         }

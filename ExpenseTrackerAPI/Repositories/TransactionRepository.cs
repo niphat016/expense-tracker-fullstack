@@ -4,7 +4,7 @@ using System.Data;
 
 namespace ExpenseTrackerAPI.Repositories
 {
-    public class TransactionRepository
+    public class TransactionRepository : ITransactionRepository
     {
         private readonly string _connectionString;
 

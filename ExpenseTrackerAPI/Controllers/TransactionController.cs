@@ -8,20 +8,20 @@ namespace ExpenseTrackerAPI.Controllers
     [ApiController]
     public class TransactionController : ControllerBase
     {
-        private readonly TransactionService _service;
+        private readonly ITransactionService _service;
 
-        // คุยกับผู้จัดการร้าน (Service) อย่างเดียว ไม่ยุ่งกับ SQL แล้ว
-        public TransactionController(TransactionService service)
+        // คุยผ่านใบสัญญา ITransactionService
+        public TransactionController(ITransactionService service)
         {
             _service = service;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll(
-            [FromQuery] int? categoryId, 
-            [FromQuery] string? search, 
-            [FromQuery] string? paymentMethod, 
-            [FromQuery] DateTime? startDate, 
+            [FromQuery] int? categoryId,
+            [FromQuery] string? search,
+            [FromQuery] string? paymentMethod,
+            [FromQuery] DateTime? startDate,
             [FromQuery] DateTime? endDate)
         {
             var result = await _service.GetAllTransactionsAsync(categoryId, search, paymentMethod, startDate, endDate);
@@ -31,43 +31,22 @@ namespace ExpenseTrackerAPI.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] TransactionRequest req)
         {
-            try
-            {
-                await _service.CreateTransactionAsync(req);
-                return Ok(new { message = "บันทึกข้อมูลลง SQL สำเร็จ!" });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            await _service.CreateTransactionAsync(req);
+            return Ok(new { message = "บันทึกข้อมูลลง SQL สำเร็จ!" });
         }
 
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(int id, [FromBody] TransactionRequest req)
         {
-            try
-            {
-                await _service.UpdateTransactionAsync(id, req);
-                return Ok(new { message = "แก้ไขข้อมูลสำเร็จ!" });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            await _service.UpdateTransactionAsync(id, req);
+            return Ok(new { message = "แก้ไขข้อมูลสำเร็จ!" });
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            try
-            {
-                await _service.DeleteTransactionAsync(id);
-                return Ok(new { message = "ลบข้อมูลสำเร็จ!" });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            await _service.DeleteTransactionAsync(id);
+            return Ok(new { message = "ลบข้อมูลสำเร็จ!" });
         }
 
         [HttpGet("summary")]

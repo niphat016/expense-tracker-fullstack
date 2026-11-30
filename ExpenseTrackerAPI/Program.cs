@@ -1,3 +1,4 @@
+using ExpenseTrackerAPI.Middleware;
 using ExpenseTrackerAPI.Repositories;
 using ExpenseTrackerAPI.Services;
 
@@ -7,9 +8,9 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// ลงทะเบียน Service และ Repository เข้าสู่ระบบ Dependency Injection
-builder.Services.AddScoped<TransactionRepository>();
-builder.Services.AddScoped<TransactionService>();
+// จับคู่ใบสัญญา (Interface) กับคลาสทำงานจริงในระบบ Dependency Injection
+builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
+builder.Services.AddScoped<ITransactionService, TransactionService>();
 
 builder.Services.AddCors(options =>
 {
@@ -18,6 +19,9 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// เปิดใช้งานตาข่ายดักจับ Error กลางเป็นด่านแรกสุด
+app.UseMiddleware<ExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {

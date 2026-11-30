@@ -1,0 +1,11 @@
+@ExpenseTrackerAPI_HostAddress = http://localhost:5255
+
+GET {{ExpenseTrackerAPI_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{ExpenseTrackerAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

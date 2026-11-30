@@ -1,0 +1,9 @@
+# โฟลเดอร์ขยะของฝั่งหน้าเว็บ Angular
+node_modules/
+.angular/
+dist/
+
+# โฟลเดอร์ขยะของฝั่งหลังบ้าน C#
+bin/
+obj/
+.vs/

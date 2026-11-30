@@ -39,7 +39,8 @@ namespace ExpenseTrackerAPI.Controllers
                     CategoryName = reader.GetString(3),
                     Description = reader.IsDBNull(4) ? "" : reader.GetString(4),
                     Amount = reader.GetDecimal(5),
-                    CategoryID = reader.GetInt32(6)
+                    CategoryID = reader.GetInt32(6),
+                    PaymentMethod = reader.IsDBNull(7) ? "เงินสด" : reader.GetString(7) // <-- เพิ่มบรรทัดนี้ (จุดที่ 1)
                 });
             }
             return Ok(list);
@@ -58,6 +59,7 @@ namespace ExpenseTrackerAPI.Controllers
             cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
             cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Amount", req.Amount);
+            cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(req.PaymentMethod) ? "เงินสด" : req.PaymentMethod); // <-- เพิ่มบรรทัดนี้ (จุดที่ 2)
 
             await cmd.ExecuteNonQueryAsync();
             return Ok(new { message = "บันทึกข้อมูลลง SQL สำเร็จ!" });
@@ -116,6 +118,7 @@ namespace ExpenseTrackerAPI.Controllers
             cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
             cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Amount", req.Amount);
+            cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(req.PaymentMethod) ? "เงินสด" : req.PaymentMethod); // <-- เพิ่มบรรทัดนี้ (จุดที่ 3)
 
             await cmd.ExecuteNonQueryAsync();
             return Ok(new { message = "แก้ไขข้อมูลสำเร็จ!" });
@@ -128,5 +131,6 @@ namespace ExpenseTrackerAPI.Controllers
         public int CategoryID { get; set; }
         public string? Description { get; set; }
         public decimal Amount { get; set; }
+        public string? PaymentMethod { get; set; } // <-- เพิ่มบรรทัดนี้ (จุดที่ 4)
     }
 }

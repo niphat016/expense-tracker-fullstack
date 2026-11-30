@@ -55,6 +55,14 @@ import { HttpClient, HttpParams } from '@angular/common/http';
           </select>
 
           <input type="text" [(ngModel)]="formItem.description" placeholder="รายละเอียด (เช่น กาแฟ)" style="padding: 6px; flex: 1;">
+          
+          <!-- เพิ่มจุดที่ 1: Dropdown เลือกช่องทางการจ่ายเงิน -->
+          <select [(ngModel)]="formItem.paymentMethod" style="padding: 6px;">
+            <option value="เงินสด">เงินสด</option>
+            <option value="โอนจ่าย">โอนจ่าย</option>
+            <option value="บัตรเครดิต">บัตรเครดิต</option>
+          </select>
+
           <input type="number" [(ngModel)]="formItem.amount" placeholder="จำนวนเงิน" style="padding: 6px; width: 110px;">
           
           <button (click)="saveTransaction()" 
@@ -109,6 +117,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
             <th>ประเภท</th>
             <th>หมวดหมู่</th>
             <th>รายละเอียด</th>
+            <th>ช่องทางจ่าย</th> <!-- เพิ่มจุดที่ 2: หัวตาราง -->
             <th style="text-align: right;">จำนวนเงิน (บาท)</th>
             <th style="text-align: center;">จัดการ</th>
           </tr>
@@ -122,6 +131,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
               </td>
               <td>{{ item.categoryName }}</td>
               <td>{{ item.description }}</td>
+              <td>{{ item.paymentMethod }}</td> <!-- เพิ่มจุดที่ 2: แสดงข้อมูลช่องทางจ่าย -->
               <td style="text-align: right;">{{ item.amount | number:'1.2-2' }}</td>
               <td style="text-align: center; white-space: nowrap;">
                 <button (click)="startEdit(item)" style="padding: 4px 10px; background: #ffc107; color: black; border: none; border-radius: 4px; cursor: pointer; margin-right: 5px; font-weight: 500;">
@@ -134,7 +144,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" style="text-align: center; color: #6c757d; padding: 25px;">
+              <td colspan="7" style="text-align: center; color: #6c757d; padding: 25px;">
                 ไม่พบข้อมูลรายการที่ตรงกับเงื่อนไขการค้นหา
               </td>
             </tr>
@@ -164,6 +174,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
               <div><strong>📅 วันที่:</strong> {{ item.transDate }}</div>
               <div><strong>🏷️ หมวดหมู่:</strong> {{ item.categoryName }} ({{ item.transType }})</div>
               <div><strong>📝 รายละเอียด:</strong> {{ item.description || '-' }}</div>
+              <div><strong>💳 ช่องทางจ่าย:</strong> {{ item.paymentMethod || 'เงินสด' }}</div> <!-- เพิ่มจุดที่ 3 -->
               <div><strong>💰 จำนวนเงิน:</strong> <span [style.color]="item.transType === 'INCOME' ? '#16a34a' : '#dc2626'" style="font-weight: bold;">{{ item.amount | number:'1.2-2' }} บาท</span></div>
             </div>
           }
@@ -211,7 +222,8 @@ export class App implements OnInit {
     transDate: new Date().toISOString().split('T')[0],
     categoryID: 2,
     description: '',
-    amount: 0
+    amount: 0,
+    paymentMethod: 'เงินสด' // <-- เพิ่มจุดที่ 4
   };
 
   // State สำหรับ Modal ลบข้อมูลแบบสวยงามกลางหน้าจอ
@@ -269,7 +281,8 @@ export class App implements OnInit {
       transDate: item.transDate,
       categoryID: item.categoryID ?? item.CategoryID,
       description: item.description,
-      amount: item.amount
+      amount: item.amount,
+      paymentMethod: item.paymentMethod ?? item.PaymentMethod ?? 'เงินสด' // <-- เพิ่มจุดที่ 5
     };
   }
 
@@ -279,7 +292,8 @@ export class App implements OnInit {
       transDate: new Date().toISOString().split('T')[0],
       categoryID: 2,
       description: '',
-      amount: 0
+      amount: 0,
+      paymentMethod: 'เงินสด' // <-- เพิ่มจุดที่ 4
     };
   }
 

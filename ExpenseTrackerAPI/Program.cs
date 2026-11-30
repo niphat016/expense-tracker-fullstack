@@ -1,8 +1,15 @@
+using ExpenseTrackerAPI.Repositories;
+using ExpenseTrackerAPI.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+
+// ลงทะเบียน Service และ Repository เข้าสู่ระบบ Dependency Injection
+builder.Services.AddScoped<TransactionRepository>();
+builder.Services.AddScoped<TransactionService>();
 
 builder.Services.AddCors(options =>
 {

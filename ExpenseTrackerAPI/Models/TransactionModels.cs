@@ -1,0 +1,33 @@
+namespace ExpenseTrackerAPI.Models
+{
+    // กล่องข้อมูลสำหรับส่งกลับไปแสดงผลหน้าเว็บ
+    public class TransactionDto
+    {
+        public int TransID { get; set; }
+        public string TransDate { get; set; } = string.Empty;
+        public string TransType { get; set; } = string.Empty;
+        public string CategoryName { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public int CategoryID { get; set; }
+        public string PaymentMethod { get; set; } = "เงินสด";
+    }
+
+    // กล่องข้อมูลสำหรับรับค่าจากหน้าเว็บตอนเพิ่ม/แก้ไข
+    public class TransactionRequest
+    {
+        public DateTime TransDate { get; set; }
+        public int CategoryID { get; set; }
+        public string? Description { get; set; }
+        public decimal Amount { get; set; }
+        public string? PaymentMethod { get; set; }
+    }
+
+    // กล่องข้อมูลสำหรับยอดสรุป 3 ช่องด้านบน
+    public class TransactionSummaryDto
+    {
+        public decimal TotalIncome { get; set; }
+        public decimal TotalExpense { get; set; }
+        public decimal NetBalance { get; set; }
+    }
+}

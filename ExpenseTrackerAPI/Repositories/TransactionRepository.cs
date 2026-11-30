@@ -1,0 +1,111 @@
+using ExpenseTrackerAPI.Models;
+using Microsoft.Data.SqlClient;
+using System.Data;
+
+namespace ExpenseTrackerAPI.Repositories
+{
+    public class TransactionRepository
+    {
+        private readonly string _connectionString;
+
+        public TransactionRepository(IConfiguration configuration)
+        {
+            _connectionString = configuration.GetConnectionString("DefaultConnection")!;
+        }
+
+        public async Task<List<TransactionDto>> GetAllAsync(int? categoryId, string? search)
+        {
+            var list = new List<TransactionDto>();
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new SqlCommand("dbo.sp_GetTransactions", conn);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@CategoryID", (object?)categoryId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Search", string.IsNullOrWhiteSpace(search) ? DBNull.Value : search.Trim());
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                list.Add(new TransactionDto
+                {
+                    TransID = reader.GetInt32(0),
+                    TransDate = reader.GetDateTime(1).ToString("yyyy-MM-dd"),
+                    TransType = reader.GetString(2),
+                    CategoryName = reader.GetString(3),
+                    Description = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    Amount = reader.GetDecimal(5),
+                    CategoryID = reader.GetInt32(6),
+                    PaymentMethod = reader.IsDBNull(7) ? "เงินสด" : reader.GetString(7)
+                });
+            }
+            return list;
+        }
+
+        public async Task AddAsync(TransactionRequest req)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new SqlCommand("dbo.sp_AddTransaction", conn);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@TransDate", req.TransDate);
+            cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
+            cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Amount", req.Amount);
+            cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(req.PaymentMethod) ? "เงินสด" : req.PaymentMethod);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task UpdateAsync(int id, TransactionRequest req)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new SqlCommand("dbo.sp_UpdateTransaction", conn);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@TransID", id);
+            cmd.Parameters.AddWithValue("@TransDate", req.TransDate);
+            cmd.Parameters.AddWithValue("@CategoryID", req.CategoryID);
+            cmd.Parameters.AddWithValue("@Description", (object?)req.Description ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Amount", req.Amount);
+            cmd.Parameters.AddWithValue("@PaymentMethod", string.IsNullOrWhiteSpace(req.PaymentMethod) ? "เงินสด" : req.PaymentMethod);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteAsync(int id)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new SqlCommand("dbo.sp_DeleteTransaction", conn);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@TransID", id);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task<TransactionSummaryDto> GetSummaryAsync()
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new SqlCommand("dbo.sp_GetSummary", conn);
+            cmd.CommandType = CommandType.StoredProcedure;
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new TransactionSummaryDto
+                {
+                    TotalIncome = reader.GetDecimal(0),
+                    TotalExpense = reader.GetDecimal(1),
+                    NetBalance = reader.GetDecimal(2)
+                };
+            }
+            return new TransactionSummaryDto();
+        }
+    }
+}

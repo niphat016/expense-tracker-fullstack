@@ -88,8 +88,8 @@ import { StatsChartsComponent } from './stats-charts.component';
           <input
             type="text"
             [ngModel]="searchKeyword()"
-            (ngModelChange)="searchKeyword.set($event); loadData()"
-            placeholder="ค้นหารายละเอียด..."
+            (ngModelChange)="searchKeyword.set($event)"
+            placeholder="ค้นหารายละเอียดรายการ..."
             class="search-input"
           />
           <button
@@ -103,9 +103,45 @@ import { StatsChartsComponent } from './stats-charts.component';
           </button>
         </div>
 
+        <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มส่งออก CSV -->
+        <div class="feed-toolbar-row">
+          <div class="type-pill-group">
+            <button
+              type="button"
+              (click)="filterTransType.set('ALL')"
+              class="type-pill"
+              [class.active]="filterTransType() === 'ALL'">
+              ทั้งหมด
+            </button>
+            <button
+              type="button"
+              (click)="filterTransType.set('INCOME')"
+              class="type-pill income"
+              [class.active]="filterTransType() === 'INCOME'">
+              รายรับ
+            </button>
+            <button
+              type="button"
+              (click)="filterTransType.set('EXPENSE')"
+              class="type-pill expense"
+              [class.active]="filterTransType() === 'EXPENSE'">
+              รายจ่าย
+            </button>
+          </div>
+
+          <button
+            type="button"
+            (click)="exportToCsv()"
+            [disabled]="filteredTransactions().length === 0"
+            class="btn-export-csv"
+            title="ส่งออกรายการที่แสดงอยู่เป็นไฟล์ CSV">
+            📥 ส่งออก CSV
+          </button>
+        </div>
+
         @if (showFilters()) {
           <div class="filter-drawer">
-            <select [ngModel]="filterCategoryId()" (ngModelChange)="filterCategoryId.set($event); loadData()" class="form-control">
+            <select [ngModel]="filterCategoryId()" (ngModelChange)="filterCategoryId.set($event)" class="form-control">
               <option [ngValue]="null">-- ทุกหมวดหมู่ --</option>
               @for (cat of categories(); track cat.categoryID) {
                 <option [ngValue]="cat.categoryID">
@@ -114,7 +150,7 @@ import { StatsChartsComponent } from './stats-charts.component';
               }
             </select>
 
-            <select [ngModel]="filterPaymentMethod()" (ngModelChange)="filterPaymentMethod.set($event); loadData()" class="form-control">
+            <select [ngModel]="filterPaymentMethod()" (ngModelChange)="filterPaymentMethod.set($event)" class="form-control">
               <option value="">-- ทุกช่องทางจ่าย --</option>
               <option value="เงินสด">เงินสด</option>
               <option value="โอนจ่าย">โอนจ่าย</option>
@@ -122,8 +158,8 @@ import { StatsChartsComponent } from './stats-charts.component';
             </select>
 
             <div class="date-pair">
-              <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event); loadData()" title="วันที่เริ่มต้น" class="form-control">
-              <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event); loadData()" title="วันที่สิ้นสุด" class="form-control">
+              <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event)" title="วันที่เริ่มต้น" class="form-control">
+              <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event)" title="วันที่สิ้นสุด" class="form-control">
             </div>
 
             @if (hasActiveFilters()) {
@@ -134,9 +170,24 @@ import { StatsChartsComponent } from './stats-charts.component';
           </div>
         }
 
+        <!-- การ์ดสรุปยอดเฉพาะรายการที่กำลังกรองอยู่ -->
+        <div class="filtered-summary-card">
+          <div class="filtered-summary-count">
+            พบ <strong>{{ filteredSummary().count }}</strong> รายการ
+            @if (hasActiveFilters()) {
+              <span class="filtered-badge">กำลังกรอง</span>
+            }
+          </div>
+          <div class="filtered-summary-amounts">
+            <span class="fs-income">รับ +{{ filteredSummary().totalIncome | number:'1.2-2' }} ฿</span>
+            <span class="fs-sep">|</span>
+            <span class="fs-expense">จ่าย -{{ filteredSummary().totalExpense | number:'1.2-2' }} ฿</span>
+          </div>
+        </div>
+
         <!-- Clean Transaction Feed (คลิกเพื่อแก้ไขหรือลบ) -->
         <div class="statement-card">
-          @for (item of transactions(); track item.transID) {
+          @for (item of filteredTransactions(); track item.transID) {
             <div class="statement-item" (click)="openEditSheet(item)">
               <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
                 {{ getCategoryIcon(item.categoryName, item.transType) }}
@@ -363,6 +414,7 @@ export class TrackerComponent implements OnInit {
   activeTab = signal<'feed' | 'breakdown'>('feed');
   showFilters = signal<boolean>(false);
 
+  filterTransType = signal<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
   filterCategoryId = signal<number | null>(null);
   filterPaymentMethod = signal<string>('');
   filterStartDate = signal<string>('');
@@ -370,12 +422,54 @@ export class TrackerComponent implements OnInit {
   searchKeyword = signal<string>('');
 
   hasActiveFilters = computed(() =>
+    this.filterTransType() !== 'ALL' ||
     this.filterCategoryId() !== null ||
     this.filterPaymentMethod() !== '' ||
     this.filterStartDate() !== '' ||
     this.filterEndDate() !== '' ||
     this.searchKeyword().trim() !== ''
   );
+
+  filteredTransactions = computed(() => {
+    const type = this.filterTransType();
+    const catId = this.filterCategoryId();
+    const method = this.filterPaymentMethod().trim();
+    const startDate = this.filterStartDate();
+    const endDate = this.filterEndDate();
+    const kw = this.searchKeyword().trim().toLowerCase();
+
+    return this.transactions().filter(t => {
+      if (type !== 'ALL' && t.transType !== type) return false;
+      if (catId !== null && t.categoryID !== catId) return false;
+      if (method && (t.paymentMethod || '') !== method) return false;
+      if (startDate && (t.transDate || '') < startDate) return false;
+      if (endDate && (t.transDate || '') > endDate) return false;
+      if (kw) {
+        const desc = (t.description || '').toLowerCase();
+        const cat = (t.categoryName || '').toLowerCase();
+        if (!desc.includes(kw) && !cat.includes(kw)) return false;
+      }
+      return true;
+    });
+  });
+
+  filteredSummary = computed(() => {
+    const list = this.filteredTransactions();
+    let totalIncome = 0;
+    let totalExpense = 0;
+    for (const item of list) {
+      if (item.transType === 'INCOME') {
+        totalIncome += item.amount;
+      } else {
+        totalExpense += item.amount;
+      }
+    }
+    return {
+      count: list.length,
+      totalIncome,
+      totalExpense
+    };
+  });
 
   categoryBreakdown = computed(() => {
     const expenses = this.transactions().filter(t => t.transType === 'EXPENSE');
@@ -472,25 +566,72 @@ export class TrackerComponent implements OnInit {
 
   loadData() {
     this.transactionService
-      .getTransactions(
-        this.filterCategoryId(),
-        this.searchKeyword(),
-        this.filterPaymentMethod(),
-        this.filterStartDate(),
-        this.filterEndDate()
-      )
+      .getTransactions(null, '', '', '', '')
       .subscribe(res => {
         this.transactions.set(res);
       });
   }
 
   clearFilter() {
+    this.filterTransType.set('ALL');
     this.filterCategoryId.set(null);
     this.filterPaymentMethod.set('');
     this.searchKeyword.set('');
     this.filterStartDate.set('');
     this.filterEndDate.set('');
-    this.loadData();
+  }
+
+  exportToCsv() {
+    const rows = this.filteredTransactions();
+    if (rows.length === 0) return;
+
+    const escapeCsv = (value: string | number | null | undefined): string => {
+      const str = String(value ?? '');
+      if (/[",\r\n]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      'รหัสรายการ',
+      'วันที่',
+      'ประเภท',
+      'หมวดหมู่',
+      'รายละเอียด',
+      'ช่องทางจ่าย',
+      'จำนวนเงิน (บาท)'
+    ];
+
+    const lines = [
+      headers.map(escapeCsv).join(','),
+      ...rows.map(item =>
+        [
+          item.transID,
+          item.transDate,
+          item.transType === 'INCOME' ? 'รายรับ' : 'รายจ่าย',
+          item.categoryName,
+          item.description || '',
+          item.paymentMethod || 'เงินสด',
+          item.amount.toFixed(2)
+        ]
+          .map(escapeCsv)
+          .join(',')
+      )
+    ];
+
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const today = new Date().toISOString().split('T')[0];
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `expense-tracker-${today}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   loadSummary() {

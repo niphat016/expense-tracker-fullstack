@@ -36,18 +36,7 @@ namespace ExpenseTrackerAPI.Services
         public async Task<SlipParseResultDto> ParseSlipAsync(IFormFile? file, CancellationToken cancellationToken = default)
         {
             ValidateImageFile(file);
-
-            var geminiApiKey = _configuration["Ocr:GeminiApiKey"];
-            if (string.IsNullOrWhiteSpace(geminiApiKey))
-            {
-                geminiApiKey = _configuration["GeminiApiKey"]
-                    ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-            }
-
-            if (string.IsNullOrWhiteSpace(geminiApiKey))
-            {
-                throw new ArgumentException("กรุณาตั้งค่า GeminiApiKey (Ocr__GeminiApiKey หรือ GEMINI_API_KEY) ก่อนใช้งานระบบอ่านสลิปอัตโนมัติ");
-            }
+            var geminiApiKey = ResolveGeminiApiKey();
 
             using var memoryStream = new MemoryStream();
             await file!.CopyToAsync(memoryStream, cancellationToken);
@@ -124,11 +113,116 @@ namespace ExpenseTrackerAPI.Services
             _ => "image/jpeg"
         };
 
-        private async Task<SlipParseResultDto> ParseWithGeminiAsync(
-            byte[] imageBytes,
-            string mimeType,
+        public async Task<TextParseResultDto> ParseTextAsync(string? text, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                throw new ArgumentException("กรุณาพิมพ์ข้อความรายการที่ต้องการบันทึก");
+            }
+
+            var geminiApiKey = ResolveGeminiApiKey();
+            var categories = await _categoryRepository.GetAllAsync();
+
+            var categoryListText = categories.Count > 0
+                ? string.Join("\n", categories.Select(c => $"- categoryId: {c.CategoryID}, name: \"{c.CategoryName}\", type: \"{c.TransType}\""))
+                : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
+
+            var prompt = $@"You are a smart Thai personal finance assistant.
+Parse the user's short Thai/English transaction note into strict JSON with ONLY these exact keys:
+- ""type"": string (either ""รายจ่าย"" or ""รายรับ"")
+- ""amount"": number (transaction amount in THB; null if not mentioned)
+- ""description"": string (concise, clean item description in Thai/English without the price or payment method)
+- ""categoryId"": integer (choose the best matching categoryId from the list below)
+- ""paymentMethod"": string (must be one of: ""เงินสด"", ""โอนจ่าย"", ""บัตรเครดิต""; default to ""เงินสด"" if not specified)
+
+User input: ""{text.Trim()}""
+
+Available categories:
+{categoryListText}";
+
+            var payload = new
+            {
+                contents = new[]
+                {
+                    new
+                    {
+                        parts = new object[]
+                        {
+                            new { text = prompt }
+                        }
+                    }
+                },
+                generationConfig = new
+                {
+                    responseMimeType = "application/json"
+                }
+            };
+
+            var (cleanJson, _) = await CallGeminiJsonAsync(payload, geminiApiKey, cancellationToken);
+            using var parsed = JsonDocument.Parse(cleanJson);
+            var root = parsed.RootElement;
+
+            var parsedType = root.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String
+                ? typeEl.GetString()?.Trim()
+                : null;
+            var isIncome = string.Equals(parsedType, "รายรับ", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parsedType, "INCOME", StringComparison.OrdinalIgnoreCase);
+            var normalizedType = isIncome ? "รายรับ" : "รายจ่าย";
+
+            decimal? amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
+                ? amtEl.GetDecimal()
+                : null;
+
+            var description = root.TryGetProperty("description", out var descEl) && descEl.ValueKind == JsonValueKind.String
+                ? descEl.GetString()?.Trim() ?? text.Trim()
+                : text.Trim();
+
+            int? aiCategoryId = root.TryGetProperty("categoryId", out var catEl) && catEl.ValueKind == JsonValueKind.Number
+                ? catEl.GetInt32()
+                : null;
+
+            var expectedTransType = isIncome ? "INCOME" : "EXPENSE";
+            var validCategoryId = aiCategoryId.HasValue && categories.Any(c => c.CategoryID == aiCategoryId.Value)
+                ? aiCategoryId
+                : categories.FirstOrDefault(c => c.TransType.Equals(expectedTransType, StringComparison.OrdinalIgnoreCase))?.CategoryID;
+
+            var rawMethod = root.TryGetProperty("paymentMethod", out var methodEl) && methodEl.ValueKind == JsonValueKind.String
+                ? methodEl.GetString()?.Trim()
+                : null;
+            var normalizedMethod = rawMethod is "เงินสด" or "โอนจ่าย" or "บัตรเครดิต"
+                ? rawMethod
+                : "เงินสด";
+
+            return new TextParseResultDto
+            {
+                Type = normalizedType,
+                Amount = amount,
+                Description = string.IsNullOrWhiteSpace(description) ? text.Trim() : description,
+                CategoryId = validCategoryId,
+                PaymentMethod = normalizedMethod
+            };
+        }
+
+        private string ResolveGeminiApiKey()
+        {
+            var geminiApiKey = _configuration["Ocr:GeminiApiKey"];
+            if (string.IsNullOrWhiteSpace(geminiApiKey))
+            {
+                geminiApiKey = _configuration["GeminiApiKey"]
+                    ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+            }
+
+            if (string.IsNullOrWhiteSpace(geminiApiKey))
+            {
+                throw new ArgumentException("กรุณาตั้งค่า GeminiApiKey (Ocr__GeminiApiKey หรือ GEMINI_API_KEY) ก่อนใช้งานระบบวิเคราะห์ด้วย AI");
+            }
+
+            return geminiApiKey;
+        }
+
+        private async Task<(string CleanJson, string UsedModel)> CallGeminiJsonAsync(
+            object payload,
             string apiKey,
-            List<CategoryDto> categories,
             CancellationToken cancellationToken)
         {
             var client = _httpClientFactory.CreateClient();
@@ -137,6 +231,79 @@ namespace ExpenseTrackerAPI.Services
                 ? new[] { "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-flash-latest" }
                 : new[] { configuredModel.Trim(), "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview" };
 
+            var jsonPayload = JsonSerializer.Serialize(payload);
+            string? responseJson = null;
+            string usedModel = modelsToTry[0];
+            System.Net.HttpStatusCode lastStatus = System.Net.HttpStatusCode.ServiceUnavailable;
+
+            foreach (var model in modelsToTry.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+                using var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+
+                try
+                {
+                    using var response = await client.PostAsync(url, content, timeoutCts.Token);
+                    var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        responseJson = body;
+                        usedModel = model;
+                        break;
+                    }
+
+                    lastStatus = response.StatusCode;
+                    _logger.LogWarning("Gemini model {Model} failed with {StatusCode}: {Body}", model, response.StatusCode, body);
+
+                    if (response.StatusCode is not (System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable))
+                    {
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning("Gemini model {Model} timed out after 15s, trying next model", model);
+                    lastStatus = System.Net.HttpStatusCode.GatewayTimeout;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(responseJson))
+            {
+                throw new ArgumentException($"ไม่สามารถเรียกใช้งาน Gemini API ได้ (HTTP {(int)lastStatus}) กรุณาลองใหม่อีกครั้งหรือตรวจสอบ GeminiApiKey");
+            }
+
+            using var doc = JsonDocument.Parse(responseJson);
+            var text = doc.RootElement
+                .GetProperty("candidates")[0]
+                .GetProperty("content")
+                .GetProperty("parts")[0]
+                .GetProperty("text")
+                .GetString();
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                throw new ArgumentException("Gemini AI ไม่สามารถวิเคราะห์ข้อมูลได้ กรุณาลองใหม่อีกครั้ง");
+            }
+
+            var cleanJson = text.Trim().Trim('`');
+            if (cleanJson.StartsWith("json", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanJson = cleanJson[4..].Trim();
+            }
+
+            return (cleanJson, usedModel);
+        }
+
+        private async Task<SlipParseResultDto> ParseWithGeminiAsync(
+            byte[] imageBytes,
+            string mimeType,
+            string apiKey,
+            List<CategoryDto> categories,
+            CancellationToken cancellationToken)
+        {
             var categoryListText = categories.Count > 0
                 ? string.Join("\n", categories.Select(c => $"- categoryId: {c.CategoryID}, name: \"{c.CategoryName}\", type: \"{c.TransType}\""))
                 : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
@@ -179,69 +346,7 @@ Available categories:
                 }
             };
 
-            var jsonPayload = JsonSerializer.Serialize(payload);
-            string? responseJson = null;
-            string usedModel = modelsToTry[0];
-            System.Net.HttpStatusCode lastStatus = System.Net.HttpStatusCode.ServiceUnavailable;
-
-            foreach (var model in modelsToTry.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
-                using var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
-
-                try
-                {
-                    using var response = await client.PostAsync(url, content, timeoutCts.Token);
-                    var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-
-                    if (response.IsSuccessStatusCode)
-                    {
-                        responseJson = body;
-                        usedModel = model;
-                        break;
-                    }
-
-                    lastStatus = response.StatusCode;
-                    _logger.LogWarning("Gemini OCR model {Model} failed with {StatusCode}: {Body}", model, response.StatusCode, body);
-
-                    // Retry next model on 404 / 429 / 503
-                    if (response.StatusCode is not (System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable))
-                    {
-                        break;
-                    }
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    _logger.LogWarning("Gemini OCR model {Model} timed out after 15s, trying next model", model);
-                    lastStatus = System.Net.HttpStatusCode.GatewayTimeout;
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(responseJson))
-            {
-                throw new ArgumentException($"ไม่สามารถอ่านสลิปผ่าน Gemini API ได้ (HTTP {(int)lastStatus}) กรุณาลองใหม่อีกครั้งหรือตรวจสอบ GeminiApiKey");
-            }
-
-            using var doc = JsonDocument.Parse(responseJson);
-            var text = doc.RootElement
-                .GetProperty("candidates")[0]
-                .GetProperty("content")
-                .GetProperty("parts")[0]
-                .GetProperty("text")
-                .GetString();
-
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                throw new ArgumentException("Gemini AI ไม่สามารถอ่านข้อความจากรูปสลิปนี้ได้ กรุณาลองรูปที่คมชัดขึ้น");
-            }
-
-            var cleanJson = text.Trim().Trim('`');
-            if (cleanJson.StartsWith("json", StringComparison.OrdinalIgnoreCase))
-            {
-                cleanJson = cleanJson[4..].Trim();
-            }
+            var (cleanJson, usedModel) = await CallGeminiJsonAsync(payload, apiKey, cancellationToken);
 
             using var parsed = JsonDocument.Parse(cleanJson);
             var root = parsed.RootElement;

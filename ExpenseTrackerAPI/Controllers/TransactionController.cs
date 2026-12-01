@@ -88,6 +88,13 @@ namespace ExpenseTrackerAPI.Controllers
             return Ok(result);
         }
 
+        [HttpPost("/api/transactions/parse-text")]
+        public async Task<IActionResult> ParseText([FromBody] ParseTextRequest? req, CancellationToken cancellationToken)
+        {
+            var result = await _slipParserService.ParseTextAsync(req?.Text, cancellationToken);
+            return Ok(result);
+        }
+
         [HttpPost("upload-image")]
         public async Task<IActionResult> UploadImage(IFormFile? file, CancellationToken cancellationToken)
         {

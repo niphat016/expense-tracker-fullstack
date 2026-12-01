@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../environments/environment';
-import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest } from './transaction.model';
+import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest, TextParseResult } from './transaction.model';
 
 @Injectable({
     providedIn: 'root'
@@ -62,6 +62,10 @@ export class TransactionService {
         const formData = new FormData();
         formData.append('file', file);
         return this.http.post<SlipParseResult>(`${this.apiUrl}/parse-slip`, formData);
+    }
+
+    parseText(text: string): Observable<TextParseResult> {
+        return this.http.post<TextParseResult>(`${this.baseUrl}/transactions/parse-text`, { text });
     }
 
     uploadImage(file: File): Observable<{ imageUrl: string }> {

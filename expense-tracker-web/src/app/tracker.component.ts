@@ -60,6 +60,29 @@ import { BudgetTrackerComponent } from './budget-tracker.component';
         </button>
       </section>
 
+      <!-- 3.2 พิมพ์จดด่วนด้วย AI -->
+      <section class="ai-quick-card">
+        <div class="ai-quick-label">✨ พิมพ์จดด่วนด้วย AI</div>
+        <div class="ai-quick-row">
+          <input
+            type="text"
+            [ngModel]="quickAiText()"
+            (ngModelChange)="quickAiText.set($event)"
+            (keydown.enter)="submitQuickAiText()"
+            [disabled]="isParsingText()"
+            placeholder="เช่น ข้าวมันไก่ 50 เงินสด..."
+            class="ai-quick-input"
+          />
+          <button
+            type="button"
+            (click)="submitQuickAiText()"
+            [disabled]="isParsingText() || !quickAiText().trim()"
+            class="ai-quick-btn">
+            {{ isParsingText() ? '⏳ กำลังวิเคราะห์...' : '✨ วิเคราะห์' }}
+          </button>
+        </div>
+      </section>
+
       @if (slipStatus() && !showFormSheet()) {
         <div class="slip-status" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
           {{ slipStatus()!.message }}
@@ -507,6 +530,8 @@ export class TrackerComponent implements OnInit {
   amountError = signal<boolean>(false);
 
   isParsingSlip = signal<boolean>(false);
+  isParsingText = signal<boolean>(false);
+  quickAiText = signal<string>('');
   slipStatus = signal<{ isError: boolean; message: string } | null>(null);
   viewingSlipUrl = signal<string | null>(null);
 
@@ -641,6 +666,55 @@ export class TrackerComponent implements OnInit {
   loadSummary() {
     this.transactionService.getSummary().subscribe(res => {
       this.summary.set(res);
+    });
+  }
+
+  submitQuickAiText() {
+    const text = this.quickAiText().trim();
+    if (!text || this.isParsingText()) return;
+
+    this.isParsingText.set(true);
+    this.slipStatus.set(null);
+    this.modalError.set(null);
+    this.descError.set(false);
+    this.amountError.set(false);
+
+    this.transactionService.parseText(text).subscribe({
+      next: (res) => {
+        this.isParsingText.set(false);
+        this.editingId.set(null);
+        this.editingOriginalItem.set(null);
+
+        const base = this.createEmptyForm();
+        const resolvedCategoryId = res.categoryId ?? base.categoryID;
+        this.sheetItem = {
+          transDate: base.transDate,
+          categoryID: resolvedCategoryId,
+          amount: res.amount ?? 0,
+          description: res.description || text,
+          paymentMethod: res.paymentMethod || 'เงินสด',
+          imageUrl: null,
+          slipUrl: null
+        };
+
+        const matchedCat = this.categories().find(c => c.categoryID === resolvedCategoryId);
+        const catText = matchedCat ? ` | หมวดหมู่: ${matchedCat.categoryName}` : '';
+        const amountText = res.amount !== null ? `${res.amount.toFixed(2)} บาท` : 'ไม่พบยอดเงิน (กรุณากรอกเพิ่ม)';
+        this.slipStatus.set({
+          isError: false,
+          message: `✨ AI วิเคราะห์สำเร็จ (${res.type}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
+        });
+        this.quickAiText.set('');
+        this.showFormSheet.set(true);
+      },
+      error: (err) => {
+        this.isParsingText.set(false);
+        const detail = err.error?.message || err.message || 'ไม่สามารถวิเคราะห์ข้อความได้';
+        this.slipStatus.set({
+          isError: true,
+          message: `⚠️ AI วิเคราะห์ไม่สำเร็จ: ${detail}`
+        });
+      }
     });
   }
 

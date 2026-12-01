@@ -56,3 +56,11 @@ export interface BudgetUpsertRequest {
     categoryId: number;
     monthlyLimit: number;
 }
+
+export interface TextParseResult {
+    type: string;
+    amount: number | null;
+    description: string;
+    categoryId: number | null;
+    paymentMethod: string;
+}

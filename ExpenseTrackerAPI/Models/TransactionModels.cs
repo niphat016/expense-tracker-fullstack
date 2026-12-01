@@ -55,4 +55,18 @@ namespace ExpenseTrackerAPI.Models
         public string RawText { get; set; } = string.Empty;
         public string Engine { get; set; } = string.Empty;
     }
+
+    public class ParseTextRequest
+    {
+        public string Text { get; set; } = string.Empty;
+    }
+
+    public class TextParseResultDto
+    {
+        public string Type { get; set; } = "รายจ่าย";
+        public decimal? Amount { get; set; }
+        public string Description { get; set; } = string.Empty;
+        public int? CategoryId { get; set; }
+        public string PaymentMethod { get; set; } = "เงินสด";
+    }
 }

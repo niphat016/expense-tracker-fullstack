@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../environments/environment';
-import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest, TextParseResult } from './transaction.model';
+import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest, TextParseResult, AiInsightsResponse } from './transaction.model';
 
 @Injectable({
     providedIn: 'root'
@@ -66,6 +66,10 @@ export class TransactionService {
 
     parseText(text: string): Observable<TextParseResult> {
         return this.http.post<TextParseResult>(`${this.baseUrl}/transactions/parse-text`, { text });
+    }
+
+    getAiInsights(month: number, year: number): Observable<AiInsightsResponse> {
+        return this.http.post<AiInsightsResponse>(`${this.baseUrl}/transactions/ai-insights`, { month, year });
     }
 
     uploadImage(file: File): Observable<{ imageUrl: string }> {

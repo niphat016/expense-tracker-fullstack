@@ -14,6 +14,8 @@ namespace ExpenseTrackerAPI.Services
 
         private const long MaxFileSizeBytes = 10 * 1024 * 1024;
         private readonly ICategoryRepository _categoryRepository;
+        private readonly ITransactionRepository _transactionRepository;
+        private readonly IBudgetRepository _budgetRepository;
         private readonly IConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IWebHostEnvironment _env;
@@ -21,12 +23,16 @@ namespace ExpenseTrackerAPI.Services
 
         public SlipParserService(
             ICategoryRepository categoryRepository,
+            ITransactionRepository transactionRepository,
+            IBudgetRepository budgetRepository,
             IConfiguration configuration,
             IHttpClientFactory httpClientFactory,
             IWebHostEnvironment env,
             ILogger<SlipParserService> logger)
         {
             _categoryRepository = categoryRepository;
+            _transactionRepository = transactionRepository;
+            _budgetRepository = budgetRepository;
             _configuration = configuration;
             _httpClientFactory = httpClientFactory;
             _env = env;
@@ -140,25 +146,13 @@ User input: ""{text.Trim()}""
 Available categories:
 {categoryListText}";
 
-            var payload = new
-            {
-                contents = new[]
-                {
-                    new
-                    {
-                        parts = new object[]
-                        {
-                            new { text = prompt }
-                        }
-                    }
-                },
-                generationConfig = new
-                {
-                    responseMimeType = "application/json"
-                }
-            };
-
-            var (cleanJson, _) = await CallGeminiJsonAsync(payload, geminiApiKey, cancellationToken);
+            var (cleanJson, _) = await CallGeminiJsonAsync(
+                prompt,
+                inlineImage: null,
+                geminiApiKey,
+                timeoutSeconds: 8,
+                disableThinkingOn25: true,
+                cancellationToken);
             using var parsed = JsonDocument.Parse(cleanJson);
             var root = parsed.RootElement;
 
@@ -203,6 +197,101 @@ Available categories:
             };
         }
 
+        public async Task<AiInsightsResponse> GenerateMonthlyInsightsAsync(
+            int userId,
+            int month,
+            int year,
+            CancellationToken cancellationToken = default)
+        {
+            if (month < 1 || month > 12 || year < 2000 || year > 2100)
+            {
+                throw new ArgumentException("กรุณาระบุเดือน (1-12) และปี (ค.ศ.) ให้ถูกต้อง");
+            }
+
+            var startDate = new DateTime(year, month, 1);
+            var endDate = new DateTime(year, month, DateTime.DaysInMonth(year, month));
+
+            var transactions = await _transactionRepository.GetAllAsync(userId, null, null, null, startDate, endDate);
+            var budgets = await _budgetRepository.GetByUserIdAsync(userId);
+
+            var totalIncome = transactions.Where(t => t.TransType == "INCOME").Sum(t => t.Amount);
+            var totalExpense = transactions.Where(t => t.TransType == "EXPENSE").Sum(t => t.Amount);
+
+            if (transactions.Count == 0)
+            {
+                return new AiInsightsResponse
+                {
+                    Insights = "• ยังไม่มีรายการรายรับ-รายจ่ายในเดือนที่เลือก ลองบันทึกรายการก่อนแล้วให้ AI ช่วยวิเคราะห์สุขภาพการเงินนะครับ",
+                    TotalIncome = 0,
+                    TotalExpense = 0
+                };
+            }
+
+            var expenseByCategory = transactions
+                .Where(t => t.TransType == "EXPENSE")
+                .GroupBy(t => new { t.CategoryID, t.CategoryName })
+                .Select(g => new
+                {
+                    g.Key.CategoryID,
+                    g.Key.CategoryName,
+                    Spent = g.Sum(x => x.Amount)
+                })
+                .OrderByDescending(x => x.Spent)
+                .ToList();
+
+            var budgetMap = budgets.ToDictionary(b => b.CategoryId, b => b.MonthlyLimit);
+
+            var categoryLines = expenseByCategory.Count > 0
+                ? string.Join("\n", expenseByCategory.Select(c =>
+                    budgetMap.TryGetValue(c.CategoryID, out var limit) && limit > 0
+                        ? $"- {c.CategoryName}: ใช้ไป {c.Spent:N2} บาท (งบที่ตั้งไว้ {limit:N2} บาท)"
+                        : $"- {c.CategoryName}: ใช้ไป {c.Spent:N2} บาท (ไม่ได้ตั้งงบ)"))
+                : "- ไม่มีรายจ่ายในเดือนนี้";
+
+            var geminiApiKey = ResolveGeminiApiKey();
+
+            var prompt = $@"คุณคือผู้ช่วยวางแผนการเงินส่วนตัวที่พูดคุยเป็นกันเองและเข้าใจง่าย
+วิเคราะห์ข้อมูลการเงินเดือน {month}/{year} ต่อไปนี้ แล้วสรุปเป็นภาษาไทยแบบกระชับ อ่านง่าย 3-4 ข้อ (ขึ้นต้นแต่ละข้อด้วย • ) ครอบคลุม:
+1. ภาพรวมรายรับ vs รายจ่าย และเงินคงเหลือ
+2. หมวดหมู่ที่ใช้จ่ายมากที่สุด
+3. การเปรียบเทียบกับงบประมาณที่ตั้งไว้ (ถ้ามีหมวดที่ตั้งงบ)
+4. คำแนะนำในการประหยัดหรือบริหารเงินที่ใช้ได้จริง 1 ข้อ
+
+ข้อมูลสรุป:
+- รายรับรวม: {totalIncome:N2} บาท
+- รายจ่ายรวม: {totalExpense:N2} บาท
+- คงเหลือสุทธิ: {(totalIncome - totalExpense):N2} บาท
+- รายจ่ายแยกตามหมวดหมู่:
+{categoryLines}
+
+ตอบกลับเป็น strict JSON ที่มีคีย์เดียวคือ ""insights"" (string ที่มี 3-4 ข้อคั่นด้วย \n)";
+
+            var (cleanJson, _) = await CallGeminiJsonAsync(
+                prompt,
+                inlineImage: null,
+                geminiApiKey,
+                timeoutSeconds: 8,
+                disableThinkingOn25: true,
+                cancellationToken);
+
+            using var parsed = JsonDocument.Parse(cleanJson);
+            var insightsText = parsed.RootElement.TryGetProperty("insights", out var insEl) && insEl.ValueKind == JsonValueKind.String
+                ? insEl.GetString()?.Trim() ?? string.Empty
+                : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(insightsText))
+            {
+                throw new ArgumentException("AI ไม่สามารถสรุปข้อมูลการเงินได้ กรุณาลองใหม่อีกครั้ง");
+            }
+
+            return new AiInsightsResponse
+            {
+                Insights = insightsText,
+                TotalIncome = totalIncome,
+                TotalExpense = totalExpense
+            };
+        }
+
         private string ResolveGeminiApiKey()
         {
             var geminiApiKey = _configuration["Ocr:GeminiApiKey"];
@@ -221,32 +310,70 @@ Available categories:
         }
 
         private async Task<(string CleanJson, string UsedModel)> CallGeminiJsonAsync(
-            object payload,
+            string prompt,
+            (string MimeType, string Base64Data)? inlineImage,
             string apiKey,
+            int timeoutSeconds,
+            bool disableThinkingOn25,
             CancellationToken cancellationToken)
         {
             var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+
             var configuredModel = _configuration["Ocr:GeminiModel"];
             var modelsToTry = string.IsNullOrWhiteSpace(configuredModel)
                 ? new[] { "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview", "gemini-flash-latest" }
                 : new[] { configuredModel.Trim(), "gemini-3-flash-preview", "gemini-3.1-flash-lite-preview" };
 
-            var jsonPayload = JsonSerializer.Serialize(payload);
             string? responseJson = null;
             string usedModel = modelsToTry[0];
             System.Net.HttpStatusCode lastStatus = System.Net.HttpStatusCode.ServiceUnavailable;
+            string? lastErrorBody = null;
+
+            using var overallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            overallCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
             foreach (var model in modelsToTry.Distinct(StringComparer.OrdinalIgnoreCase))
             {
+                if (overallCts.IsCancellationRequested) break;
+
+                var parts = new List<object> { new { text = prompt } };
+                if (inlineImage.HasValue)
+                {
+                    parts.Add(new
+                    {
+                        inline_data = new
+                        {
+                            mime_type = inlineImage.Value.MimeType,
+                            data = inlineImage.Value.Base64Data
+                        }
+                    });
+                }
+
+                object generationConfig = disableThinkingOn25 && model.Contains("2.5", StringComparison.OrdinalIgnoreCase)
+                    ? new
+                    {
+                        thinkingConfig = new { thinkingBudget = 0 },
+                        responseMimeType = "application/json"
+                    }
+                    : new
+                    {
+                        responseMimeType = "application/json"
+                    };
+
+                var jsonPayload = JsonSerializer.Serialize(new
+                {
+                    contents = new[] { new { parts } },
+                    generationConfig
+                });
+
                 var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
                 using var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
                 try
                 {
-                    using var response = await client.PostAsync(url, content, timeoutCts.Token);
-                    var body = await response.Content.ReadAsStringAsync(timeoutCts.Token);
+                    using var response = await client.PostAsync(url, content, overallCts.Token);
+                    var body = await response.Content.ReadAsStringAsync(overallCts.Token);
 
                     if (response.IsSuccessStatusCode)
                     {
@@ -256,6 +383,7 @@ Available categories:
                     }
 
                     lastStatus = response.StatusCode;
+                    lastErrorBody = body;
                     _logger.LogWarning("Gemini model {Model} failed with {StatusCode}: {Body}", model, response.StatusCode, body);
 
                     if (response.StatusCode is not (System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.ServiceUnavailable))
@@ -265,14 +393,19 @@ Available categories:
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    _logger.LogWarning("Gemini model {Model} timed out after 15s, trying next model", model);
+                    _logger.LogWarning("Gemini model {Model} timed out after {Timeout}s", model, timeoutSeconds);
                     lastStatus = System.Net.HttpStatusCode.GatewayTimeout;
+                    lastErrorBody = $"Gemini API ไม่ตอบกลับภายใน {timeoutSeconds} วินาที";
+                    break;
                 }
             }
 
             if (string.IsNullOrWhiteSpace(responseJson))
             {
-                throw new ArgumentException($"ไม่สามารถเรียกใช้งาน Gemini API ได้ (HTTP {(int)lastStatus}) กรุณาลองใหม่อีกครั้งหรือตรวจสอบ GeminiApiKey");
+                var detail = string.IsNullOrWhiteSpace(lastErrorBody)
+                    ? $"HTTP {(int)lastStatus}"
+                    : $"HTTP {(int)lastStatus}: {lastErrorBody}";
+                throw new HttpRequestException($"ไม่สามารถเรียกใช้งาน Gemini API ได้ ({detail})", null, lastStatus);
             }
 
             using var doc = JsonDocument.Parse(responseJson);
@@ -320,33 +453,13 @@ Extract the transfer details from this Thai bank slip image and return strict JS
 Available categories:
 {categoryListText}";
 
-            var payload = new
-            {
-                contents = new[]
-                {
-                    new
-                    {
-                        parts = new object[]
-                        {
-                            new { text = prompt },
-                            new
-                            {
-                                inline_data = new
-                                {
-                                    mime_type = mimeType,
-                                    data = Convert.ToBase64String(imageBytes)
-                                }
-                            }
-                        }
-                    }
-                },
-                generationConfig = new
-                {
-                    responseMimeType = "application/json"
-                }
-            };
-
-            var (cleanJson, usedModel) = await CallGeminiJsonAsync(payload, apiKey, cancellationToken);
+            var (cleanJson, usedModel) = await CallGeminiJsonAsync(
+                prompt,
+                (mimeType, Convert.ToBase64String(imageBytes)),
+                apiKey,
+                timeoutSeconds: 15,
+                disableThinkingOn25: false,
+                cancellationToken);
 
             using var parsed = JsonDocument.Parse(cleanJson);
             var root = parsed.RootElement;

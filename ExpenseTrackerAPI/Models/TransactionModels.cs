@@ -69,4 +69,17 @@ namespace ExpenseTrackerAPI.Models
         public int? CategoryId { get; set; }
         public string PaymentMethod { get; set; } = "เงินสด";
     }
+
+    public class AiInsightsRequest
+    {
+        public int Month { get; set; }
+        public int Year { get; set; }
+    }
+
+    public class AiInsightsResponse
+    {
+        public string Insights { get; set; } = string.Empty;
+        public decimal TotalIncome { get; set; }
+        public decimal TotalExpense { get; set; }
+    }
 }

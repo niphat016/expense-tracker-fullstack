@@ -23,6 +23,7 @@ import {
   Tooltip
 } from 'chart.js';
 import { Transaction } from './transaction.model';
+import { TransactionService } from './transaction.service';
 
 Chart.register(
   DoughnutController,
@@ -57,6 +58,34 @@ const THAI_MONTHS_SHORT = [
   imports: [CommonModule, FormsModule],
   template: `
     <div class="charts-stack">
+      <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
+      <section class="ai-insights-card">
+        <div class="ai-insights-header">
+          <div>
+            <h3 class="chart-title">✨ AI วิเคราะห์สุขภาพการเงิน</h3>
+            <div class="chart-subtitle">สรุปภาพรวมและคำแนะนำสำหรับ {{ selectedMonthLabel() }}</div>
+          </div>
+
+          <button
+            type="button"
+            (click)="requestAiInsights()"
+            [disabled]="isLoadingInsights()"
+            class="ai-insights-btn">
+            {{ isLoadingInsights() ? '⏳ กำลังวิเคราะห์...' : '✨ ให้ AI วิเคราะห์การเงินเดือนนี้' }}
+          </button>
+        </div>
+
+        @if (aiInsights()) {
+          <div class="ai-insights-body">{{ aiInsights() }}</div>
+        }
+
+        @if (aiError()) {
+          <div class="slip-status error" style="margin-top: 10px; margin-bottom: 0;">
+            ⚠️ {{ aiError() }}
+          </div>
+        }
+      </section>
+
       <!-- 1. กราฟโดนัท: สัดส่วนรายจ่ายตามหมวดหมู่ -->
       <section class="chart-card">
         <div class="chart-card-header">
@@ -136,9 +165,14 @@ const THAI_MONTHS_SHORT = [
 })
 export class StatsChartsComponent {
   private destroyRef = inject(DestroyRef);
+  private transactionService = inject(TransactionService);
 
   transactions = input<Transaction[]>([]);
   selectedMonth = signal<string>(this.getCurrentYearMonth());
+
+  isLoadingInsights = signal<boolean>(false);
+  aiInsights = signal<string | null>(null);
+  aiError = signal<string | null>(null);
 
   private doughnutCanvas = viewChild<ElementRef<HTMLCanvasElement>>('doughnutCanvas');
   private barCanvas = viewChild<ElementRef<HTMLCanvasElement>>('barCanvas');
@@ -333,9 +367,33 @@ export class StatsChartsComponent {
     });
   }
 
+  requestAiInsights() {
+    if (this.isLoadingInsights()) return;
+
+    const [yearStr, monthStr] = this.selectedMonth().split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+
+    this.isLoadingInsights.set(true);
+    this.aiError.set(null);
+
+    this.transactionService.getAiInsights(month, year).subscribe({
+      next: (res) => {
+        this.isLoadingInsights.set(false);
+        this.aiInsights.set(res.insights);
+      },
+      error: (err) => {
+        this.isLoadingInsights.set(false);
+        this.aiError.set(err.error?.message || err.message || 'ไม่สามารถวิเคราะห์ข้อมูลการเงินได้ กรุณาลองใหม่');
+      }
+    });
+  }
+
   onMonthChange(value: string) {
     if (value && /^\d{4}-\d{2}$/.test(value)) {
       this.selectedMonth.set(value);
+      this.aiInsights.set(null);
+      this.aiError.set(null);
     }
   }
 
@@ -345,6 +403,8 @@ export class StatsChartsComponent {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
     this.selectedMonth.set(`${y}-${m}`);
+    this.aiInsights.set(null);
+    this.aiError.set(null);
   }
 
   private getCurrentYearMonth(): string {

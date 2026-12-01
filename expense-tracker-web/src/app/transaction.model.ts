@@ -64,3 +64,9 @@ export interface TextParseResult {
     categoryId: number | null;
     paymentMethod: string;
 }
+
+export interface AiInsightsResponse {
+    insights: string;
+    totalIncome: number;
+    totalExpense: number;
+}

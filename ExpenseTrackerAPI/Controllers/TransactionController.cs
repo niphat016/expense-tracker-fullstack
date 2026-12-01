@@ -91,8 +91,56 @@ namespace ExpenseTrackerAPI.Controllers
         [HttpPost("/api/transactions/parse-text")]
         public async Task<IActionResult> ParseText([FromBody] ParseTextRequest? req, CancellationToken cancellationToken)
         {
-            var result = await _slipParserService.ParseTextAsync(req?.Text, cancellationToken);
-            return Ok(result);
+            try
+            {
+                var result = await _slipParserService.ParseTextAsync(req?.Text, cancellationToken);
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (HttpRequestException ex)
+            {
+                var statusCode = (int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway);
+                return StatusCode(statusCode, new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการวิเคราะห์ข้อความ: {ex.Message}" });
+            }
+        }
+
+        [HttpPost("/api/transactions/ai-insights")]
+        public async Task<IActionResult> GetAiInsights([FromBody] AiInsightsRequest? req, CancellationToken cancellationToken)
+        {
+            if (req == null)
+            {
+                return BadRequest(new { message = "กรุณาระบุเดือนและปีที่ต้องการวิเคราะห์" });
+            }
+
+            try
+            {
+                var result = await _slipParserService.GenerateMonthlyInsightsAsync(
+                    GetCurrentUserId(),
+                    req.Month,
+                    req.Year,
+                    cancellationToken);
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (HttpRequestException ex)
+            {
+                var statusCode = (int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway);
+                return StatusCode(statusCode, new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการวิเคราะห์สุขภาพการเงิน: {ex.Message}" });
+            }
         }
 
         [HttpPost("upload-image")]

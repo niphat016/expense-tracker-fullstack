@@ -134,11 +134,11 @@ namespace ExpenseTrackerAPI.Services
                 : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
 
             var prompt = $@"You are a smart Thai personal finance assistant.
-Parse the user's short Thai/English transaction note into strict JSON with ONLY these exact keys:
+Analyze the meaning and context of the user's Thai/English transaction note (even if it is ONLY an item/service name with NO price, such as ""รองเท้า"", ""ค่าตัดผม"", ""ชาบู"") and return strict JSON with ONLY these exact keys:
 - ""type"": string (either ""รายจ่าย"" or ""รายรับ"")
-- ""amount"": number (transaction amount in THB; null if not mentioned)
+- ""amount"": number (transaction amount in THB; return 0 if no amount/price is mentioned)
 - ""description"": string (concise, clean item description in Thai/English without the price or payment method)
-- ""categoryId"": integer (choose the best matching categoryId from the list below)
+- ""categoryId"": integer (choose the most accurate matching categoryId from the list below based on the meaning of the text)
 - ""paymentMethod"": string (must be one of: ""เงินสด"", ""โอนจ่าย"", ""บัตรเครดิต""; default to ""เงินสด"" if not specified)
 
 User input: ""{text.Trim()}""
@@ -165,7 +165,7 @@ Available categories:
 
             decimal? amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
                 ? amtEl.GetDecimal()
-                : null;
+                : 0m;
 
             var description = root.TryGetProperty("description", out var descEl) && descEl.ValueKind == JsonValueKind.String
                 ? descEl.GetString()?.Trim() ?? text.Trim()
@@ -468,7 +468,7 @@ Available categories:
 
             decimal? amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
                 ? amtEl.GetDecimal()
-                : null;
+                : 0m;
 
             var transDate = root.TryGetProperty("transDate", out var dateEl) && dateEl.ValueKind == JsonValueKind.String
                 ? dateEl.GetString() ?? DateTime.Today.ToString("yyyy-MM-dd")

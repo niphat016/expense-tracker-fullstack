@@ -1,6 +1,8 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
 import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
@@ -274,7 +276,14 @@ import { BudgetTrackerComponent } from './budget-tracker.component';
             </div>
 
             <div class="sheet-field">
-              <label>🏷️ หมวดหมู่</label>
+              <label class="label-with-badge">
+                <span>🏷️ หมวดหมู่</span>
+                @if (aiCategoryStatus() === 'analyzing') {
+                  <span class="ai-cat-badge analyzing">✨ AI กำลังวิเคราะห์...</span>
+                } @else if (aiCategoryStatus() === 'done') {
+                  <span class="ai-cat-badge done">✨ AI เลือกให้</span>
+                }
+              </label>
               <select [(ngModel)]="sheetItem.categoryID" (ngModelChange)="onCategoryManualChange()" class="form-control">
                 @for (cat of categories(); track cat.categoryID) {
                   <option [ngValue]="cat.categoryID">
@@ -534,7 +543,10 @@ export class TrackerComponent implements OnInit {
   quickAiText = signal<string>('');
   slipStatus = signal<{ isError: boolean; message: string } | null>(null);
   viewingSlipUrl = signal<string | null>(null);
-  private userManuallySelectedCategory = false;
+  aiCategoryStatus = signal<'idle' | 'analyzing' | 'done'>('idle');
+  private destroyRef = inject(DestroyRef);
+  private descriptionInput$ = new Subject<string>();
+  private isCategoryManuallySet = false;
 
   // Delete Modal state
   showDeleteModal = signal<boolean>(false);
@@ -546,6 +558,32 @@ export class TrackerComponent implements OnInit {
     this.loadCategories();
     this.loadData();
     this.loadSummary();
+
+    this.descriptionInput$
+      .pipe(
+        map(v => v.trim()),
+        debounceTime(700),
+        distinctUntilChanged(),
+        filter(text => text.length >= 2 && !this.isCategoryManuallySet && this.showFormSheet()),
+        tap(() => this.aiCategoryStatus.set('analyzing')),
+        switchMap(text =>
+          this.transactionService.parseText(text).pipe(
+            catchError(() => {
+              this.aiCategoryStatus.set('idle');
+              return EMPTY;
+            })
+          )
+        ),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(res => {
+        if (this.isCategoryManuallySet || !this.showFormSheet()) {
+          this.aiCategoryStatus.set('idle');
+          return;
+        }
+        this.sheetItem.categoryID = this.resolveCategoryId(res.categoryId, res.type);
+        this.aiCategoryStatus.set('done');
+      });
   }
 
   private createEmptyForm(): TransactionRequest {
@@ -685,7 +723,8 @@ export class TrackerComponent implements OnInit {
         this.isParsingText.set(false);
         this.editingId.set(null);
         this.editingOriginalItem.set(null);
-        this.userManuallySelectedCategory = false;
+        this.isCategoryManuallySet = false;
+        this.aiCategoryStatus.set('done');
 
         const base = this.createEmptyForm();
         const resolvedCategoryId = this.resolveCategoryId(res.categoryId, res.type);
@@ -699,9 +738,9 @@ export class TrackerComponent implements OnInit {
           slipUrl: null
         };
 
-        const matchedCat = this.categories().find(c => c.categoryID === resolvedCategoryId);
+        const matchedCat = this.categories().find(c => Number(c.categoryID) === resolvedCategoryId);
         const catText = matchedCat ? ` | หมวดหมู่: ${matchedCat.categoryName}` : '';
-        const amountText = res.amount !== null ? `${res.amount.toFixed(2)} บาท` : 'ไม่พบยอดเงิน (กรุณากรอกเพิ่ม)';
+        const amountText = res.amount !== null && res.amount > 0 ? `${res.amount.toFixed(2)} บาท` : 'ไม่พบยอดเงิน (กรุณากรอกเพิ่ม)';
         this.slipStatus.set({
           isError: false,
           message: `✨ AI วิเคราะห์สำเร็จ (${res.type}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
@@ -736,7 +775,8 @@ export class TrackerComponent implements OnInit {
         this.isParsingSlip.set(false);
         this.editingId.set(null);
         this.editingOriginalItem.set(null);
-        this.userManuallySelectedCategory = false;
+        this.isCategoryManuallySet = false;
+        this.aiCategoryStatus.set('done');
 
         const base = this.createEmptyForm();
         const resolvedCategoryId = this.resolveCategoryId(res.categoryId, res.type);
@@ -749,10 +789,6 @@ export class TrackerComponent implements OnInit {
           imageUrl: null,
           slipUrl: res.slipUrl ?? null
         };
-
-        if ((res.categoryId === null || res.categoryId === undefined) && res.description) {
-          this.autoSelectCategoryFromDescription(res.description);
-        }
 
         const matchedCat = this.categories().find(c => Number(c.categoryID) === Number(this.sheetItem.categoryID));
         const catText = matchedCat ? ` | หมวดหมู่: ${matchedCat.categoryName}` : '';
@@ -810,16 +846,20 @@ export class TrackerComponent implements OnInit {
   }
 
   onCategoryManualChange() {
-    this.userManuallySelectedCategory = true;
+    this.isCategoryManuallySet = true;
+    this.aiCategoryStatus.set('idle');
     this.sheetItem.categoryID = Number(this.sheetItem.categoryID);
   }
 
   onDescriptionInput(value: string) {
     this.descError.set(false);
     this.modalError.set(null);
-    if (!this.userManuallySelectedCategory) {
-      this.autoSelectCategoryFromDescription(value);
+    if (this.isCategoryManuallySet) return;
+
+    if ((value || '').trim().length < 2) {
+      this.aiCategoryStatus.set('idle');
     }
+    this.descriptionInput$.next(value || '');
   }
 
   private resolveCategoryId(aiCategoryId?: number | null, aiType?: string | null): number {
@@ -835,51 +875,11 @@ export class TrackerComponent implements OnInit {
     return fallback ? Number(fallback.categoryID) : 2;
   }
 
-  private autoSelectCategoryFromDescription(text: string) {
-    const lower = (text || '').trim().toLowerCase();
-    if (!lower) return;
-
-    const list = this.categories();
-    const rules: { keywords: string[]; categoryHints: string[] }[] = [
-      {
-        keywords: ['ข้าว', 'ก๋วยเตี๋ยว', 'หมูปิ้ง', 'กาแฟ', 'ชา', 'น้ำ', 'เซเว่น', '7-11', 'กิน', 'อาหาร', 'ขนม'],
-        categoryHints: ['อาหาร', 'เครื่องดื่ม']
-      },
-      {
-        keywords: ['เมย์', 'bts', 'mrt', 'วิน', 'แกร็บ', 'grab', 'bolt', 'น้ำมัน', 'รถ', 'แท็กซี่'],
-        categoryHints: ['เดินทาง', 'bts']
-      },
-      {
-        keywords: ['เกม', 'เติม', 'เน็ต', 'ไอที', 'คอม', 'เมาส์', 'คีย์บอร์ด', 'steam'],
-        categoryHints: ['เกม', 'ไอที']
-      },
-      {
-        keywords: ['เงินเดือน', 'กยศ', 'เบี้ยเลี้ยง', 'โบนัส'],
-        categoryHints: ['เงินเดือน', 'เบี้ยเลี้ยง']
-      },
-      {
-        keywords: ['ฟรีแลนซ์', 'รายได้พิเศษ', 'ค่าจ้าง', 'ขายของ'],
-        categoryHints: ['ฟรีแลนซ์', 'รายได้พิเศษ', 'พิเศษ']
-      }
-    ];
-
-    for (const rule of rules) {
-      if (rule.keywords.some(kw => lower.includes(kw))) {
-        const matched = list.find(c =>
-          rule.categoryHints.some(hint => c.categoryName.toLowerCase().includes(hint))
-        );
-        if (matched) {
-          this.sheetItem.categoryID = Number(matched.categoryID);
-          return;
-        }
-      }
-    }
-  }
-
   openAddSheet() {
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
-    this.userManuallySelectedCategory = false;
+    this.isCategoryManuallySet = false;
+    this.aiCategoryStatus.set('idle');
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);
@@ -891,7 +891,8 @@ export class TrackerComponent implements OnInit {
   openEditSheet(item: Transaction) {
     this.editingId.set(item.transID);
     this.editingOriginalItem.set(item);
-    this.userManuallySelectedCategory = true;
+    this.isCategoryManuallySet = true;
+    this.aiCategoryStatus.set('idle');
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);

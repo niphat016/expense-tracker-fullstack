@@ -442,12 +442,14 @@ Available categories:
                 : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
 
             var prompt = $@"You are an expert Thai bank transfer slip reader.
-Extract the transfer details from this Thai bank slip image and return strict JSON with these exact keys:
+Analyze the payee/recipient name, merchant/shop name, memo/note, and whether money is incoming or outgoing on this Thai bank slip image.
+Return strict JSON with these exact keys:
+- ""type"": string (""รายรับ"" if incoming/received money, or ""รายจ่าย"" if outgoing payment/transfer)
 - ""amount"": number (transfer amount in THB, e.g. 150.00; null if unreadable)
 - ""transDate"": string (transfer date in YYYY-MM-DD Gregorian format; if Thai Buddhist Era year like 2569 or 69 is shown, convert to Gregorian by subtracting 543, e.g. 2569 -> 2026; use today ""{DateTime.Today:yyyy-MM-dd}"" only if unreadable)
 - ""description"": string (concise readable payee/merchant name or memo in Thai/English, e.g. ""โอนให้ นายสมชาย"" or ""Starbucks"" or memo text)
 - ""paymentMethod"": ""โอนจ่าย""
-- ""categoryId"": integer (choose the best matching categoryId from the list below)
+- ""categoryId"": integer (choose the best matching categoryId from the list below based on payee, merchant, memo, and type)
 - ""rawText"": string (visible text extracted from the slip)
 
 Available categories:
@@ -480,16 +482,25 @@ Available categories:
                 ? rawEl.GetString() ?? string.Empty
                 : string.Empty;
 
+            var parsedType = root.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String
+                ? typeEl.GetString()?.Trim()
+                : null;
+            var isIncome = string.Equals(parsedType, "รายรับ", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parsedType, "INCOME", StringComparison.OrdinalIgnoreCase);
+            var normalizedType = isIncome ? "รายรับ" : "รายจ่าย";
+
             int? aiCategoryId = root.TryGetProperty("categoryId", out var catEl) && catEl.ValueKind == JsonValueKind.Number
                 ? catEl.GetInt32()
                 : null;
 
+            var expectedTransType = isIncome ? "INCOME" : "EXPENSE";
             var validCategoryId = aiCategoryId.HasValue && categories.Any(c => c.CategoryID == aiCategoryId.Value)
                 ? aiCategoryId
-                : categories.FirstOrDefault(c => c.TransType.Equals("EXPENSE", StringComparison.OrdinalIgnoreCase))?.CategoryID;
+                : categories.FirstOrDefault(c => c.TransType.Equals(expectedTransType, StringComparison.OrdinalIgnoreCase))?.CategoryID;
 
             return new SlipParseResultDto
             {
+                Type = normalizedType,
                 Amount = amount,
                 TransDate = transDate,
                 Description = description.Trim(),

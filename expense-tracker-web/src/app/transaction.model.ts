@@ -34,6 +34,7 @@ export interface TransactionSummary {
 }
 
 export interface SlipParseResult {
+    type?: string;
     amount: number | null;
     transDate: string;
     description: string;

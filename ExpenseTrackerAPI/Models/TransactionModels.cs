@@ -46,6 +46,7 @@ namespace ExpenseTrackerAPI.Models
     // กล่องข้อมูลผลลัพธ์จากการอ่านสลิปโอนเงิน
     public class SlipParseResultDto
     {
+        public string Type { get; set; } = "รายจ่าย";
         public decimal? Amount { get; set; }
         public string TransDate { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;

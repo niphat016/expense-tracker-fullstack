@@ -24,23 +24,28 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 14px;
+  white-space: nowrap;
 }
 
 .bank-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 17px;
+  gap: 6px;
+  font-size: clamp(15px, 4vw, 17px);
   font-weight: 700;
   color: #0F172A;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bank-user-group {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .user-chip {
@@ -1902,6 +1907,108 @@ html, body {
 
 .theme-toggle-btn:hover {
   transform: scale(1.06);
+}
+
+.settings-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.settings-toggle-btn.open {
+  border-color: #93C5FD;
+  background: #EFF6FF;
+}
+
+.popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: transparent;
+}
+
+.settings-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 950;
+  min-width: 200px;
+  max-width: 260px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  animation: slideUpFade 0.16s ease-out both;
+}
+
+.settings-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.settings-username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-divider {
+  height: 1px;
+  background: #E2E8F0;
+  margin: 4px 6px;
+}
+
+.settings-logout-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #DC2626;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.settings-logout-btn:hover {
+  background: #FEF2F2;
+}
+
+html.dark-theme .settings-popover {
+  background: #1E293B;
+  border-color: #334155;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+html.dark-theme .settings-user-row {
+  color: #F8FAFC;
+}
+
+html.dark-theme .settings-divider {
+  background: #334155;
+}
+
+html.dark-theme .settings-logout-btn {
+  color: #F87171;
+}
+
+html.dark-theme .settings-logout-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+html.dark-theme .settings-toggle-btn.open {
+  background: #334155;
+  border-color: #60A5FA;
 }
 
 .feed-action-btns {

@@ -33,9 +33,9 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             [class.active]="streakInfo().hasLoggedToday"
             [class.dimmed]="!streakInfo().hasLoggedToday"
             [class.igniting]="streakIgniting()"
-            [title]="streakInfo().hasLoggedToday ? 'จดต่อเนื่องแล้ววันนี้!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
+            [title]="streakInfo().hasLoggedToday ? 'จดบัญชีต่อเนื่อง ' + streakInfo().count + ' วันติด!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
             <span class="streak-flame">🔥</span>
-            <span>{{ streakInfo().count }} วันติด</span>
+            <span>{{ streakInfo().count }}</span>
           </button>
 
           <button
@@ -47,8 +47,32 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             {{ isDarkMode() ? '☀️' : '🌙' }}
           </button>
 
-          <span class="user-chip">👤 {{ authService.currentUsername() }}</span>
-          <button (click)="logout()" class="btn-logout-compact">ออกจากระบบ</button>
+          <div class="settings-anchor">
+            <button
+              type="button"
+              (click)="showSettingsMenu.set(!showSettingsMenu())"
+              class="theme-toggle-btn settings-toggle-btn"
+              [class.open]="showSettingsMenu()"
+              title="บัญชีผู้ใช้และการตั้งค่า"
+              aria-label="เมนูบัญชีผู้ใช้">
+              ⚙️
+            </button>
+
+            @if (showSettingsMenu()) {
+              <div class="popover-backdrop" (click)="showSettingsMenu.set(false)"></div>
+              <div class="settings-popover" (click)="$event.stopPropagation()">
+                <div class="settings-user-row">
+                  <span>👤</span>
+                  <span class="settings-username">{{ authService.currentUsername() }}</span>
+                </div>
+                <div class="settings-divider"></div>
+                <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
+                  <span>🚪</span>
+                  <span>ออกจากระบบ</span>
+                </button>
+              </div>
+            }
+          </div>
         </div>
       </header>
 
@@ -618,6 +642,7 @@ export class TrackerComponent implements OnInit {
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
   isDarkMode = signal<boolean>(false);
+  showSettingsMenu = signal<boolean>(false);
   showSplitBillModal = signal<boolean>(false);
   streakIgniting = signal<boolean>(false);
   streakTip = signal<string | null>(null);
@@ -764,9 +789,14 @@ export class TrackerComponent implements OnInit {
   onStreakBadgeClick() {
     if (this.streakInfo().hasLoggedToday) {
       this.triggerStreakIgnite();
+      this.showStreakToast(`🔥 จดบัญชีต่อเนื่อง ${this.streakInfo().count} วันติด!`);
       return;
     }
-    this.streakTip.set('🔥 จดรายการแรกของวันนี้เพื่อต่อ Streak!');
+    this.showStreakToast('🔥 จดรายการแรกของวันนี้เพื่อต่อ Streak!');
+  }
+
+  private showStreakToast(message: string) {
+    this.streakTip.set(message);
     if (this.streakTipTimer !== null) clearTimeout(this.streakTipTimer);
     this.streakTipTimer = setTimeout(() => {
       this.streakTip.set(null);

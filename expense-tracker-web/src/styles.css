@@ -2374,23 +2374,23 @@ html.dark-theme .split-summary-row.is-me {
 }
 
 html.dark-theme .statement-item.income {
-  background-color: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.35);
-  border-left: 4px solid #34D399;
+  background-color: #0D2B24;
+  border-color: #164E3F;
+  border-left: 4px solid #10B981;
 }
 
 html.dark-theme .statement-item.income:hover {
-  background-color: rgba(16, 185, 129, 0.24);
+  background-color: #11382F;
 }
 
 html.dark-theme .statement-item.expense {
-  background-color: rgba(239, 68, 68, 0.15);
-  border-color: rgba(239, 68, 68, 0.35);
-  border-left: 4px solid #F87171;
+  background-color: #2D161C;
+  border-color: #5C242F;
+  border-left: 4px solid #EF4444;
 }
 
 html.dark-theme .statement-item.expense:hover {
-  background-color: rgba(239, 68, 68, 0.24);
+  background-color: #3A1C24;
 }
 
 html.dark-theme .statement-amount.income {
@@ -2605,7 +2605,7 @@ html.dark-theme .streak-badge.dimmed {
   width: 140px;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  z-index: 0;
+  z-index: 1;
 }
 
 .swipe-action-btn {
@@ -2631,7 +2631,7 @@ html.dark-theme .streak-badge.dimmed {
 
 .swipe-row-wrap .statement-item {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
 }
 

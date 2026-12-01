@@ -215,21 +215,73 @@ a,
   margin-bottom: 12px;
 }
 
-.search-input {
+.search-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.search-input-box {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
-  padding: 10px 14px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
   border-radius: 12px;
   border: 1px solid #E2E8F0;
   background: #FFFFFF;
-  font-size: 16px;
+  transition: border-color 0.15s ease;
+}
+
+.search-input-box:focus-within {
+  border-color: #2563EB;
+}
+
+.search-box-icon {
+  flex-shrink: 0;
+  color: #94A3B8;
+}
+
+.search-input-bare {
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 100%;
+  outline: none;
+  font-size: 14px;
+  color: #0F172A;
+}
+
+.search-input-bare::placeholder {
+  color: #94A3B8;
+}
+
+.search-clear-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: #F1F5F9;
+  color: #64748B;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.search-clear-btn:hover {
+  background: #E2E8F0;
   color: #0F172A;
 }
 
 .filter-toggle-btn {
   position: relative;
-  min-height: 44px;
+  height: 42px;
   padding: 0 14px;
   border-radius: 12px;
   border: 1px solid #E2E8F0;
@@ -240,6 +292,7 @@ a,
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   white-space: nowrap;
 }
@@ -1081,7 +1134,7 @@ html.dark-theme .cat-avatar.expense {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   margin-bottom: 10px;
 }
 
@@ -1089,9 +1142,10 @@ html.dark-theme .cat-avatar.expense {
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  height: 42px;
   background: #E2E8F0;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 12px;
   min-width: 210px;
 }
 
@@ -1137,9 +1191,9 @@ html.dark-theme .cat-avatar.expense {
 }
 
 .btn-export-csv {
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: 10px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
   border: 1px solid #CBD5E1;
   background: #FFFFFF;
   color: #0F172A;
@@ -1148,7 +1202,8 @@ html.dark-theme .cat-avatar.expense {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -2327,7 +2382,7 @@ html.dark-theme .ai-insights-body {
 }
 
 html.dark-theme .form-control,
-html.dark-theme .search-input,
+html.dark-theme .search-input-box,
 html.dark-theme .ai-quick-input,
 html.dark-theme .month-picker-bar,
 html.dark-theme .split-person-chip,
@@ -2916,6 +2971,20 @@ html.dark-theme .delete-preview-box {
 
 .spinning {
   animation: spinRefresh 0.8s linear infinite;
+}
+
+html.dark-theme .search-input-bare {
+  color: #F8FAFC;
+}
+
+html.dark-theme .search-clear-btn {
+  background: #1E293B;
+  color: #94A3B8;
+}
+
+html.dark-theme .search-clear-btn:hover {
+  background: #334155;
+  color: #F8FAFC;
 }
 
 /* Desktop Centering for Modal */

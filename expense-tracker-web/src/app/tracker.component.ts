@@ -193,15 +193,24 @@ import { CategoryIconPipe } from './category-icon.pipe';
 
           <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
           <div class="search-bar-row">
-          <div class="search-input-wrap">
-            <lucide-icon name="search" [size]="16" [strokeWidth]="2" class="search-leading-icon" />
+          <div class="search-input-box">
+            <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
             <input
               type="text"
               [ngModel]="searchKeyword()"
               (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
               placeholder="ค้นหารายละเอียดรายการ..."
-              class="search-input with-icon"
+              class="search-input-bare"
             />
+            @if (searchKeyword()) {
+              <button
+                type="button"
+                (click)="searchKeyword.set(''); bumpListAnim()"
+                class="search-clear-btn"
+                aria-label="ล้างคำค้นหา">
+                <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
+              </button>
+            }
           </div>
           <button
             (click)="showFilters.set(!showFilters())"

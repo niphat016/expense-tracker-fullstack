@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
 import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+import { StatsChartsComponent } from './stats-charts.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, StatsChartsComponent],
   template: `
     <div class="bank-shell">
       <!-- 1. Top Bar กะทัดรัด -->
@@ -76,7 +77,7 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
           (click)="activeTab.set('breakdown')"
           class="seg-btn"
           [class.active]="activeTab() === 'breakdown'">
-          สรุปสัดส่วนรายจ่าย
+          📊 สถิติ & กราฟ
         </button>
       </div>
 
@@ -165,33 +166,9 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
         </div>
       }
 
-      <!-- Tab 2: สรุปสัดส่วนรายจ่าย -->
+      <!-- Tab 2: สถิติ & กราฟ -->
       @if (activeTab() === 'breakdown') {
-        <div class="breakdown-card">
-          <h3 style="margin: 0 0 14px 0; font-size: 16px; color: #0F172A;">📊 สัดส่วนรายจ่ายตามหมวดหมู่</h3>
-
-          @for (item of categoryBreakdown(); track item.categoryName) {
-            <div style="margin-bottom: 14px;">
-              <div style="display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; gap: 8px;">
-                <span style="font-weight: 600; color: #334155;">
-                  {{ getCategoryIcon(item.categoryName, 'EXPENSE') }} {{ item.categoryName }}
-                </span>
-                <span style="color: #64748B; white-space: nowrap;">
-                  {{ item.amount | number:'1.2-2' }} ฿ (<strong>{{ item.percentage }}%</strong>)
-                </span>
-              </div>
-
-              <div style="background: #E2E8F0; height: 10px; border-radius: 999px; overflow: hidden;">
-                <div
-                  [style.width.%]="item.percentage"
-                  style="background: #EF4444; height: 100%; border-radius: 999px; transition: width 0.3s ease;">
-                </div>
-              </div>
-            </div>
-          } @empty {
-            <div class="statement-empty">ยังไม่มีข้อมูลรายจ่ายในช่วงเวลานี้</div>
-          }
-        </div>
+        <app-stats-charts [transactions]="transactions()" />
       }
     </div>
 

@@ -129,7 +129,7 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
           <input
             type="text"
             [ngModel]="searchKeyword()"
-            (ngModelChange)="searchKeyword.set($event)"
+            (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
             placeholder="ค้นหารายละเอียดรายการ..."
             class="search-input"
           />
@@ -147,23 +147,24 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
         <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มส่งออก CSV -->
         <div class="feed-toolbar-row">
           <div class="type-pill-group">
+            <span class="type-pill-slider" [style.transform]="typeSliderTransform()"></span>
             <button
               type="button"
-              (click)="filterTransType.set('ALL')"
+              (click)="setFilterTransType('ALL')"
               class="type-pill"
               [class.active]="filterTransType() === 'ALL'">
               ทั้งหมด
             </button>
             <button
               type="button"
-              (click)="filterTransType.set('INCOME')"
+              (click)="setFilterTransType('INCOME')"
               class="type-pill income"
               [class.active]="filterTransType() === 'INCOME'">
               รายรับ
             </button>
             <button
               type="button"
-              (click)="filterTransType.set('EXPENSE')"
+              (click)="setFilterTransType('EXPENSE')"
               class="type-pill expense"
               [class.active]="filterTransType() === 'EXPENSE'">
               รายจ่าย
@@ -182,7 +183,7 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
 
         @if (showFilters()) {
           <div class="filter-drawer">
-            <select [ngModel]="filterCategoryId()" (ngModelChange)="filterCategoryId.set($event)" class="form-control">
+            <select [ngModel]="filterCategoryId()" (ngModelChange)="filterCategoryId.set($event); bumpListAnim()" class="form-control">
               <option [ngValue]="null">-- ทุกหมวดหมู่ --</option>
               @for (cat of categories(); track cat.categoryID) {
                 <option [ngValue]="cat.categoryID">
@@ -191,7 +192,7 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
               }
             </select>
 
-            <select [ngModel]="filterPaymentMethod()" (ngModelChange)="filterPaymentMethod.set($event)" class="form-control">
+            <select [ngModel]="filterPaymentMethod()" (ngModelChange)="filterPaymentMethod.set($event); bumpListAnim()" class="form-control">
               <option value="">-- ทุกช่องทางจ่าย --</option>
               <option value="เงินสด">เงินสด</option>
               <option value="โอนจ่าย">โอนจ่าย</option>
@@ -199,8 +200,8 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
             </select>
 
             <div class="date-pair">
-              <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event)" title="วันที่เริ่มต้น" class="form-control">
-              <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event)" title="วันที่สิ้นสุด" class="form-control">
+              <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event); bumpListAnim()" title="วันที่เริ่มต้น" class="form-control">
+              <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event); bumpListAnim()" title="วันที่สิ้นสุด" class="form-control">
             </div>
 
             @if (hasActiveFilters()) {
@@ -228,11 +229,14 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
 
         <!-- Clean Transaction Feed (คลิกเพื่อแก้ไขหรือลบ) -->
         <div class="statement-card">
-          @for (item of filteredTransactions(); track item.transID) {
+          @for (item of filteredTransactions(); track item.transID + '-' + listAnimGen()) {
             <div
               class="statement-item"
+              [style.--index]="$index"
               [class.income]="item.transType === 'INCOME'"
               [class.expense]="item.transType !== 'INCOME'"
+              [class.new-highlight]="$first && newestHighlightType() !== null"
+              [class.exiting]="exitingItemId() === item.transID"
               (click)="openEditSheet(item)">
               <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
                 {{ getCategoryIcon(item.categoryName, item.transType) }}
@@ -566,6 +570,19 @@ export class TrackerComponent implements OnInit {
   private walletAnim = viewChild<WalletAnimationComponent>('walletAnim');
   private lastWalletAnim: { type: WalletFlowType; amount: number } = { type: 'รายรับ', amount: 500 };
 
+  listAnimGen = signal<number>(0);
+  newestHighlightType = signal<'INCOME' | 'EXPENSE' | null>(null);
+  exitingItemId = signal<number | null>(null);
+  private highlightTimer: ReturnType<typeof setTimeout> | null = null;
+
+  typeSliderTransform = computed(() => {
+    switch (this.filterTransType()) {
+      case 'INCOME': return 'translateX(100%)';
+      case 'EXPENSE': return 'translateX(200%)';
+      default: return 'translateX(0%)';
+    }
+  });
+
   // Delete Modal state
   showDeleteModal = signal<boolean>(false);
   selectedItem = signal<Transaction | null>(null);
@@ -659,7 +676,18 @@ export class TrackerComponent implements OnInit {
       .getTransactions(null, '', '', '', '')
       .subscribe(res => {
         this.transactions.set(res);
+        this.bumpListAnim();
       });
+  }
+
+  bumpListAnim() {
+    this.listAnimGen.update(n => n + 1);
+  }
+
+  setFilterTransType(type: 'ALL' | 'INCOME' | 'EXPENSE') {
+    if (this.filterTransType() === type) return;
+    this.filterTransType.set(type);
+    this.bumpListAnim();
   }
 
   clearFilter() {
@@ -669,6 +697,7 @@ export class TrackerComponent implements OnInit {
     this.searchKeyword.set('');
     this.filterStartDate.set('');
     this.filterEndDate.set('');
+    this.bumpListAnim();
   }
 
   exportToCsv() {
@@ -994,6 +1023,13 @@ export class TrackerComponent implements OnInit {
         if (currentId === null) {
           this.lastWalletAnim = { type: animType, amount: savedAmount };
           this.walletAnim()?.trigger(animType, savedAmount);
+
+          if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
+          this.newestHighlightType.set(matchedCat?.transType === 'INCOME' ? 'INCOME' : 'EXPENSE');
+          this.highlightTimer = setTimeout(() => {
+            this.newestHighlightType.set(null);
+            this.highlightTimer = null;
+          }, 1600);
         }
       },
       error: (err) => {
@@ -1037,8 +1073,13 @@ export class TrackerComponent implements OnInit {
         this.closeDeleteModal();
         this.editingId.set(null);
         this.editingOriginalItem.set(null);
-        this.transactions.update(list => list.filter(t => t.transID !== item.transID));
-        this.loadSummary();
+        this.exitingItemId.set(item.transID);
+
+        setTimeout(() => {
+          this.transactions.update(list => list.filter(t => t.transID !== item.transID));
+          this.exitingItemId.set(null);
+          this.loadSummary();
+        }, 320);
       },
       error: (err) => {
         this.isDeleting.set(false);

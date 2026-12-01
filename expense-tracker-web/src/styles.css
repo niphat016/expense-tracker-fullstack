@@ -268,7 +268,10 @@ html, body {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   cursor: pointer;
+  overflow: hidden;
   transition: background-color 0.15s ease, transform 0.1s ease;
+  animation: slideUpFade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: min(calc(var(--index, 0) * 45ms), 400ms);
 }
 
 .statement-item.income {
@@ -292,7 +295,94 @@ html, body {
 }
 
 .statement-item:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
+  transition: transform 0.1s ease;
+}
+
+.statement-item.new-highlight.income {
+  animation: newItemSpringDrop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+             newItemGlowIncome 1.5s ease-out both;
+}
+
+.statement-item.new-highlight.expense {
+  animation: newItemSpringDrop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+             newItemGlowExpense 1.5s ease-out both;
+}
+
+.statement-item.exiting {
+  pointer-events: none;
+  animation: slideOutCollapse 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+}
+
+@keyframes slideUpFade {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes newItemSpringDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes newItemGlowIncome {
+  0%, 30% {
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 8px 20px rgba(16, 185, 129, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes newItemGlowExpense {
+  0%, 30% {
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35), 0 8px 20px rgba(239, 68, 68, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes slideOutCollapse {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+    max-height: 110px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    margin-bottom: 0;
+  }
+  60% {
+    opacity: 0;
+    transform: translateX(48px);
+    max-height: 110px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(64px);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    margin-bottom: -8px;
+  }
 }
 
 .cat-avatar {
@@ -950,29 +1040,46 @@ html, body {
 }
 
 .type-pill-group {
-  display: inline-flex;
-  gap: 6px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   background: #E2E8F0;
   padding: 4px;
   border-radius: 10px;
+  min-width: 210px;
+}
+
+.type-pill-slider {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  height: calc(100% - 8px);
+  background: #FFFFFF;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .type-pill {
+  position: relative;
+  z-index: 1;
   border: none;
   background: transparent;
   color: #475569;
   font-size: 13px;
   font-weight: 600;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  text-align: center;
+  transition: color 0.2s ease;
 }
 
 .type-pill.active {
-  background: #FFFFFF;
   color: #0F172A;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
 
 .type-pill.income.active {

@@ -43,3 +43,16 @@ export interface SlipParseResult {
     rawText: string;
     engine: string;
 }
+
+export interface Budget {
+    budgetId: number;
+    categoryId: number;
+    categoryName: string;
+    transType: string;
+    monthlyLimit: number;
+}
+
+export interface BudgetUpsertRequest {
+    categoryId: number;
+    monthlyLimit: number;
+}

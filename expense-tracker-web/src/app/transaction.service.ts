@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../environments/environment';
-import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest } from './transaction.model';
 
 @Injectable({
     providedIn: 'root'
@@ -68,6 +68,14 @@ export class TransactionService {
         const formData = new FormData();
         formData.append('file', file);
         return this.http.post<{ imageUrl: string }>(`${this.apiUrl}/upload-image`, formData);
+    }
+
+    getBudgets(): Observable<Budget[]> {
+        return this.http.get<Budget[]>(`${this.baseUrl}/budgets`);
+    }
+
+    saveBudget(data: BudgetUpsertRequest): Observable<any> {
+        return this.http.post(`${this.baseUrl}/budgets`, data);
     }
 
     resolveImageUrl(imageUrl?: string | null): string | null {

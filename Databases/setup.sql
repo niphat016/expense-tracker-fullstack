@@ -90,6 +90,22 @@ BEGIN
 END
 GO
 
+-- 4. ตารางตั้งงบประมาณรายเดือนแยกตามหมวดหมู่ (T_Budget)
+IF OBJECT_ID(N'dbo.T_Budget', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_Budget (
+        BudgetID     INT IDENTITY(1,1) PRIMARY KEY,
+        UserID       INT NOT NULL,
+        CategoryID   INT NOT NULL,
+        MonthlyLimit DECIMAL(12, 2) NOT NULL,
+        UpdatedDate  DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_Budget_User_Category UNIQUE (UserID, CategoryID),
+        CONSTRAINT FK_Budget_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID),
+        CONSTRAINT FK_Budget_Category FOREIGN KEY (CategoryID) REFERENCES dbo.T_Category(CategoryID)
+    );
+END
+GO
+
 -- =========================================================================
 -- Stored Procedures (แยกข้อมูลตาม @UserID ของผู้ที่ล็อกอินอยู่เท่านั้น)
 -- =========================================================================

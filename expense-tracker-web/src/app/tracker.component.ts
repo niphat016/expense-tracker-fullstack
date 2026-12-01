@@ -5,11 +5,12 @@ import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
 import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 import { StatsChartsComponent } from './stats-charts.component';
+import { BudgetTrackerComponent } from './budget-tracker.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, StatsChartsComponent],
+  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent],
   template: `
     <div class="bank-shell">
       <!-- 1. Top Bar กะทัดรัด -->
@@ -64,6 +65,9 @@ import { StatsChartsComponent } from './stats-charts.component';
           {{ slipStatus()!.message }}
         </div>
       }
+
+      <!-- 3.5 การ์ดงบประมาณรายเดือน -->
+      <app-budget-tracker [transactions]="transactions()" [categories]="categories()" />
 
       <!-- 4. Segmented Control สลับมุมมอง -->
       <div class="segmented-tabs">

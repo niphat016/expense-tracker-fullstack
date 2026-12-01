@@ -18,8 +18,8 @@ export class CategoryIconPipe implements PipeTransform {
     if (name.includes('เกม') || name.includes('ไอที')) return 'gamepad-2';
     if (name.includes('สุขภาพ') || name.includes('ยา') || name.includes('รักษา')) return 'heart-pulse';
     if (name.includes('คนใกล้ตัว') || name.includes('ของขวัญ') || name.includes('โอนให้')) return 'gift';
-    if (name.includes('อื่นๆ') || name.includes('เบ็ดเตล็ด')) return 'ellipsis';
+    if (name.includes('อื่นๆ') || name.includes('เบ็ดเตล็ด')) return 'tag';
 
-    return transType === 'INCOME' ? 'banknote' : 'ellipsis';
+    return transType === 'INCOME' ? 'banknote' : 'receipt';
   }
 }

@@ -412,11 +412,27 @@ a,
 }
 
 .cat-avatar.income {
-  background: #DCFCE7;
+  background: #D1FAE5;
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.4);
 }
 
 .cat-avatar.expense {
-  background: #F1F5F9;
+  background: #FEE2E2;
+  color: #DC2626;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+html.dark-theme .cat-avatar.income {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34D399;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+html.dark-theme .cat-avatar.expense {
+  background: rgba(239, 68, 68, 0.2);
+  color: #F87171;
+  border-color: rgba(239, 68, 68, 0.4);
 }
 
 .statement-body {
@@ -2800,6 +2816,13 @@ html.dark-theme .skeleton-line {
 }
 
 /* Lucide Icon Alignment & Utilities */
+lucide-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
 .inline-icon-row {
   display: inline-flex;
   align-items: center;
@@ -2845,14 +2868,18 @@ html.dark-theme .brand-icon {
 
 .search-leading-icon {
   position: absolute;
-  left: 12px;
-  color: #94A3B8;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
   pointer-events: none;
+  color: #94A3B8;
+  display: flex;
+  align-items: center;
 }
 
-.search-input.with-icon {
+.search-input-wrap .search-input.with-icon {
   width: 100%;
-  padding-left: 36px;
+  padding-left: 42px;
 }
 
 .attach-icon {

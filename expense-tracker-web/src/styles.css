@@ -1816,6 +1816,498 @@ html, body {
   transform: scale(0.94);
 }
 
+/* Daily Streak Badge & Ignite Animation */
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, filter 0.2s ease, background-color 0.2s ease;
+}
+
+.streak-badge.active {
+  background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+  color: #B45309;
+  border-color: #F59E0B;
+}
+
+.streak-badge.dimmed {
+  background: #E2E8F0;
+  color: #64748B;
+  border-color: #CBD5E1;
+  opacity: 0.78;
+}
+
+.streak-badge.dimmed .streak-flame {
+  filter: grayscale(1);
+}
+
+.streak-badge.igniting {
+  background: linear-gradient(135deg, #F59E0B, #F97316);
+  color: #FFFFFF;
+  border-color: #FBBF24;
+  animation: streakFlameBurst 1.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.streak-badge.igniting .streak-flame {
+  display: inline-block;
+  animation: flamePop 1.5s ease-in-out both;
+}
+
+@keyframes streakFlameBurst {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+  20% { transform: scale(1.18) rotate(-3deg); box-shadow: 0 0 18px 4px rgba(249, 115, 22, 0.75); }
+  40% { transform: scale(1.12) rotate(3deg); box-shadow: 0 0 24px 6px rgba(245, 158, 11, 0.85); }
+  65% { transform: scale(1.06) rotate(-2deg); box-shadow: 0 0 14px 3px rgba(245, 158, 11, 0.5); }
+  100% { transform: scale(1) rotate(0deg); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+@keyframes flamePop {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.45); }
+  60% { transform: scale(1.2); }
+}
+
+.streak-tip-banner {
+  background: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  text-align: center;
+  animation: slideUpFade 0.25s ease-out both;
+}
+
+.theme-toggle-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+  transform: scale(1.06);
+}
+
+.feed-action-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-split-bill {
+  border-color: #C7D2FE;
+  background: #EEF2FF;
+  color: #4338CA;
+}
+
+.btn-split-bill:hover:not(:disabled) {
+  background: #E0E7FF;
+  border-color: #A5B4FC;
+}
+
+/* Split Bill Modal */
+.split-modal-card {
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.split-scroll-body {
+  overflow-y: auto;
+  padding-right: 2px;
+  max-height: 58vh;
+}
+
+.split-section {
+  margin-bottom: 12px;
+}
+
+.split-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.split-add-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.split-people-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.split-person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  padding: 4px 8px;
+}
+
+.split-person-input {
+  width: 82px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0F172A;
+  outline: none;
+}
+
+.split-remove-x {
+  border: none;
+  background: transparent;
+  color: #64748B;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.split-items-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.split-item-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.split-item-inputs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.split-item-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.split-item-price {
+  width: 96px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.split-del-item {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 15px;
+  padding: 4px;
+}
+
+.split-participants-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.split-part-label {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.split-part-chip {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.split-part-chip.selected {
+  background: #2563EB;
+  border-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.split-summary-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.split-summary-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #0F172A;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.split-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.split-summary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #475569;
+}
+
+.split-summary-row.is-me {
+  color: #1D4ED8;
+  font-weight: 700;
+}
+
+.split-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+@media (min-width: 480px) {
+  .split-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Mobile Banking Dark Mode */
+html.dark-theme,
+html.dark-theme body {
+  background: #0F172A;
+  color: #F1F5F9;
+}
+
+html.dark-theme .bank-brand,
+html.dark-theme .chart-title,
+html.dark-theme .budget-title,
+html.dark-theme .statement-title,
+html.dark-theme .sheet-header h3,
+html.dark-theme .chart-legend-amount,
+html.dark-theme .doughnut-center-value,
+html.dark-theme .split-summary-head {
+  color: #F8FAFC;
+}
+
+html.dark-theme .user-chip,
+html.dark-theme .theme-toggle-btn,
+html.dark-theme .btn-logout-compact,
+html.dark-theme .filter-toggle-btn,
+html.dark-theme .btn-export-csv {
+  background: #1E293B;
+  color: #E2E8F0;
+  border-color: #334155;
+}
+
+html.dark-theme .btn-split-bill {
+  background: rgba(99, 102, 241, 0.2);
+  color: #C7D2FE;
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+html.dark-theme .budget-card,
+html.dark-theme .chart-card,
+html.dark-theme .filtered-summary-card,
+html.dark-theme .filter-drawer,
+html.dark-theme .sheet-dialog,
+html.dark-theme .statement-empty,
+html.dark-theme .slip-viewer-card {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F1F5F9;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+html.dark-theme .ai-quick-card {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18), #1E293B);
+  border-color: rgba(59, 130, 246, 0.4);
+}
+
+html.dark-theme .ai-quick-label {
+  color: #93C5FD;
+}
+
+html.dark-theme .ai-insights-card {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.2), #1E293B);
+  border-color: rgba(129, 140, 248, 0.4);
+}
+
+html.dark-theme .ai-insights-body {
+  background: #0F172A;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+html.dark-theme .form-control,
+html.dark-theme .search-input,
+html.dark-theme .ai-quick-input,
+html.dark-theme .month-picker-bar,
+html.dark-theme .split-person-chip,
+html.dark-theme .split-item-card,
+html.dark-theme .split-summary-box,
+html.dark-theme .chart-empty,
+html.dark-theme .budget-empty {
+  background: #0F172A;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+html.dark-theme .month-nav-btn,
+html.dark-theme .month-input,
+html.dark-theme .split-person-input {
+  background: transparent;
+  color: #F8FAFC;
+}
+
+html.dark-theme .segmented-tabs,
+html.dark-theme .type-pill-group {
+  background: #0F172A;
+  border: 1px solid #334155;
+}
+
+html.dark-theme .seg-btn.active,
+html.dark-theme .type-pill-slider {
+  background: #1E293B;
+  color: #F8FAFC;
+}
+
+html.dark-theme .seg-btn,
+html.dark-theme .type-pill {
+  color: #94A3B8;
+}
+
+html.dark-theme .type-pill.active {
+  color: #F8FAFC;
+}
+
+html.dark-theme .type-pill.income.active {
+  color: #34D399;
+}
+
+html.dark-theme .type-pill.expense.active {
+  color: #F87171;
+}
+
+html.dark-theme .statement-meta,
+html.dark-theme .chart-subtitle,
+html.dark-theme .budget-subtitle,
+html.dark-theme .filtered-summary-count,
+html.dark-theme .budget-item-meta,
+html.dark-theme .budget-modal-hint,
+html.dark-theme .split-section-head,
+html.dark-theme .split-summary-row {
+  color: #94A3B8;
+}
+
+html.dark-theme .split-summary-row.is-me {
+  color: #60A5FA;
+}
+
+html.dark-theme .statement-item.income {
+  background-color: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  border-left: 4px solid #34D399;
+}
+
+html.dark-theme .statement-item.income:hover {
+  background-color: rgba(16, 185, 129, 0.24);
+}
+
+html.dark-theme .statement-item.expense {
+  background-color: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  border-left: 4px solid #F87171;
+}
+
+html.dark-theme .statement-item.expense:hover {
+  background-color: rgba(239, 68, 68, 0.24);
+}
+
+html.dark-theme .statement-amount.income {
+  color: #34D399;
+}
+
+html.dark-theme .statement-amount.expense {
+  color: #F87171;
+}
+
+html.dark-theme .budget-item {
+  background: #0F172A;
+  border-color: #334155;
+}
+
+html.dark-theme .budget-cat-name,
+html.dark-theme .chart-legend-name,
+html.dark-theme .budget-form-label,
+html.dark-theme .sheet-field label {
+  color: #E2E8F0;
+}
+
+html.dark-theme .budget-bar-track {
+  background: #334155;
+}
+
+html.dark-theme .chart-legend-pct {
+  background: #334155;
+  color: #E2E8F0;
+}
+
+html.dark-theme .btn-secondary {
+  background: #334155;
+  color: #F8FAFC;
+}
+
+html.dark-theme .sheet-close {
+  background: #334155;
+  color: #F8FAFC;
+}
+
+html.dark-theme .streak-badge.dimmed {
+  background: #1E293B;
+  color: #94A3B8;
+  border-color: #334155;
+}
+
 /* Desktop Centering for Modal */
 @media (min-width: 640px) {
   .bank-shell {

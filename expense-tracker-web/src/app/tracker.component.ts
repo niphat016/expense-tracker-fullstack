@@ -9,11 +9,12 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.component';
+import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent],
+  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent],
   template: `
     <app-wallet-animation #walletAnim />
 
@@ -25,10 +26,35 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
           <span>Expense Tracker</span>
         </div>
         <div class="bank-user-group">
+          <button
+            type="button"
+            (click)="onStreakBadgeClick()"
+            class="streak-badge"
+            [class.active]="streakInfo().hasLoggedToday"
+            [class.dimmed]="!streakInfo().hasLoggedToday"
+            [class.igniting]="streakIgniting()"
+            [title]="streakInfo().hasLoggedToday ? 'จดต่อเนื่องแล้ววันนี้!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
+            <span class="streak-flame">🔥</span>
+            <span>{{ streakInfo().count }} วันติด</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="toggleDarkMode()"
+            class="theme-toggle-btn"
+            [title]="isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'"
+            aria-label="สลับโหมดสี">
+            {{ isDarkMode() ? '☀️' : '🌙' }}
+          </button>
+
           <span class="user-chip">👤 {{ authService.currentUsername() }}</span>
           <button (click)="logout()" class="btn-logout-compact">ออกจากระบบ</button>
         </div>
       </header>
+
+      @if (streakTip()) {
+        <div class="streak-tip-banner">{{ streakTip() }}</div>
+      }
 
       <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
       <section class="balance-card">
@@ -171,14 +197,24 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
             </button>
           </div>
 
-          <button
-            type="button"
-            (click)="exportToCsv()"
-            [disabled]="filteredTransactions().length === 0"
-            class="btn-export-csv"
-            title="ส่งออกรายการที่แสดงอยู่เป็นไฟล์ CSV">
-            📥 ส่งออก CSV
-          </button>
+          <div class="feed-action-btns">
+            <button
+              type="button"
+              (click)="showSplitBillModal.set(true)"
+              class="btn-export-csv btn-split-bill"
+              title="ตัวช่วยหารบิลค่าใช้จ่าย">
+              🧾 หารบิล
+            </button>
+
+            <button
+              type="button"
+              (click)="exportToCsv()"
+              [disabled]="filteredTransactions().length === 0"
+              class="btn-export-csv"
+              title="ส่งออกรายการที่แสดงอยู่เป็นไฟล์ CSV">
+              📥 ส่งออก CSV
+            </button>
+          </div>
         </div>
 
         @if (showFilters()) {
@@ -453,6 +489,12 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
         </div>
       </div>
     }
+    <!-- Modal ตัวช่วยหารบิล -->
+    @if (showSplitBillModal()) {
+      <app-split-bill-modal
+        (close)="showSplitBillModal.set(false)"
+        (saveMyShare)="openExpenseFromSplitBill($event)" />
+    }
   `
 })
 export class TrackerComponent implements OnInit {
@@ -575,6 +617,43 @@ export class TrackerComponent implements OnInit {
   exitingItemId = signal<number | null>(null);
   private highlightTimer: ReturnType<typeof setTimeout> | null = null;
 
+  isDarkMode = signal<boolean>(false);
+  showSplitBillModal = signal<boolean>(false);
+  streakIgniting = signal<boolean>(false);
+  streakTip = signal<string | null>(null);
+  private streakTimer: ReturnType<typeof setTimeout> | null = null;
+  private streakTipTimer: ReturnType<typeof setTimeout> | null = null;
+
+  streakInfo = computed(() => {
+    const dateSet = new Set<string>();
+    for (const t of this.transactions()) {
+      const d = (t.transDate || '').slice(0, 10);
+      if (d) dateSet.add(d);
+    }
+
+    const today = new Date();
+    const todayKey = this.formatDateKey(today);
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const yesterdayKey = this.formatDateKey(yesterday);
+
+    const hasLoggedToday = dateSet.has(todayKey);
+    let count = 0;
+    let cursor: Date | null = null;
+
+    if (hasLoggedToday) {
+      cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    } else if (dateSet.has(yesterdayKey)) {
+      cursor = yesterday;
+    }
+
+    while (cursor && dateSet.has(this.formatDateKey(cursor))) {
+      count++;
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() - 1);
+    }
+
+    return { count, hasLoggedToday };
+  });
+
   typeSliderTransform = computed(() => {
     switch (this.filterTransType()) {
       case 'INCOME': return 'translateX(100%)';
@@ -590,6 +669,7 @@ export class TrackerComponent implements OnInit {
   isDeleting = signal<boolean>(false);
 
   ngOnInit() {
+    this.initTheme();
     this.loadCategories();
     this.loadData();
     this.loadSummary();
@@ -659,6 +739,88 @@ export class TrackerComponent implements OnInit {
 
   replayLastWalletAnimation() {
     this.walletAnim()?.trigger(this.lastWalletAnim.type, this.lastWalletAnim.amount);
+  }
+
+  private initTheme() {
+    const saved = localStorage.getItem('et_theme');
+    const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    const useDark = saved ? saved === 'dark' : prefersDark;
+    this.applyTheme(useDark);
+  }
+
+  toggleDarkMode() {
+    const next = !this.isDarkMode();
+    localStorage.setItem('et_theme', next ? 'dark' : 'light');
+    this.applyTheme(next);
+  }
+
+  private applyTheme(dark: boolean) {
+    this.isDarkMode.set(dark);
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark-theme', dark);
+    }
+  }
+
+  onStreakBadgeClick() {
+    if (this.streakInfo().hasLoggedToday) {
+      this.triggerStreakIgnite();
+      return;
+    }
+    this.streakTip.set('🔥 จดรายการแรกของวันนี้เพื่อต่อ Streak!');
+    if (this.streakTipTimer !== null) clearTimeout(this.streakTipTimer);
+    this.streakTipTimer = setTimeout(() => {
+      this.streakTip.set(null);
+      this.streakTipTimer = null;
+    }, 3000);
+  }
+
+  private triggerStreakIgnite() {
+    if (this.streakTimer !== null) clearTimeout(this.streakTimer);
+    this.streakIgniting.set(false);
+    requestAnimationFrame(() => {
+      this.streakIgniting.set(true);
+      this.streakTimer = setTimeout(() => {
+        this.streakIgniting.set(false);
+        this.streakTimer = null;
+      }, 1550);
+    });
+  }
+
+  openExpenseFromSplitBill(payload: SplitSavePayload) {
+    this.showSplitBillModal.set(false);
+    this.editingId.set(null);
+    this.editingOriginalItem.set(null);
+    this.isCategoryManuallySet = false;
+    this.aiCategoryStatus.set('idle');
+    this.modalError.set(null);
+    this.descError.set(false);
+    this.amountError.set(false);
+
+    const base = this.createEmptyForm();
+    const foodCat = this.categories().find(c =>
+      c.transType === 'EXPENSE' && c.categoryName.includes('อาหาร')
+    ) ?? this.categories().find(c => c.transType === 'EXPENSE');
+
+    this.sheetItem = {
+      ...base,
+      categoryID: foodCat ? Number(foodCat.categoryID) : base.categoryID,
+      amount: payload.amount,
+      description: payload.description,
+      paymentMethod: 'โอนจ่าย'
+    };
+
+    this.slipStatus.set({
+      isError: false,
+      message: `🧾 นำยอดส่วนของคุณ (${payload.amount.toFixed(2)} บาท) จากตัวช่วยหารบิลมาใส่ในฟอร์มแล้ว`
+    });
+    this.showFormSheet.set(true);
+  }
+
+  private formatDateKey(date: Date): string {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   }
 
   logout() {
@@ -1013,6 +1175,8 @@ export class TrackerComponent implements OnInit {
     const savedAmount = Number(payload.amount);
     const matchedCat = this.categories().find(c => Number(c.categoryID) === savedCategoryId);
     const animType: WalletFlowType = matchedCat?.transType === 'INCOME' ? 'รายรับ' : 'รายจ่าย';
+    const wasLoggedTodayBeforeSave = this.streakInfo().hasLoggedToday;
+    const todayKey = this.formatDateKey(new Date());
 
     request$.subscribe({
       next: () => {
@@ -1023,6 +1187,11 @@ export class TrackerComponent implements OnInit {
         if (currentId === null) {
           this.lastWalletAnim = { type: animType, amount: savedAmount };
           this.walletAnim()?.trigger(animType, savedAmount);
+
+          if (!wasLoggedTodayBeforeSave && (payload.transDate || '').startsWith(todayKey)) {
+            this.triggerStreakIgnite();
+            this.streakTip.set(null);
+          }
 
           if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
           this.newestHighlightType.set(matchedCat?.transType === 'INCOME' ? 'INCOME' : 'EXPENSE');

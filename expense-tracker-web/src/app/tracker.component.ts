@@ -18,7 +18,26 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
   template: `
     <app-wallet-animation #walletAnim />
 
-    <div class="bank-shell">
+    <div
+      class="bank-shell"
+      (touchstart)="onPullStart($event)"
+      (touchmove)="onPullMove($event)"
+      (touchend)="onPullEnd()">
+
+      <!-- Pull-to-Refresh Indicator -->
+      @if (pullDistance() > 0 || isRefreshing()) {
+        <div class="pull-refresh-bar" [style.height.px]="isRefreshing() ? 46 : pullDistance()">
+          <span
+            class="pull-refresh-icon"
+            [class.spinning]="isRefreshing()"
+            [style.transform]="isRefreshing() ? '' : 'rotate(' + (pullDistance() * 4) + 'deg)'">
+            🔄
+          </span>
+          <span class="pull-refresh-text">
+            {{ isRefreshing() ? 'กำลังอัปเดตข้อมูล...' : (pullDistance() >= 56 ? 'ปล่อยเพื่อรีเฟรช' : 'ดึงลงเพื่อรีเฟรช') }}
+          </span>
+        </div>
+      }
       <!-- 1. Top Bar กะทัดรัด -->
       <header class="bank-topbar">
         <div class="bank-brand">
@@ -80,102 +99,89 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         <div class="streak-tip-banner">{{ streakTip() }}</div>
       }
 
-      <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
-      <section class="balance-card">
-        <div class="balance-header-row">
-          <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
-          <button
-            type="button"
-            (click)="replayLastWalletAnimation()"
-            class="balance-wallet-btn"
-            title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
-            👛
-          </button>
-        </div>
-        <div class="balance-main">{{ summary().netBalance | number:'1.2-2' }} ฿</div>
-
-        <div class="balance-split">
-          <div>
-            <div class="balance-sub-label">รายรับรวม</div>
-            <div class="balance-sub-val income">+{{ summary().totalIncome | number:'1.2-2' }} ฿</div>
+      <!-- Tab 1: หน้าหลัก (ยอดเงิน + จดด่วน AI + รายการล่าสุด) -->
+      @if (activeTab() === 'home') {
+        @if (isInitialLoading()) {
+          <!-- Shimmer Skeleton Loading -->
+          <div class="skeleton-balance-card">
+            <div class="skeleton-line w-40"></div>
+            <div class="skeleton-line lg w-65"></div>
+            <div class="skeleton-split">
+              <div class="skeleton-line w-45"></div>
+              <div class="skeleton-line w-45"></div>
+            </div>
           </div>
-          <div>
-            <div class="balance-sub-label">รายจ่ายรวม</div>
-            <div class="balance-sub-val expense">-{{ summary().totalExpense | number:'1.2-2' }} ฿</div>
+
+          <div class="skeleton-list">
+            @for (s of [1, 2, 3, 4]; track s) {
+              <div class="skeleton-statement-item">
+                <div class="skeleton-circle"></div>
+                <div class="skeleton-body">
+                  <div class="skeleton-line w-60"></div>
+                  <div class="skeleton-line sm w-40"></div>
+                </div>
+                <div class="skeleton-line w-20"></div>
+              </div>
+            }
           </div>
-        </div>
-      </section>
+        } @else {
+          <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
+          <section class="balance-card">
+            <div class="balance-header-row">
+              <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
+              <button
+                type="button"
+                (click)="replayLastWalletAnimation()"
+                class="balance-wallet-btn"
+                title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
+                👛
+              </button>
+            </div>
+            <div class="balance-main">{{ summary().netBalance | number:'1.2-2' }} ฿</div>
 
-      <!-- 3. Quick Actions (ปุ่มลัด 2 ปุ่มใหญ่ กดง่ายด้วยนิ้วโป้ง) -->
-      <section class="quick-actions">
-        <label class="action-btn primary" [class.disabled]="isParsingSlip()">
-          <span>{{ isParsingSlip() ? '⏳ กำลังอ่านสลิป...' : '📷 สแกน/อัปโหลดสลิป' }}</span>
-          <input
-            type="file"
-            accept="image/*"
-            (change)="onSlipSelected($event)"
-            [disabled]="isParsingSlip()"
-            style="display: none;"
-          />
-        </label>
+            <div class="balance-split">
+              <div>
+                <div class="balance-sub-label">รายรับรวม</div>
+                <div class="balance-sub-val income">+{{ summary().totalIncome | number:'1.2-2' }} ฿</div>
+              </div>
+              <div>
+                <div class="balance-sub-label">รายจ่ายรวม</div>
+                <div class="balance-sub-val expense">-{{ summary().totalExpense | number:'1.2-2' }} ฿</div>
+              </div>
+            </div>
+          </section>
 
-        <button (click)="openAddSheet()" class="action-btn secondary">
-          <span>➕ จดรายการเอง</span>
-        </button>
-      </section>
+          <!-- 3. พิมพ์จดด่วนด้วย AI -->
+          <section class="ai-quick-card">
+            <div class="ai-quick-label">✨ พิมพ์จดด่วนด้วย AI</div>
+            <div class="ai-quick-row">
+              <input
+                type="text"
+                [ngModel]="quickAiText()"
+                (ngModelChange)="quickAiText.set($event)"
+                (keydown.enter)="submitQuickAiText()"
+                [disabled]="isParsingText()"
+                placeholder="เช่น ข้าวมันไก่ 50 เงินสด..."
+                class="ai-quick-input"
+              />
+              <button
+                type="button"
+                (click)="submitQuickAiText()"
+                [disabled]="isParsingText() || !quickAiText().trim()"
+                class="ai-quick-btn">
+                {{ isParsingText() ? '⏳ กำลังวิเคราะห์...' : '✨ วิเคราะห์' }}
+              </button>
+            </div>
+          </section>
 
-      <!-- 3.2 พิมพ์จดด่วนด้วย AI -->
-      <section class="ai-quick-card">
-        <div class="ai-quick-label">✨ พิมพ์จดด่วนด้วย AI</div>
-        <div class="ai-quick-row">
-          <input
-            type="text"
-            [ngModel]="quickAiText()"
-            (ngModelChange)="quickAiText.set($event)"
-            (keydown.enter)="submitQuickAiText()"
-            [disabled]="isParsingText()"
-            placeholder="เช่น ข้าวมันไก่ 50 เงินสด..."
-            class="ai-quick-input"
-          />
-          <button
-            type="button"
-            (click)="submitQuickAiText()"
-            [disabled]="isParsingText() || !quickAiText().trim()"
-            class="ai-quick-btn">
-            {{ isParsingText() ? '⏳ กำลังวิเคราะห์...' : '✨ วิเคราะห์' }}
-          </button>
-        </div>
-      </section>
+          @if (slipStatus() && !showFormSheet()) {
+            <div class="slip-status" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
+              {{ slipStatus()!.message }}
+            </div>
+          }
 
-      @if (slipStatus() && !showFormSheet()) {
-        <div class="slip-status" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
-          {{ slipStatus()!.message }}
-        </div>
-      }
-
-      <!-- 3.5 การ์ดงบประมาณรายเดือน -->
-      <app-budget-tracker [transactions]="transactions()" [categories]="categories()" />
-
-      <!-- 4. Segmented Control สลับมุมมอง -->
-      <div class="segmented-tabs">
-        <button
-          (click)="activeTab.set('feed')"
-          class="seg-btn"
-          [class.active]="activeTab() === 'feed'">
-          รายการล่าสุด
-        </button>
-        <button
-          (click)="activeTab.set('breakdown')"
-          class="seg-btn"
-          [class.active]="activeTab() === 'breakdown'">
-          📊 สถิติ & กราฟ
-        </button>
-      </div>
-
-      <!-- Tab 1: รายการเดินบัญชีสไตล์ Statement -->
-      @if (activeTab() === 'feed') {
-        <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
-        <div class="search-bar-row">
+          <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
+          <div class="search-bar-row">
           <input
             type="text"
             [ngModel]="searchKeyword()"
@@ -287,50 +293,166 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
           </div>
         </div>
 
-        <!-- Clean Transaction Feed (คลิกเพื่อแก้ไขหรือลบ) -->
+        <!-- Clean Transaction Feed (ปัดซ้ายเพื่อแก้ไข/ลบ หรือแตะเพื่อดู/แก้ไข) -->
         <div class="statement-card">
           @for (item of filteredTransactions(); track item.transID + '-' + listAnimGen()) {
-            <div
-              class="statement-item"
-              [style.--index]="$index"
-              [class.income]="item.transType === 'INCOME'"
-              [class.expense]="item.transType !== 'INCOME'"
-              [class.new-highlight]="$first && newestHighlightType() !== null"
-              [class.exiting]="exitingItemId() === item.transID"
-              (click)="openEditSheet(item)">
-              <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
-                {{ getCategoryIcon(item.categoryName, item.transType) }}
+            <div class="swipe-row-wrap" [class.exiting]="exitingItemId() === item.transID">
+              <div class="swipe-actions-behind">
+                <button
+                  type="button"
+                  (click)="closeSwipe(); openEditSheet(item)"
+                  class="swipe-action-btn edit">
+                  <span>✏️</span>
+                  <span>แก้ไข</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="closeSwipe(); openDeleteModal(item)"
+                  class="swipe-action-btn delete">
+                  <span>🗑️</span>
+                  <span>ลบ</span>
+                </button>
               </div>
 
-              <div class="statement-body">
-                <div class="statement-title">
-                  {{ item.description || item.categoryName }}
-                  @if (item.imageUrl) {
-                    <span title="มีรูปแนบ" style="margin-left: 4px;">🖼️</span>
-                  }
+              <div
+                class="statement-item"
+                [style.--index]="$index"
+                [style.transform]="getSwipeTransform(item.transID)"
+                [class.swiping]="swipingItemId() === item.transID"
+                [class.income]="item.transType === 'INCOME'"
+                [class.expense]="item.transType !== 'INCOME'"
+                [class.new-highlight]="$first && newestHighlightType() !== null"
+                (touchstart)="onRowTouchStart($event, item.transID)"
+                (touchmove)="onRowTouchMove($event, item.transID)"
+                (touchend)="onRowTouchEnd(item.transID)"
+                (click)="onRowClick(item)">
+                <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
+                  {{ getCategoryIcon(item.categoryName, item.transType) }}
                 </div>
-                <div class="statement-meta">
-                  {{ item.categoryName }} • {{ item.paymentMethod || 'เงินสด' }} • {{ item.transDate }}
-                </div>
-              </div>
 
-              <div class="statement-amount" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
-                {{ item.transType === 'INCOME' ? '+' : '-' }}{{ item.amount | number:'1.2-2' }} ฿
+                <div class="statement-body">
+                  <div class="statement-title">
+                    {{ item.description || item.categoryName }}
+                    @if (item.imageUrl) {
+                      <span title="มีรูปแนบ" style="margin-left: 4px;">🖼️</span>
+                    }
+                  </div>
+                  <div class="statement-meta">
+                    {{ item.categoryName }} • {{ item.paymentMethod || 'เงินสด' }} • {{ item.transDate }}
+                  </div>
+                </div>
+
+                <div class="statement-amount" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
+                  {{ item.transType === 'INCOME' ? '+' : '-' }}{{ item.amount | number:'1.2-2' }} ฿
+                </div>
               </div>
             </div>
           } @empty {
             <div class="statement-empty">
-              ไม่พบรายการที่ตรงกับเงื่อนไข — กด "➕ จดรายการเอง" หรือ "📷 สแกนสลิป" เพื่อเริ่มต้น
+              ไม่พบรายการที่ตรงกับเงื่อนไข — กดปุ่ม <strong>+</strong> ด้านล่างเพื่อเริ่มต้นจดรายการ
             </div>
           }
         </div>
+        }
       }
 
       <!-- Tab 2: สถิติ & กราฟ -->
-      @if (activeTab() === 'breakdown') {
+      @if (activeTab() === 'stats') {
         <app-stats-charts [transactions]="transactions()" />
       }
+
+      <!-- Tab 3: งบประมาณรายเดือน -->
+      @if (activeTab() === 'budget') {
+        <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
+      }
     </div>
+
+    <!-- iOS Fixed Bottom Navigation Bar & Center FAB -->
+    <nav class="bottom-nav" aria-label="เมนูหลัก">
+      <button
+        type="button"
+        (click)="switchTab('home')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'home'">
+        <span class="nav-icon">🏠</span>
+        <span class="nav-label">หน้าหลัก</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="switchTab('stats')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'stats'">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">สถิติ</span>
+      </button>
+
+      <div class="bottom-nav-fab-slot">
+        <button
+          type="button"
+          (click)="showFabSheet.set(true)"
+          class="bottom-fab-btn"
+          [disabled]="isParsingSlip()"
+          aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
+          <span>{{ isParsingSlip() ? '⏳' : '+' }}</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        (click)="switchTab('budget')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'budget'">
+        <span class="nav-icon">🎯</span>
+        <span class="nav-label">งบประมาณ</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="showSplitBillModal.set(true)"
+        class="bottom-nav-item">
+        <span class="nav-icon">🧾</span>
+        <span class="nav-label">หารบิล</span>
+      </button>
+    </nav>
+
+    <!-- FAB Action Bottom Sheet (สแกนสลิป / จดรายการเอง) -->
+    @if (showFabSheet()) {
+      <div class="sheet-backdrop" (click)="showFabSheet.set(false)">
+        <div class="sheet-dialog fab-action-sheet" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3>➕ เพิ่มรายการใหม่</h3>
+            <button type="button" (click)="showFabSheet.set(false)" class="sheet-close" aria-label="ปิด">✕</button>
+          </div>
+
+          <div class="fab-sheet-options">
+            <label class="fab-option-card primary" [class.disabled]="isParsingSlip()">
+              <span class="fab-option-icon">📷</span>
+              <div class="fab-option-text">
+                <strong>{{ isParsingSlip() ? 'กำลังอ่านสลิป...' : 'สแกน / อัปโหลดสลิป' }}</strong>
+                <span>ให้ AI ดึงยอดเงิน วันที่ และหมวดหมู่อัตโนมัติ</span>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                (change)="onSlipSelected($event); showFabSheet.set(false)"
+                [disabled]="isParsingSlip()"
+                style="display: none;"
+              />
+            </label>
+
+            <button type="button" (click)="showFabSheet.set(false); openAddSheet()" class="fab-option-card">
+              <span class="fab-option-icon">✍️</span>
+              <div class="fab-option-text">
+                <strong>จดรายการเอง</strong>
+                <span>กรอกรายรับ-รายจ่ายด้วยตัวเอง พร้อม AI ช่วยเลือกหมวดหมู่</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
 
     <!-- Bottom Sheet / Modal สำหรับเพิ่มรายการ ตรวจสลิป หรือแก้ไข/ลบรายการ -->
     @if (showFormSheet()) {
@@ -533,8 +655,26 @@ export class TrackerComponent implements OnInit {
     netBalance: 0
   });
 
-  activeTab = signal<'feed' | 'breakdown'>('feed');
+  activeTab = signal<'home' | 'stats' | 'budget'>('home');
   showFilters = signal<boolean>(false);
+  isInitialLoading = signal<boolean>(true);
+  showFabSheet = signal<boolean>(false);
+
+  // Pull-to-refresh state
+  pullDistance = signal<number>(0);
+  isRefreshing = signal<boolean>(false);
+  private pullStartY = 0;
+  private isPulling = false;
+
+  // Swipe-to-action state
+  swipedItemId = signal<number | null>(null);
+  swipingItemId = signal<number | null>(null);
+  swipeDragOffset = signal<number>(0);
+  private swipeStartX = 0;
+  private swipeStartY = 0;
+  private swipeBaseOffset = 0;
+  private swipeMode: 'none' | 'horizontal' | 'vertical' = 'none';
+  private budgetTracker = viewChild<BudgetTrackerComponent>('budgetTracker');
 
   filterTransType = signal<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
   filterCategoryId = signal<number | null>(null);
@@ -866,10 +1006,133 @@ export class TrackerComponent implements OnInit {
   loadData() {
     this.transactionService
       .getTransactions(null, '', '', '', '')
-      .subscribe(res => {
-        this.transactions.set(res);
-        this.bumpListAnim();
+      .subscribe({
+        next: (res) => {
+          this.transactions.set(res);
+          this.isInitialLoading.set(false);
+          this.bumpListAnim();
+        },
+        error: () => {
+          this.isInitialLoading.set(false);
+        }
       });
+  }
+
+  switchTab(tab: 'home' | 'stats' | 'budget') {
+    this.closeSwipe();
+    this.activeTab.set(tab);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  // Pull-to-Refresh handlers
+  onPullStart(event: TouchEvent) {
+    if (this.isRefreshing() || this.showFormSheet() || this.showDeleteModal() || this.showFabSheet() || this.showSplitBillModal()) {
+      return;
+    }
+    if (typeof window !== 'undefined' && window.scrollY <= 0 && event.touches.length === 1) {
+      this.pullStartY = event.touches[0].clientY;
+      this.isPulling = true;
+    }
+  }
+
+  onPullMove(event: TouchEvent) {
+    if (!this.isPulling || this.isRefreshing()) return;
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      this.isPulling = false;
+      this.pullDistance.set(0);
+      return;
+    }
+    const dy = event.touches[0].clientY - this.pullStartY;
+    if (dy > 0) {
+      const damped = Math.min(72, Math.round(dy * 0.45));
+      this.pullDistance.set(damped);
+    } else {
+      this.pullDistance.set(0);
+    }
+  }
+
+  onPullEnd() {
+    if (!this.isPulling) return;
+    this.isPulling = false;
+
+    if (this.pullDistance() >= 56 && !this.isRefreshing()) {
+      this.isRefreshing.set(true);
+      this.pullDistance.set(0);
+      this.loadData();
+      this.loadSummary();
+      this.budgetTracker()?.loadBudgets();
+      setTimeout(() => this.isRefreshing.set(false), 700);
+    } else {
+      this.pullDistance.set(0);
+    }
+  }
+
+  // Touch Swipe-to-Action handlers
+  onRowTouchStart(event: TouchEvent, itemId: number) {
+    if (event.touches.length !== 1) return;
+    this.swipeStartX = event.touches[0].clientX;
+    this.swipeStartY = event.touches[0].clientY;
+    this.swipeMode = 'none';
+    this.swipeBaseOffset = this.swipedItemId() === itemId ? -140 : 0;
+    this.swipingItemId.set(itemId);
+    this.swipeDragOffset.set(this.swipeBaseOffset);
+  }
+
+  onRowTouchMove(event: TouchEvent, itemId: number) {
+    if (this.swipingItemId() !== itemId) return;
+    const dx = event.touches[0].clientX - this.swipeStartX;
+    const dy = event.touches[0].clientY - this.swipeStartY;
+
+    if (this.swipeMode === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      this.swipeMode = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+    }
+
+    if (this.swipeMode === 'horizontal') {
+      const next = Math.max(-144, Math.min(0, this.swipeBaseOffset + dx));
+      this.swipeDragOffset.set(next);
+    }
+  }
+
+  onRowTouchEnd(itemId: number) {
+    if (this.swipingItemId() !== itemId) return;
+    const finalOffset = this.swipeDragOffset();
+    this.swipingItemId.set(null);
+
+    if (this.swipeMode === 'horizontal') {
+      if (finalOffset < -52) {
+        this.swipedItemId.set(itemId);
+      } else {
+        this.swipedItemId.set(null);
+      }
+    }
+    this.swipeMode = 'none';
+  }
+
+  getSwipeTransform(itemId: number): string {
+    if (this.swipingItemId() === itemId) {
+      return `translateX(${this.swipeDragOffset()}px)`;
+    }
+    if (this.swipedItemId() === itemId) {
+      return 'translateX(-140px)';
+    }
+    return 'translateX(0px)';
+  }
+
+  closeSwipe() {
+    this.swipedItemId.set(null);
+    this.swipingItemId.set(null);
+  }
+
+  onRowClick(item: Transaction) {
+    if (this.swipedItemId() === item.transID) {
+      this.closeSwipe();
+      return;
+    }
+    this.closeSwipe();
+    this.openEditSheet(item);
   }
 
   bumpListAnim() {

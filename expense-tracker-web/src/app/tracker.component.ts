@@ -337,12 +337,12 @@ import { CategoryIconPipe } from './category-icon.pipe';
                 (touchend)="onRowTouchEnd(item.transID)"
                 (click)="onRowClick(item)">
                 <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
-                  <lucide-icon [name]="item.categoryName | categoryIcon:item.transType" [size]="19" [strokeWidth]="2" />
+                  <lucide-icon [name]="item.categoryName | categoryIcon:item.transType" [size]="20" [strokeWidth]="2" />
                 </div>
 
                 <div class="statement-body">
-                  <div class="statement-title inline-icon-row">
-                    <span class="truncate">{{ item.description || item.categoryName }}</span>
+                  <div class="statement-title">
+                    <span class="statement-title-text">{{ item.description || item.categoryName }}</span>
                     @if (item.imageUrl) {
                       <lucide-icon name="image" [size]="14" [strokeWidth]="2" class="attach-icon" title="มีรูปแนบ" />
                     }

@@ -407,32 +407,27 @@ a,
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 19px;
   flex-shrink: 0;
 }
 
 .cat-avatar.income {
   background: #D1FAE5;
   color: #059669;
-  border: 1px solid rgba(16, 185, 129, 0.4);
 }
 
 .cat-avatar.expense {
   background: #FEE2E2;
   color: #DC2626;
-  border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
 html.dark-theme .cat-avatar.income {
   background: rgba(16, 185, 129, 0.2);
   color: #34D399;
-  border-color: rgba(16, 185, 129, 0.4);
 }
 
 html.dark-theme .cat-avatar.expense {
   background: rgba(239, 68, 68, 0.2);
   color: #F87171;
-  border-color: rgba(239, 68, 68, 0.4);
 }
 
 .statement-body {
@@ -441,12 +436,20 @@ html.dark-theme .cat-avatar.expense {
 }
 
 .statement-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
   color: #0F172A;
-  white-space: nowrap;
+}
+
+.statement-title-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .statement-meta {
@@ -459,6 +462,7 @@ html.dark-theme .cat-avatar.expense {
 }
 
 .statement-amount {
+  flex-shrink: 0;
   font-size: 15px;
   font-weight: 700;
   white-space: nowrap;

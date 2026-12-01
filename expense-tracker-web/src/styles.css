@@ -2799,6 +2799,94 @@ html.dark-theme .skeleton-line {
   background-size: 200% 100%;
 }
 
+/* Lucide Icon Alignment & Utilities */
+.inline-icon-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.justify-center {
+  justify-content: center;
+}
+
+.shrink-0 {
+  flex-shrink: 0;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-icon {
+  color: #2563EB;
+}
+
+html.dark-theme .brand-icon {
+  color: #60A5FA;
+}
+
+.streak-badge.active .streak-flame {
+  color: #F59E0B;
+}
+
+.streak-badge.igniting .streak-flame {
+  color: #FFFFFF;
+}
+
+.search-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.search-leading-icon {
+  position: absolute;
+  left: 12px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.search-input.with-icon {
+  width: 100%;
+  padding-left: 36px;
+}
+
+.attach-icon {
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.text-danger {
+  color: #EF4444;
+}
+
+.delete-preview-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.75;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html.dark-theme .delete-preview-box {
+  background: #0F172A;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+.spinning {
+  animation: spinRefresh 0.8s linear infinite;
+}
+
 /* Desktop Centering for Modal */
 @media (min-width: 640px) {
   .bank-shell {

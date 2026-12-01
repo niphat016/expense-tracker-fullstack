@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
 import { Budget, BudgetUpsertRequest, Category, Transaction } from './transaction.model';
 
@@ -24,18 +25,23 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-budget-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <section class="budget-card">
       <div class="budget-card-header">
         <div>
-          <h3 class="budget-title">🎯 งบประมาณเดือนนี้</h3>
+          <h3 class="budget-title inline-icon-row">
+            <lucide-icon name="target" [size]="17" [strokeWidth]="2" />
+            <span>งบประมาณเดือนนี้</span>
+          </h3>
           <div class="budget-subtitle">{{ selectedMonthLabel() }}</div>
         </div>
 
         <div class="budget-header-actions">
           <div class="month-picker-bar compact">
-            <button type="button" (click)="shiftMonth(-1)" class="month-nav-btn" aria-label="เดือนก่อนหน้า">‹</button>
+            <button type="button" (click)="shiftMonth(-1)" class="month-nav-btn" aria-label="เดือนก่อนหน้า">
+              <lucide-icon name="chevron-left" [size]="16" [strokeWidth]="2" />
+            </button>
             <input
               type="month"
               [ngModel]="selectedMonth()"
@@ -43,11 +49,14 @@ const THAI_MONTHS_SHORT = [
               class="month-input"
               aria-label="เลือกเดือนงบประมาณ"
             />
-            <button type="button" (click)="shiftMonth(1)" class="month-nav-btn" aria-label="เดือนถัดไป">›</button>
+            <button type="button" (click)="shiftMonth(1)" class="month-nav-btn" aria-label="เดือนถัดไป">
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
           </div>
 
-          <button type="button" (click)="openBudgetModal()" class="btn-budget-config">
-            ⚙️ ตั้งงบประมาณ
+          <button type="button" (click)="openBudgetModal()" class="btn-budget-config inline-icon-row">
+            <lucide-icon name="settings" [size]="15" [strokeWidth]="2" />
+            <span>ตั้งงบประมาณ</span>
           </button>
         </div>
       </div>
@@ -106,7 +115,7 @@ const THAI_MONTHS_SHORT = [
         </div>
       } @else {
         <div class="budget-empty">
-          ยังไม่ได้ตั้งงบประมาณรายเดือน — กด <strong>"⚙️ ตั้งงบประมาณ"</strong> เพื่อกำหนดวงเงินแต่ละหมวดหมู่
+          ยังไม่ได้ตั้งงบประมาณรายเดือน — กด <strong>"ตั้งงบประมาณ"</strong> เพื่อกำหนดวงเงินแต่ละหมวดหมู่
         </div>
       }
     </section>
@@ -117,8 +126,13 @@ const THAI_MONTHS_SHORT = [
         <div class="sheet-dialog" (click)="$event.stopPropagation()">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
-            <h3>⚙️ ตั้งงบประมาณรายเดือน</h3>
-            <button type="button" (click)="closeBudgetModal()" class="sheet-close" aria-label="ปิด">✕</button>
+            <h3 class="inline-icon-row">
+              <lucide-icon name="settings" [size]="18" [strokeWidth]="2" />
+              <span>ตั้งงบประมาณรายเดือน</span>
+            </h3>
+            <button type="button" (click)="closeBudgetModal()" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
           </div>
 
           <p class="budget-modal-hint">
@@ -149,15 +163,17 @@ const THAI_MONTHS_SHORT = [
           </div>
 
           @if (saveError()) {
-            <div class="slip-status error" style="margin-top: 12px; margin-bottom: 0;">
-              ⚠️ {{ saveError() }}
+            <div class="slip-status error inline-icon-row" style="margin-top: 12px; margin-bottom: 0;">
+              <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ saveError() }}</span>
             </div>
           }
 
           <div class="sheet-actions" style="margin-top: 16px;">
             <button type="button" (click)="closeBudgetModal()" class="btn btn-secondary">ยกเลิก</button>
-            <button type="button" (click)="saveAllBudgets()" [disabled]="isSaving()" class="btn btn-primary">
-              {{ isSaving() ? 'กำลังบันทึก...' : '💾 บันทึกงบประมาณ' }}
+            <button type="button" (click)="saveAllBudgets()" [disabled]="isSaving()" class="btn btn-primary inline-icon-row justify-center">
+              <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+              <span>{{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกงบประมาณ' }}</span>
             </button>
           </div>
         </div>

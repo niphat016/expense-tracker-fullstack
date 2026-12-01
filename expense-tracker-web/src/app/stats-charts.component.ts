@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { LucideAngularModule } from 'lucide-angular';
 import {
   ArcElement,
   BarController,
@@ -55,14 +56,17 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-stats-charts',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <div class="charts-stack">
       <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
       <section class="ai-insights-card">
         <div class="ai-insights-header">
           <div>
-            <h3 class="chart-title">✨ AI วิเคราะห์สุขภาพการเงิน</h3>
+            <h3 class="chart-title inline-icon-row">
+              <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" />
+              <span>AI วิเคราะห์สุขภาพการเงิน</span>
+            </h3>
             <div class="chart-subtitle">สรุปภาพรวมและคำแนะนำสำหรับ {{ selectedMonthLabel() }}</div>
           </div>
 
@@ -70,8 +74,9 @@ const THAI_MONTHS_SHORT = [
             type="button"
             (click)="requestAiInsights()"
             [disabled]="isLoadingInsights()"
-            class="ai-insights-btn">
-            {{ isLoadingInsights() ? '⏳ กำลังวิเคราะห์...' : '✨ ให้ AI วิเคราะห์การเงินเดือนนี้' }}
+            class="ai-insights-btn inline-icon-row">
+            <lucide-icon [name]="isLoadingInsights() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isLoadingInsights()" />
+            <span>{{ isLoadingInsights() ? 'กำลังวิเคราะห์...' : 'ให้ AI วิเคราะห์การเงินเดือนนี้' }}</span>
           </button>
         </div>
 
@@ -80,8 +85,9 @@ const THAI_MONTHS_SHORT = [
         }
 
         @if (aiError()) {
-          <div class="slip-status error" style="margin-top: 10px; margin-bottom: 0;">
-            ⚠️ {{ aiError() }}
+          <div class="slip-status error inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
+            <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+            <span>{{ aiError() }}</span>
           </div>
         }
       </section>
@@ -90,12 +96,17 @@ const THAI_MONTHS_SHORT = [
       <section class="chart-card">
         <div class="chart-card-header">
           <div>
-            <h3 class="chart-title">🍩 สัดส่วนรายจ่ายตามหมวดหมู่</h3>
+            <h3 class="chart-title inline-icon-row">
+              <lucide-icon name="chart-pie" [size]="17" [strokeWidth]="2" />
+              <span>สัดส่วนรายจ่ายตามหมวดหมู่</span>
+            </h3>
             <div class="chart-subtitle">{{ selectedMonthLabel() }}</div>
           </div>
 
           <div class="month-picker-bar">
-            <button type="button" (click)="shiftMonth(-1)" class="month-nav-btn" aria-label="เดือนก่อนหน้า">‹</button>
+            <button type="button" (click)="shiftMonth(-1)" class="month-nav-btn" aria-label="เดือนก่อนหน้า">
+              <lucide-icon name="chevron-left" [size]="16" [strokeWidth]="2" />
+            </button>
             <input
               type="month"
               [ngModel]="selectedMonth()"
@@ -103,7 +114,9 @@ const THAI_MONTHS_SHORT = [
               class="month-input"
               aria-label="เลือกเดือน"
             />
-            <button type="button" (click)="shiftMonth(1)" class="month-nav-btn" aria-label="เดือนถัดไป">›</button>
+            <button type="button" (click)="shiftMonth(1)" class="month-nav-btn" aria-label="เดือนถัดไป">
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
           </div>
         </div>
 
@@ -134,7 +147,9 @@ const THAI_MONTHS_SHORT = [
           </div>
         } @else {
           <div class="chart-empty">
-            <div class="chart-empty-icon">📭</div>
+            <div class="chart-empty-icon">
+              <lucide-icon name="inbox" [size]="28" [strokeWidth]="1.8" />
+            </div>
             <div>ยังไม่มีข้อมูลรายจ่ายในเดือน {{ selectedMonthLabel() }}</div>
           </div>
         }
@@ -144,7 +159,10 @@ const THAI_MONTHS_SHORT = [
       <section class="chart-card">
         <div class="chart-card-header">
           <div>
-            <h3 class="chart-title">📊 รายรับ vs รายจ่าย (ย้อนหลัง 6 เดือน)</h3>
+            <h3 class="chart-title inline-icon-row">
+              <lucide-icon name="chart-column" [size]="17" [strokeWidth]="2" />
+              <span>รายรับ vs รายจ่าย (ย้อนหลัง 6 เดือน)</span>
+            </h3>
             <div class="chart-subtitle">แนวโน้มการเงินถึง {{ selectedMonthLabel() }}</div>
           </div>
         </div>
@@ -155,7 +173,9 @@ const THAI_MONTHS_SHORT = [
           </div>
         } @else {
           <div class="chart-empty">
-            <div class="chart-empty-icon">📉</div>
+            <div class="chart-empty-icon">
+              <lucide-icon name="chart-column" [size]="28" [strokeWidth]="1.8" />
+            </div>
             <div>ยังไม่มีข้อมูลรายรับ-รายจ่ายในช่วง 6 เดือนนี้</div>
           </div>
         }

@@ -1,6 +1,7 @@
 import { Component, computed, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { LucideAngularModule } from 'lucide-angular';
 
 export interface SplitPerson {
   id: number;
@@ -22,14 +23,19 @@ export interface SplitSavePayload {
 @Component({
   selector: 'app-split-bill-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <div class="sheet-backdrop" (click)="close.emit()">
       <div class="sheet-dialog split-modal-card" (click)="$event.stopPropagation()">
         <div class="sheet-handle"></div>
         <div class="sheet-header">
-          <h3>🧾 ตัวช่วยหารบิล (Split Bill)</h3>
-          <button type="button" (click)="close.emit()" class="sheet-close" aria-label="ปิด">✕</button>
+          <h3 class="inline-icon-row">
+            <lucide-icon name="receipt" [size]="18" [strokeWidth]="2" />
+            <span>ตัวช่วยหารบิล (Split Bill)</span>
+          </h3>
+          <button type="button" (click)="close.emit()" class="sheet-close" aria-label="ปิด">
+            <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+          </button>
         </div>
 
         <!-- โหมดหารบิล -->
@@ -37,23 +43,28 @@ export interface SplitSavePayload {
           <button
             type="button"
             (click)="mode.set('equal')"
-            class="seg-btn"
+            class="seg-btn inline-icon-row justify-center"
             [class.active]="mode() === 'equal'">
-            ⚖️ หารเท่ากัน
+            <lucide-icon name="scale" [size]="15" [strokeWidth]="2" />
+            <span>หารเท่ากัน</span>
           </button>
           <button
             type="button"
             (click)="mode.set('itemized')"
-            class="seg-btn"
+            class="seg-btn inline-icon-row justify-center"
             [class.active]="mode() === 'itemized'">
-            📝 หารตามรายการ
+            <lucide-icon name="file-text" [size]="15" [strokeWidth]="2" />
+            <span>หารตามรายการ</span>
           </button>
         </div>
 
         <div class="split-scroll-body">
           <!-- ชื่อบิล (Optional) -->
           <div class="sheet-field" style="margin-bottom: 12px;">
-            <label>🏷️ ชื่อบิล / ร้านค้า (ไม่บังคับ)</label>
+            <label class="inline-icon-row">
+              <lucide-icon name="tag" [size]="14" [strokeWidth]="2" />
+              <span>ชื่อบิล / ร้านค้า (ไม่บังคับ)</span>
+            </label>
             <input
               type="text"
               [ngModel]="billTitle()"
@@ -66,7 +77,10 @@ export interface SplitSavePayload {
           <!-- รายชื่อผู้ร่วมหาร -->
           <div class="split-section">
             <div class="split-section-head">
-              <span>👥 ผู้ร่วมหาร ({{ people().length }} คน)</span>
+              <span class="inline-icon-row">
+                <lucide-icon name="users" [size]="14" [strokeWidth]="2" />
+                <span>ผู้ร่วมหาร ({{ people().length }} คน)</span>
+              </span>
               <button type="button" (click)="addPerson()" class="split-add-btn">+ เพิ่มคน</button>
             </div>
             <div class="split-people-list">
@@ -80,7 +94,9 @@ export interface SplitSavePayload {
                     [attr.aria-label]="'ชื่อคนที่ ' + (idx + 1)"
                   />
                   @if (idx > 0 && people().length > 2) {
-                    <button type="button" (click)="removePerson(p.id)" class="split-remove-x" aria-label="ลบคน">✕</button>
+                    <button type="button" (click)="removePerson(p.id)" class="split-remove-x" aria-label="ลบคน">
+                      <lucide-icon name="x" [size]="12" [strokeWidth]="2" />
+                    </button>
                   }
                 </div>
               }
@@ -91,7 +107,10 @@ export interface SplitSavePayload {
           @if (mode() === 'equal') {
             <div class="split-section">
               <div class="sheet-field">
-                <label>💰 ยอดรวมบิลทั้งหมด (บาท)</label>
+                <label class="inline-icon-row">
+                  <lucide-icon name="coins" [size]="14" [strokeWidth]="2" />
+                  <span>ยอดรวมบิลทั้งหมด (บาท)</span>
+                </label>
                 <input
                   type="number"
                   min="0"
@@ -109,7 +128,10 @@ export interface SplitSavePayload {
           @if (mode() === 'itemized') {
             <div class="split-section">
               <div class="split-section-head">
-                <span>🍽️ รายการอาหาร/สินค้า</span>
+                <span class="inline-icon-row">
+                  <lucide-icon name="utensils" [size]="14" [strokeWidth]="2" />
+                  <span>รายการอาหาร/สินค้า</span>
+                </span>
                 <button type="button" (click)="addItem()" class="split-add-btn">+ เพิ่มรายการ</button>
               </div>
 
@@ -133,7 +155,9 @@ export interface SplitSavePayload {
                         class="form-control split-item-price"
                       />
                       @if (items().length > 1) {
-                        <button type="button" (click)="removeItem(item.id)" class="split-del-item" aria-label="ลบรายการ">🗑️</button>
+                        <button type="button" (click)="removeItem(item.id)" class="split-del-item" aria-label="ลบรายการ">
+                          <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                        </button>
                       }
                     </div>
 
@@ -158,7 +182,10 @@ export interface SplitSavePayload {
           <!-- สรุปยอดที่แต่ละคนต้องจ่าย -->
           <div class="split-summary-box">
             <div class="split-summary-head">
-              <span>📊 สรุปยอดต่อคน</span>
+              <span class="inline-icon-row">
+                <lucide-icon name="chart-column" [size]="15" [strokeWidth]="2" />
+                <span>สรุปยอดต่อคน</span>
+              </span>
               <strong>รวม {{ grandTotal() | number:'1.2-2' }} ฿</strong>
             </div>
 
@@ -174,8 +201,9 @@ export interface SplitSavePayload {
         </div>
 
         @if (copiedNotice()) {
-          <div class="slip-status success" style="margin-top: 10px; margin-bottom: 0;">
-            ✅ คัดลอกสรุปยอดส่งแชทเรียบร้อยแล้ว!
+          <div class="slip-status success inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
+            <lucide-icon name="circle-check" [size]="16" [strokeWidth]="2" class="shrink-0" />
+            <span>คัดลอกสรุปยอดส่งแชทเรียบร้อยแล้ว!</span>
           </div>
         }
 
@@ -184,15 +212,17 @@ export interface SplitSavePayload {
             type="button"
             (click)="copySummary()"
             [disabled]="grandTotal() <= 0"
-            class="btn btn-secondary">
-            📋 คัดลอกสรุปส่งแชท
+            class="btn btn-secondary inline-icon-row justify-center">
+            <lucide-icon name="copy" [size]="15" [strokeWidth]="2" />
+            <span>คัดลอกสรุปส่งแชท</span>
           </button>
           <button
             type="button"
             (click)="saveMyShareClick()"
             [disabled]="myShare() <= 0"
-            class="btn btn-primary">
-            💾 บันทึกส่วนของฉันเป็นรายจ่าย
+            class="btn btn-primary inline-icon-row justify-center">
+            <lucide-icon name="save" [size]="15" [strokeWidth]="2" />
+            <span>บันทึกส่วนของฉันเป็นรายจ่าย</span>
           </button>
         </div>
       </div>

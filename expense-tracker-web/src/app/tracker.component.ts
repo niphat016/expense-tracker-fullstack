@@ -8,13 +8,15 @@ import { AuthService } from './auth.service';
 import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
+import { LucideAngularModule } from 'lucide-angular';
 import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.component';
 import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
+import { CategoryIconPipe } from './category-icon.pipe';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent, CategoryIconPipe],
   template: `
     <app-wallet-animation #walletAnim />
 
@@ -27,12 +29,13 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
       <!-- Pull-to-Refresh Indicator -->
       @if (pullDistance() > 0 || isRefreshing()) {
         <div class="pull-refresh-bar" [style.height.px]="isRefreshing() ? 46 : pullDistance()">
-          <span
+          <lucide-icon
+            name="refresh-cw"
+            [size]="16"
+            [strokeWidth]="2"
             class="pull-refresh-icon"
             [class.spinning]="isRefreshing()"
-            [style.transform]="isRefreshing() ? '' : 'rotate(' + (pullDistance() * 4) + 'deg)'">
-            🔄
-          </span>
+            [style.transform]="isRefreshing() ? '' : 'rotate(' + (pullDistance() * 4) + 'deg)'" />
           <span class="pull-refresh-text">
             {{ isRefreshing() ? 'กำลังอัปเดตข้อมูล...' : (pullDistance() >= 56 ? 'ปล่อยเพื่อรีเฟรช' : 'ดึงลงเพื่อรีเฟรช') }}
           </span>
@@ -41,7 +44,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
       <!-- 1. Top Bar กะทัดรัด -->
       <header class="bank-topbar">
         <div class="bank-brand">
-          <span>💳</span>
+          <lucide-icon name="wallet" [size]="20" [strokeWidth]="2" class="brand-icon" />
           <span>Expense Tracker</span>
         </div>
         <div class="bank-user-group">
@@ -53,7 +56,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             [class.dimmed]="!streakInfo().hasLoggedToday"
             [class.igniting]="streakIgniting()"
             [title]="streakInfo().hasLoggedToday ? 'จดบัญชีต่อเนื่อง ' + streakInfo().count + ' วันติด!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
-            <span class="streak-flame">🔥</span>
+            <lucide-icon name="flame" [size]="15" [strokeWidth]="2" class="streak-flame" />
             <span>{{ streakInfo().count }}</span>
           </button>
 
@@ -63,7 +66,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             class="theme-toggle-btn"
             [title]="isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'"
             aria-label="สลับโหมดสี">
-            {{ isDarkMode() ? '☀️' : '🌙' }}
+            <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
           </button>
 
           <div class="settings-anchor">
@@ -74,19 +77,19 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
               [class.open]="showSettingsMenu()"
               title="บัญชีผู้ใช้และการตั้งค่า"
               aria-label="เมนูบัญชีผู้ใช้">
-              ⚙️
+              <lucide-icon name="settings" [size]="17" [strokeWidth]="2" />
             </button>
 
             @if (showSettingsMenu()) {
               <div class="popover-backdrop" (click)="showSettingsMenu.set(false)"></div>
               <div class="settings-popover" (click)="$event.stopPropagation()">
                 <div class="settings-user-row">
-                  <span>👤</span>
+                  <lucide-icon name="user" [size]="15" [strokeWidth]="2" />
                   <span class="settings-username">{{ authService.currentUsername() }}</span>
                 </div>
                 <div class="settings-divider"></div>
                 <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
-                  <span>🚪</span>
+                  <lucide-icon name="log-out" [size]="15" [strokeWidth]="2" />
                   <span>ออกจากระบบ</span>
                 </button>
               </div>
@@ -96,7 +99,10 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
       </header>
 
       @if (streakTip()) {
-        <div class="streak-tip-banner">{{ streakTip() }}</div>
+        <div class="streak-tip-banner inline-icon-row justify-center">
+          <lucide-icon name="flame" [size]="15" [strokeWidth]="2" />
+          <span>{{ streakTip() }}</span>
+        </div>
       }
 
       <!-- Tab 1: หน้าหลัก (ยอดเงิน + จดด่วน AI + รายการล่าสุด) -->
@@ -134,7 +140,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
                 (click)="replayLastWalletAnimation()"
                 class="balance-wallet-btn"
                 title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
-                👛
+                <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
               </button>
             </div>
             <div class="balance-main">{{ summary().netBalance | number:'1.2-2' }} ฿</div>
@@ -153,7 +159,10 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 
           <!-- 3. พิมพ์จดด่วนด้วย AI -->
           <section class="ai-quick-card">
-            <div class="ai-quick-label">✨ พิมพ์จดด่วนด้วย AI</div>
+            <div class="ai-quick-label inline-icon-row">
+              <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
+              <span>พิมพ์จดด่วนด้วย AI</span>
+            </div>
             <div class="ai-quick-row">
               <input
                 type="text"
@@ -168,32 +177,38 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
                 type="button"
                 (click)="submitQuickAiText()"
                 [disabled]="isParsingText() || !quickAiText().trim()"
-                class="ai-quick-btn">
-                {{ isParsingText() ? '⏳ กำลังวิเคราะห์...' : '✨ วิเคราะห์' }}
+                class="ai-quick-btn inline-icon-row">
+                <lucide-icon [name]="isParsingText() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isParsingText()" />
+                <span>{{ isParsingText() ? 'กำลังวิเคราะห์...' : 'วิเคราะห์' }}</span>
               </button>
             </div>
           </section>
 
           @if (slipStatus() && !showFormSheet()) {
-            <div class="slip-status" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
-              {{ slipStatus()!.message }}
+            <div class="slip-status inline-icon-row" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
+              <lucide-icon [name]="slipStatus()!.isError ? 'alert-triangle' : 'circle-check'" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ slipStatus()!.message }}</span>
             </div>
           }
 
           <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
           <div class="search-bar-row">
-          <input
-            type="text"
-            [ngModel]="searchKeyword()"
-            (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
-            placeholder="ค้นหารายละเอียดรายการ..."
-            class="search-input"
-          />
+          <div class="search-input-wrap">
+            <lucide-icon name="search" [size]="16" [strokeWidth]="2" class="search-leading-icon" />
+            <input
+              type="text"
+              [ngModel]="searchKeyword()"
+              (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
+              placeholder="ค้นหารายละเอียดรายการ..."
+              class="search-input with-icon"
+            />
+          </div>
           <button
             (click)="showFilters.set(!showFilters())"
-            class="filter-toggle-btn"
+            class="filter-toggle-btn inline-icon-row"
             [class.active]="showFilters() || hasActiveFilters()">
-            <span>🔍 ตัวกรอง</span>
+            <lucide-icon name="sliders-horizontal" [size]="15" [strokeWidth]="2" />
+            <span>ตัวกรอง</span>
             @if (hasActiveFilters()) {
               <span class="filter-dot" title="กำลังใช้ตัวกรอง"></span>
             }
@@ -230,19 +245,12 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
           <div class="feed-action-btns">
             <button
               type="button"
-              (click)="showSplitBillModal.set(true)"
-              class="btn-export-csv btn-split-bill"
-              title="ตัวช่วยหารบิลค่าใช้จ่าย">
-              🧾 หารบิล
-            </button>
-
-            <button
-              type="button"
               (click)="exportToCsv()"
               [disabled]="filteredTransactions().length === 0"
-              class="btn-export-csv"
+              class="btn-export-csv inline-icon-row"
               title="ส่งออกรายการที่แสดงอยู่เป็นไฟล์ CSV">
-              📥 ส่งออก CSV
+              <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
+              <span>ส่งออก CSV</span>
             </button>
           </div>
         </div>
@@ -305,14 +313,14 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
                   type="button"
                   (click)="closeSwipe(); openEditSheet(item)"
                   class="swipe-action-btn edit">
-                  <span>✏️</span>
+                  <lucide-icon name="pencil" [size]="16" [strokeWidth]="2" />
                   <span>แก้ไข</span>
                 </button>
                 <button
                   type="button"
                   (click)="closeSwipe(); openDeleteModal(item)"
                   class="swipe-action-btn delete">
-                  <span>🗑️</span>
+                  <lucide-icon name="trash-2" [size]="16" [strokeWidth]="2" />
                   <span>ลบ</span>
                 </button>
               </div>
@@ -329,14 +337,14 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
                 (touchend)="onRowTouchEnd(item.transID)"
                 (click)="onRowClick(item)">
                 <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
-                  {{ getCategoryIcon(item.categoryName, item.transType) }}
+                  <lucide-icon [name]="item.categoryName | categoryIcon:item.transType" [size]="19" [strokeWidth]="2" />
                 </div>
 
                 <div class="statement-body">
-                  <div class="statement-title">
-                    {{ item.description || item.categoryName }}
+                  <div class="statement-title inline-icon-row">
+                    <span class="truncate">{{ item.description || item.categoryName }}</span>
                     @if (item.imageUrl) {
-                      <span title="มีรูปแนบ" style="margin-left: 4px;">🖼️</span>
+                      <lucide-icon name="image" [size]="14" [strokeWidth]="2" class="attach-icon" title="มีรูปแนบ" />
                     }
                   </div>
                   <div class="statement-meta">
@@ -376,7 +384,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         (click)="switchTab('home')"
         class="bottom-nav-item"
         [class.active]="activeTab() === 'home'">
-        <span class="nav-icon">🏠</span>
+        <lucide-icon name="home" [size]="20" [strokeWidth]="2" class="nav-icon" />
         <span class="nav-label">หน้าหลัก</span>
       </button>
 
@@ -385,7 +393,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         (click)="switchTab('stats')"
         class="bottom-nav-item"
         [class.active]="activeTab() === 'stats'">
-        <span class="nav-icon">📊</span>
+        <lucide-icon name="chart-column" [size]="20" [strokeWidth]="2" class="nav-icon" />
         <span class="nav-label">สถิติ</span>
       </button>
 
@@ -396,7 +404,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
           class="bottom-fab-btn"
           [disabled]="isParsingSlip()"
           aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
-          <span>{{ isParsingSlip() ? '⏳' : '+' }}</span>
+          <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
         </button>
       </div>
 
@@ -405,7 +413,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         (click)="switchTab('budget')"
         class="bottom-nav-item"
         [class.active]="activeTab() === 'budget'">
-        <span class="nav-icon">🎯</span>
+        <lucide-icon name="target" [size]="20" [strokeWidth]="2" class="nav-icon" />
         <span class="nav-label">งบประมาณ</span>
       </button>
 
@@ -413,7 +421,7 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         type="button"
         (click)="showSplitBillModal.set(true)"
         class="bottom-nav-item">
-        <span class="nav-icon">🧾</span>
+        <lucide-icon name="receipt" [size]="20" [strokeWidth]="2" class="nav-icon" />
         <span class="nav-label">หารบิล</span>
       </button>
     </nav>
@@ -424,13 +432,20 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         <div class="sheet-dialog fab-action-sheet" (click)="$event.stopPropagation()">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
-            <h3>➕ เพิ่มรายการใหม่</h3>
-            <button type="button" (click)="showFabSheet.set(false)" class="sheet-close" aria-label="ปิด">✕</button>
+            <h3 class="inline-icon-row">
+              <lucide-icon name="plus" [size]="18" [strokeWidth]="2" />
+              <span>เพิ่มรายการใหม่</span>
+            </h3>
+            <button type="button" (click)="showFabSheet.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
           </div>
 
           <div class="fab-sheet-options">
             <label class="fab-option-card primary" [class.disabled]="isParsingSlip()">
-              <span class="fab-option-icon">📷</span>
+              <span class="fab-option-icon">
+                <lucide-icon name="scan-line" [size]="22" [strokeWidth]="2" />
+              </span>
               <div class="fab-option-text">
                 <strong>{{ isParsingSlip() ? 'กำลังอ่านสลิป...' : 'สแกน / อัปโหลดสลิป' }}</strong>
                 <span>ให้ AI ดึงยอดเงิน วันที่ และหมวดหมู่อัตโนมัติ</span>
@@ -445,7 +460,9 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             </label>
 
             <button type="button" (click)="showFabSheet.set(false); openAddSheet()" class="fab-option-card">
-              <span class="fab-option-icon">✍️</span>
+              <span class="fab-option-icon">
+                <lucide-icon name="square-pen" [size]="22" [strokeWidth]="2" />
+              </span>
               <div class="fab-option-text">
                 <strong>จดรายการเอง</strong>
                 <span>กรอกรายรับ-รายจ่ายด้วยตัวเอง พร้อม AI ช่วยเลือกหมวดหมู่</span>
@@ -463,29 +480,47 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
           <div class="sheet-handle"></div>
 
           <div class="sheet-header">
-            <h3>{{ editingId() ? '✏️ จัดการรายการ (#' + editingId() + ')' : '➕ บันทึกรายการใหม่' }}</h3>
-            <button (click)="closeFormSheet()" class="sheet-close" aria-label="ปิด">✕</button>
+            <h3 class="inline-icon-row">
+              <lucide-icon [name]="editingId() ? 'pencil' : 'plus'" [size]="18" [strokeWidth]="2" />
+              <span>{{ editingId() ? 'จัดการรายการ (#' + editingId() + ')' : 'บันทึกรายการใหม่' }}</span>
+            </h3>
+            <button (click)="closeFormSheet()" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
           </div>
 
           @if (slipStatus()) {
-            <div class="slip-status" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
-              {{ slipStatus()!.message }}
+            <div class="slip-status inline-icon-row" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
+              <lucide-icon [name]="slipStatus()!.isError ? 'alert-triangle' : 'circle-check'" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ slipStatus()!.message }}</span>
             </div>
           }
 
           <div class="sheet-form">
             <div class="sheet-field">
-              <label>📅 วันที่</label>
+              <label class="inline-icon-row">
+                <lucide-icon name="calendar" [size]="14" [strokeWidth]="2" />
+                <span>วันที่</span>
+              </label>
               <input type="date" [(ngModel)]="sheetItem.transDate" class="form-control">
             </div>
 
             <div class="sheet-field">
               <label class="label-with-badge">
-                <span>🏷️ หมวดหมู่</span>
+                <span class="inline-icon-row">
+                  <lucide-icon name="tag" [size]="14" [strokeWidth]="2" />
+                  <span>หมวดหมู่</span>
+                </span>
                 @if (aiCategoryStatus() === 'analyzing') {
-                  <span class="ai-cat-badge analyzing">✨ AI กำลังวิเคราะห์...</span>
+                  <span class="ai-cat-badge analyzing inline-icon-row">
+                    <lucide-icon name="sparkles" [size]="12" [strokeWidth]="2" />
+                    <span>AI กำลังวิเคราะห์...</span>
+                  </span>
                 } @else if (aiCategoryStatus() === 'done') {
-                  <span class="ai-cat-badge done">✨ AI เลือกให้</span>
+                  <span class="ai-cat-badge done inline-icon-row">
+                    <lucide-icon name="sparkles" [size]="12" [strokeWidth]="2" />
+                    <span>AI เลือกให้</span>
+                  </span>
                 }
               </label>
               <select [(ngModel)]="sheetItem.categoryID" (ngModelChange)="onCategoryManualChange()" class="form-control">
@@ -498,7 +533,10 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
             </div>
 
             <div class="sheet-field">
-              <label>📝 รายละเอียด <span style="color: #DC2626;">*</span></label>
+              <label class="inline-icon-row">
+                <lucide-icon name="file-text" [size]="14" [strokeWidth]="2" />
+                <span>รายละเอียด <span style="color: #DC2626;">*</span></span>
+              </label>
               <input
                 type="text"
                 [(ngModel)]="sheetItem.description"
@@ -511,7 +549,10 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 
             <div class="date-pair">
               <div class="sheet-field">
-                <label>💳 ช่องทางจ่าย</label>
+                <label class="inline-icon-row">
+                  <lucide-icon name="credit-card" [size]="14" [strokeWidth]="2" />
+                  <span>ช่องทางจ่าย</span>
+                </label>
                 <select [(ngModel)]="sheetItem.paymentMethod" class="form-control">
                   <option value="เงินสด">เงินสด</option>
                   <option value="โอนจ่าย">โอนจ่าย</option>
@@ -520,7 +561,10 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
               </div>
 
               <div class="sheet-field">
-                <label>💰 จำนวนเงิน (บาท) <span style="color: #DC2626;">*</span></label>
+                <label class="inline-icon-row">
+                  <lucide-icon name="coins" [size]="14" [strokeWidth]="2" />
+                  <span>จำนวนเงิน (บาท) <span style="color: #DC2626;">*</span></span>
+                </label>
                 <input
                   type="number"
                   [(ngModel)]="sheetItem.amount"
@@ -534,18 +578,25 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 
             <!-- ส่วนแนบรูปสิ่งของ/สินค้า (Optional) -->
             <div class="sheet-field">
-              <label>🖼️ รูปภาพประกอบ (ไม่บังคับ)</label>
+              <label class="inline-icon-row">
+                <lucide-icon name="image" [size]="14" [strokeWidth]="2" />
+                <span>รูปภาพประกอบ (ไม่บังคับ)</span>
+              </label>
 
               @if (sheetItem.imageUrl) {
                 <div class="photo-preview-wrap">
                   <a [href]="getFullImageUrl(sheetItem.imageUrl)" target="_blank" rel="noopener">
                     <img [src]="getFullImageUrl(sheetItem.imageUrl)" alt="รูปภาพประกอบรายการ" class="photo-preview-img" />
                   </a>
-                  <button type="button" (click)="removeAttachment()" class="btn-remove-photo">✕ ลบรูป</button>
+                  <button type="button" (click)="removeAttachment()" class="btn-remove-photo inline-icon-row">
+                    <lucide-icon name="x" [size]="13" [strokeWidth]="2" />
+                    <span>ลบรูป</span>
+                  </button>
                 </div>
               } @else {
-                <label class="photo-attach-btn" [class.disabled]="isUploadingImage()">
-                  <span>{{ isUploadingImage() ? '⏳ กำลังอัปโหลดรูป...' : '📷 ถ่ายรูป / แนบรูปสิ่งของ (ไม่บังคับ)' }}</span>
+                <label class="photo-attach-btn inline-icon-row justify-center" [class.disabled]="isUploadingImage()">
+                  <lucide-icon [name]="isUploadingImage() ? 'refresh-cw' : 'camera'" [size]="16" [strokeWidth]="2" [class.spinning]="isUploadingImage()" />
+                  <span>{{ isUploadingImage() ? 'กำลังอัปโหลดรูป...' : 'ถ่ายรูป / แนบรูปสิ่งของ (ไม่บังคับ)' }}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -559,26 +610,32 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 
             @if (sheetItem.slipUrl) {
               <div class="sheet-field">
-                <button type="button" (click)="openSlipViewer(sheetItem.slipUrl)" class="btn-view-slip">
-                  📄 ดูรูปสลิปโอนเงิน
+                <button type="button" (click)="openSlipViewer(sheetItem.slipUrl)" class="btn-view-slip inline-icon-row justify-center">
+                  <lucide-icon name="file-text" [size]="16" [strokeWidth]="2" />
+                  <span>ดูรูปสลิปโอนเงิน</span>
                 </button>
               </div>
             }
 
             @if (modalError()) {
-              <div class="slip-status error" style="margin-bottom: 0;">⚠️ {{ modalError() }}</div>
+              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+                <span>{{ modalError() }}</span>
+              </div>
             }
 
             <div class="sheet-actions">
               <button (click)="closeFormSheet()" class="btn btn-secondary">ยกเลิก</button>
-              <button (click)="submitFormSheet()" [disabled]="isSaving() || isUploadingImage()" class="btn btn-primary">
-                {{ isSaving() ? 'กำลังบันทึก...' : (editingId() ? '💾 บันทึกการแก้ไข' : '💾 บันทึกรายการ') }}
+              <button (click)="submitFormSheet()" [disabled]="isSaving() || isUploadingImage()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingId() ? 'บันทึกการแก้ไข' : 'บันทึกรายการ') }}</span>
               </button>
             </div>
 
             @if (editingId()) {
-              <button (click)="requestDeleteFromEdit()" class="btn btn-danger-outline" style="width: 100%; margin-top: 4px;">
-                🗑️ ลบรายการนี้
+              <button (click)="requestDeleteFromEdit()" class="btn btn-danger-outline inline-icon-row justify-center" style="width: 100%; margin-top: 4px;">
+                <lucide-icon name="trash-2" [size]="16" [strokeWidth]="2" />
+                <span>ลบรายการนี้</span>
               </button>
             }
           </div>
@@ -592,8 +649,13 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         <div class="sheet-dialog" (click)="$event.stopPropagation()">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
-            <h3>⚠️ ยืนยันการลบรายการ</h3>
-            <button (click)="closeDeleteModal()" class="sheet-close" aria-label="ปิด">✕</button>
+            <h3 class="inline-icon-row">
+              <lucide-icon name="alert-triangle" [size]="18" [strokeWidth]="2" class="text-danger" />
+              <span>ยืนยันการลบรายการ</span>
+            </h3>
+            <button (click)="closeDeleteModal()" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
           </div>
 
           <p style="color: #64748B; font-size: 14px; margin: 0 0 14px 0;">
@@ -601,22 +663,26 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
           </p>
 
           @if (selectedItem(); as item) {
-            <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px; margin-bottom: 14px; font-size: 13px; line-height: 1.6;">
-              <div><strong>📅 วันที่:</strong> {{ item.transDate }}</div>
-              <div><strong>🏷️ หมวดหมู่:</strong> {{ item.categoryName }}</div>
-              <div><strong>📝 รายละเอียด:</strong> {{ item.description || '-' }}</div>
-              <div><strong>💰 จำนวนเงิน:</strong> <strong>{{ item.amount | number:'1.2-2' }} บาท</strong></div>
+            <div class="delete-preview-box">
+              <div class="inline-icon-row"><lucide-icon name="calendar" [size]="14" [strokeWidth]="2" /><strong>วันที่:</strong> {{ item.transDate }}</div>
+              <div class="inline-icon-row"><lucide-icon name="tag" [size]="14" [strokeWidth]="2" /><strong>หมวดหมู่:</strong> {{ item.categoryName }}</div>
+              <div class="inline-icon-row"><lucide-icon name="file-text" [size]="14" [strokeWidth]="2" /><strong>รายละเอียด:</strong> {{ item.description || '-' }}</div>
+              <div class="inline-icon-row"><lucide-icon name="coins" [size]="14" [strokeWidth]="2" /><strong>จำนวนเงิน:</strong> <strong>{{ item.amount | number:'1.2-2' }} บาท</strong></div>
             </div>
           }
 
           @if (deleteError()) {
-            <div class="slip-status error">⚠️ {{ deleteError() }}</div>
+            <div class="slip-status error inline-icon-row">
+              <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ deleteError() }}</span>
+            </div>
           }
 
           <div class="sheet-actions">
             <button (click)="closeDeleteModal()" class="btn btn-secondary">ยกเลิก</button>
-            <button (click)="confirmDelete()" [disabled]="isDeleting()" class="btn btn-danger">
-              {{ isDeleting() ? 'กำลังลบ...' : 'ยืนยันลบ' }}
+            <button (click)="confirmDelete()" [disabled]="isDeleting()" class="btn btn-danger inline-icon-row justify-center">
+              <lucide-icon name="trash-2" [size]="16" [strokeWidth]="2" />
+              <span>{{ isDeleting() ? 'กำลังลบ...' : 'ยืนยันลบ' }}</span>
             </button>
           </div>
         </div>
@@ -628,8 +694,13 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
       <div class="slip-viewer-backdrop" (click)="closeSlipViewer()">
         <div class="slip-viewer-card" (click)="$event.stopPropagation()">
           <div class="slip-viewer-header">
-            <span>📄 รูปสลิปโอนเงิน</span>
-            <button type="button" (click)="closeSlipViewer()" class="sheet-close" aria-label="ปิด">✕</button>
+            <span class="inline-icon-row">
+              <lucide-icon name="file-text" [size]="16" [strokeWidth]="2" />
+              <span>รูปสลิปโอนเงิน</span>
+            </span>
+            <button type="button" (click)="closeSlipViewer()" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
           </div>
           <div class="slip-viewer-body">
             <img [src]="getFullImageUrl(viewingSlipUrl())" alt="รูปสลิปโอนเงิน" class="slip-viewer-img" />
@@ -931,10 +1002,10 @@ export class TrackerComponent implements OnInit {
   onStreakBadgeClick() {
     if (this.streakInfo().hasLoggedToday) {
       this.triggerStreakIgnite();
-      this.showStreakToast(`🔥 จดบัญชีต่อเนื่อง ${this.streakInfo().count} วันติด!`);
+      this.showStreakToast(`จดบัญชีต่อเนื่อง ${this.streakInfo().count} วันติด!`);
       return;
     }
-    this.showStreakToast('🔥 จดรายการแรกของวันนี้เพื่อต่อ Streak!');
+    this.showStreakToast('จดรายการแรกของวันนี้เพื่อต่อ Streak!');
   }
 
   private showStreakToast(message: string) {
@@ -983,7 +1054,7 @@ export class TrackerComponent implements OnInit {
 
     this.slipStatus.set({
       isError: false,
-      message: `🧾 นำยอดส่วนของคุณ (${payload.amount.toFixed(2)} บาท) จากตัวช่วยหารบิลมาใส่ในฟอร์มแล้ว`
+      message: `นำยอดส่วนของคุณ (${payload.amount.toFixed(2)} บาท) จากตัวช่วยหารบิลมาใส่ในฟอร์มแล้ว`
     });
     this.showFormSheet.set(true);
   }
@@ -1256,7 +1327,7 @@ export class TrackerComponent implements OnInit {
         const amountText = res.amount !== null && res.amount > 0 ? `${res.amount.toFixed(2)} บาท` : 'ไม่พบยอดเงิน (กรุณากรอกเพิ่ม)';
         this.slipStatus.set({
           isError: false,
-          message: `✨ AI วิเคราะห์สำเร็จ (${res.type}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
+          message: `AI วิเคราะห์สำเร็จ (${res.type}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
         });
         this.quickAiText.set('');
         this.showFormSheet.set(true);
@@ -1266,7 +1337,7 @@ export class TrackerComponent implements OnInit {
         const detail = err.error?.message || err.message || 'ไม่สามารถวิเคราะห์ข้อความได้';
         this.slipStatus.set({
           isError: true,
-          message: `⚠️ AI วิเคราะห์ไม่สำเร็จ: ${detail}`
+          message: `AI วิเคราะห์ไม่สำเร็จ: ${detail}`
         });
       }
     });
@@ -1308,7 +1379,7 @@ export class TrackerComponent implements OnInit {
         const amountText = res.amount !== null ? `${res.amount.toFixed(2)} บาท` : 'ไม่พบยอดเงินอัตโนมัติ (กรุณากรอกเพิ่ม)';
         this.slipStatus.set({
           isError: false,
-          message: `✅ อ่านสลิปสำเร็จ (${res.engine}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
+          message: `อ่านสลิปสำเร็จ (${res.engine}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
         });
         this.showFormSheet.set(true);
         input.value = '';
@@ -1318,7 +1389,7 @@ export class TrackerComponent implements OnInit {
         const detail = err.error?.message || err.message || 'ไม่สามารถอ่านไฟล์สลิปได้';
         this.slipStatus.set({
           isError: true,
-          message: `⚠️ อ่านสลิปไม่สำเร็จ: ${detail}`
+          message: `อ่านสลิปไม่สำเร็จ: ${detail}`
         });
         input.value = '';
       }

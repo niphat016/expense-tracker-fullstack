@@ -2,21 +2,27 @@ import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { LucideAngularModule } from 'lucide-angular';
 import { AuthService } from './auth.service';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule],
   template: `
     <div class="auth-wrapper">
       <div class="auth-card">
-        <div class="auth-logo">💰</div>
+        <div class="auth-logo">
+          <lucide-icon name="wallet" [size]="36" [strokeWidth]="2" />
+        </div>
         <h2 class="auth-title">เข้าสู่ระบบ</h2>
         <p class="auth-subtitle">บันทึกรายรับ-รายจ่ายส่วนตัวของคุณอย่างปลอดภัย</p>
 
         @if (errorMessage()) {
-          <div class="slip-status error">⚠️ {{ errorMessage() }}</div>
+          <div class="slip-status error inline-icon-row">
+            <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+            <span>{{ errorMessage() }}</span>
+          </div>
         }
 
         <form (ngSubmit)="onSubmit()" class="auth-form">
@@ -48,8 +54,9 @@ import { AuthService } from './auth.service';
             />
           </div>
 
-          <button type="submit" [disabled]="isLoading()" class="btn btn-primary auth-submit">
-            {{ isLoading() ? 'กำลังเข้าสู่ระบบ...' : '🔐 เข้าสู่ระบบ' }}
+          <button type="submit" [disabled]="isLoading()" class="btn btn-primary auth-submit inline-icon-row justify-center">
+            <lucide-icon name="lock" [size]="16" [strokeWidth]="2" />
+            <span>{{ isLoading() ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ' }}</span>
           </button>
         </form>
 

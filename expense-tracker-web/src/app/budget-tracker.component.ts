@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TransactionService } from './transaction.service';
@@ -55,7 +55,7 @@ const THAI_MONTHS_SHORT = [
       @if (budgetProgressList().length > 0) {
         <div class="budget-list">
           @for (item of budgetProgressList(); track item.categoryId) {
-            <div class="budget-item">
+            <div class="budget-item" [class.shake-alert]="!!shakeAlert()[item.categoryId]">
               <div class="budget-item-top">
                 <div class="budget-cat-name">
                   <span>{{ item.categoryName }}</span>
@@ -64,7 +64,7 @@ const THAI_MONTHS_SHORT = [
                   </span>
                 </div>
                 <div class="budget-pct-text" [ngClass]="item.status">
-                  {{ item.percentage | number:'1.0-1' }}%
+                  {{ getDisplayPercentage(item) | number:'1.0-1' }}%
                 </div>
               </div>
 
@@ -72,13 +72,26 @@ const THAI_MONTHS_SHORT = [
                 <div
                   class="budget-bar-fill"
                   [ngClass]="item.status"
-                  [style.width.%]="item.barWidth">
+                  [style.width.%]="getDisplayBarWidth(item)">
+                  <span class="budget-bar-shimmer"></span>
                 </div>
+                @if (getDisplayBarWidth(item) > 0) {
+                  <div
+                    class="budget-tip-anchor"
+                    [style.left.%]="getDisplayBarWidth(item)">
+                    <span class="budget-tip-glow" [ngClass]="item.status"></span>
+                    @for (pulseId of [arrivalPulse()[item.categoryId] || 0]; track pulseId) {
+                      @if (pulseId > 0) {
+                        <span class="budget-tip-ripple" [ngClass]="item.status"></span>
+                      }
+                    }
+                  </div>
+                }
               </div>
 
               <div class="budget-item-meta">
                 <span>
-                  ใช้ไป <strong>{{ item.spent | number:'1.2-2' }}</strong> / {{ item.monthlyLimit | number:'1.2-2' }} ฿
+                  ใช้ไป <strong>{{ getDisplaySpent(item) | number:'1.2-2' }}</strong> / {{ item.monthlyLimit | number:'1.2-2' }} ฿
                 </span>
                 <span [class.over-text]="item.remaining < 0">
                   @if (item.remaining >= 0) {
@@ -154,6 +167,7 @@ const THAI_MONTHS_SHORT = [
 })
 export class BudgetTrackerComponent implements OnInit {
   private transactionService = inject(TransactionService);
+  private destroyRef = inject(DestroyRef);
 
   transactions = input<Transaction[]>([]);
   categories = input<Category[]>([]);
@@ -165,6 +179,15 @@ export class BudgetTrackerComponent implements OnInit {
   draftLimits = signal<Record<number, number | null>>({});
   isSaving = signal<boolean>(false);
   saveError = signal<string | null>(null);
+
+  displayMetrics = signal<Record<number, { barWidth: number; spent: number; percentage: number }>>({});
+  arrivalPulse = signal<Record<number, number>>({});
+  shakeAlert = signal<Record<number, boolean>>({});
+
+  private prevTargets = new Map<number, { barWidth: number; spent: number; percentage: number }>();
+  private tweenRafId: number | null = null;
+  private arrivalTimerId: ReturnType<typeof setTimeout> | null = null;
+  private shakeTimerId: ReturnType<typeof setTimeout> | null = null;
 
   selectedMonthLabel = computed(() => this.formatThaiMonth(this.selectedMonth()));
 
@@ -192,7 +215,7 @@ export class BudgetTrackerComponent implements OnInit {
 
         let status: 'safe' | 'warning' | 'danger' = 'safe';
         let statusLabel = 'ปกติ';
-        if (percentage > 100) {
+        if (percentage >= 100) {
           status = 'danger';
           statusLabel = 'เกินงบ!';
         } else if (percentage >= 80) {
@@ -213,6 +236,145 @@ export class BudgetTrackerComponent implements OnInit {
         };
       });
   });
+
+  constructor() {
+    effect(() => {
+      const list = this.budgetProgressList();
+      this.animateProgressUpdates(list);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.tweenRafId !== null) cancelAnimationFrame(this.tweenRafId);
+      if (this.arrivalTimerId !== null) clearTimeout(this.arrivalTimerId);
+      if (this.shakeTimerId !== null) clearTimeout(this.shakeTimerId);
+    });
+  }
+
+  getDisplayBarWidth(item: BudgetProgressItem): number {
+    return this.displayMetrics()[item.categoryId]?.barWidth ?? 0;
+  }
+
+  getDisplaySpent(item: BudgetProgressItem): number {
+    return this.displayMetrics()[item.categoryId]?.spent ?? 0;
+  }
+
+  getDisplayPercentage(item: BudgetProgressItem): number {
+    return this.displayMetrics()[item.categoryId]?.percentage ?? 0;
+  }
+
+  private animateProgressUpdates(list: BudgetProgressItem[]) {
+    if (this.tweenRafId !== null) {
+      cancelAnimationFrame(this.tweenRafId);
+      this.tweenRafId = null;
+    }
+    if (this.arrivalTimerId !== null) {
+      clearTimeout(this.arrivalTimerId);
+      this.arrivalTimerId = null;
+    }
+    if (this.shakeTimerId !== null) {
+      clearTimeout(this.shakeTimerId);
+      this.shakeTimerId = null;
+    }
+
+    if (list.length === 0) {
+      this.prevTargets.clear();
+      this.displayMetrics.set({});
+      return;
+    }
+
+    const changedIds: number[] = [];
+    const overBudgetIds: number[] = [];
+    const startMap: Record<number, { barWidth: number; spent: number; percentage: number }> = {};
+
+    for (const item of list) {
+      const prev = this.prevTargets.get(item.categoryId) ?? { barWidth: 0, spent: 0, percentage: 0 };
+      startMap[item.categoryId] = { ...prev };
+
+      if (prev.barWidth !== item.barWidth || prev.spent !== item.spent) {
+        if (item.barWidth > 0) {
+          changedIds.push(item.categoryId);
+        }
+        if (item.percentage >= 100) {
+          overBudgetIds.push(item.categoryId);
+        }
+      }
+    }
+
+    // ตั้งค่าจุดเริ่มต้น (0% ในครั้งแรก หรือค่าเดิมเมื่อมียอดเพิ่ม)
+    this.displayMetrics.set(startMap);
+
+    // หน่วง 1 frame เพื่อให้ CSS transition width ทำงานจากจุดเริ่มต้นไปยังเป้าหมาย
+    requestAnimationFrame(() => {
+      const nextWidthMap: Record<number, { barWidth: number; spent: number; percentage: number }> = { ...startMap };
+      for (const item of list) {
+        nextWidthMap[item.categoryId] = {
+          barWidth: item.barWidth,
+          spent: startMap[item.categoryId].spent,
+          percentage: startMap[item.categoryId].percentage
+        };
+      }
+      this.displayMetrics.set(nextWidthMap);
+
+      const durationMs = 850;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const progress = Math.min((now - startTime) / durationMs, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+
+        const frameMap: Record<number, { barWidth: number; spent: number; percentage: number }> = {};
+        for (const item of list) {
+          const from = startMap[item.categoryId];
+          frameMap[item.categoryId] = {
+            barWidth: item.barWidth,
+            spent: from.spent + (item.spent - from.spent) * eased,
+            percentage: from.percentage + (item.percentage - from.percentage) * eased
+          };
+        }
+        this.displayMetrics.set(frameMap);
+
+        if (progress < 1) {
+          this.tweenRafId = requestAnimationFrame(step);
+        } else {
+          this.tweenRafId = null;
+        }
+      };
+
+      this.tweenRafId = requestAnimationFrame(step);
+    });
+
+    for (const item of list) {
+      this.prevTargets.set(item.categoryId, {
+        barWidth: item.barWidth,
+        spent: item.spent,
+        percentage: item.percentage
+      });
+    }
+
+    if (changedIds.length > 0) {
+      this.arrivalTimerId = setTimeout(() => {
+        this.arrivalPulse.update(curr => {
+          const next = { ...curr };
+          for (const id of changedIds) {
+            next[id] = (next[id] || 0) + 1;
+          }
+          return next;
+        });
+
+        if (overBudgetIds.length > 0) {
+          const shakes: Record<number, boolean> = {};
+          for (const id of overBudgetIds) shakes[id] = true;
+          this.shakeAlert.set(shakes);
+
+          this.shakeTimerId = setTimeout(() => {
+            this.shakeAlert.set({});
+            this.shakeTimerId = null;
+          }, 550);
+        }
+        this.arrivalTimerId = null;
+      }, 880);
+    }
+  }
 
   ngOnInit() {
     this.loadBudgets();

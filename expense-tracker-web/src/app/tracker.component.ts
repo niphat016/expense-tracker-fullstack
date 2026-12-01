@@ -296,8 +296,11 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
         <!-- Clean Transaction Feed (ปัดซ้ายเพื่อแก้ไข/ลบ หรือแตะเพื่อดู/แก้ไข) -->
         <div class="statement-card">
           @for (item of filteredTransactions(); track item.transID + '-' + listAnimGen()) {
-            <div class="swipe-row-wrap" [class.exiting]="exitingItemId() === item.transID">
-              <div class="swipe-actions-behind">
+            <div
+              class="swipe-row-wrap transaction-item-wrapper"
+              [style.--index]="$index"
+              [class.exiting]="exitingItemId() === item.transID">
+              <div class="swipe-actions-behind" [class.visible]="isSwipeActionsVisible(item.transID)">
                 <button
                   type="button"
                   (click)="closeSwipe(); openEditSheet(item)"
@@ -316,7 +319,6 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 
               <div
                 class="statement-item"
-                [style.--index]="$index"
                 [style.transform]="getSwipeTransform(item.transID)"
                 [class.swiping]="swipingItemId() === item.transID"
                 [class.income]="item.transType === 'INCOME'"
@@ -1109,6 +1111,11 @@ export class TrackerComponent implements OnInit {
       }
     }
     this.swipeMode = 'none';
+  }
+
+  isSwipeActionsVisible(itemId: number): boolean {
+    if (this.swipedItemId() === itemId) return true;
+    return this.swipingItemId() === itemId && this.swipeDragOffset() < 0;
   }
 
   getSwipeTransform(itemId: number): string {

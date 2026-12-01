@@ -287,8 +287,6 @@ a,
   cursor: pointer;
   overflow: hidden;
   transition: background-color 0.15s ease, transform 0.1s ease;
-  animation: slideUpFade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: min(calc(var(--index, 0) * 45ms), 400ms);
 }
 
 .statement-item.income {
@@ -2590,6 +2588,8 @@ html.dark-theme .streak-badge.dimmed {
   position: relative;
   border-radius: 12px;
   overflow: hidden;
+  animation: slideUpFade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: min(calc(var(--index, 0) * 45ms), 400ms);
 }
 
 .swipe-row-wrap.exiting {
@@ -2606,6 +2606,16 @@ html.dark-theme .streak-badge.dimmed {
   display: grid;
   grid-template-columns: 1fr 1fr;
   z-index: 1;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.swipe-actions-behind.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .swipe-action-btn {

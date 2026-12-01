@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,12 +8,15 @@ import { AuthService } from './auth.service';
 import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
+import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent],
+  imports: [CommonModule, FormsModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent],
   template: `
+    <app-wallet-animation #walletAnim />
+
     <div class="bank-shell">
       <!-- 1. Top Bar กะทัดรัด -->
       <header class="bank-topbar">
@@ -29,7 +32,16 @@ import { BudgetTrackerComponent } from './budget-tracker.component';
 
       <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
       <section class="balance-card">
-        <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
+        <div class="balance-header-row">
+          <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
+          <button
+            type="button"
+            (click)="replayLastWalletAnimation()"
+            class="balance-wallet-btn"
+            title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
+            👛
+          </button>
+        </div>
         <div class="balance-main">{{ summary().netBalance | number:'1.2-2' }} ฿</div>
 
         <div class="balance-split">
@@ -547,6 +559,8 @@ export class TrackerComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private descriptionInput$ = new Subject<string>();
   private isCategoryManuallySet = false;
+  private walletAnim = viewChild<WalletAnimationComponent>('walletAnim');
+  private lastWalletAnim: { type: WalletFlowType; amount: number } = { type: 'รายรับ', amount: 500 };
 
   // Delete Modal state
   showDeleteModal = signal<boolean>(false);
@@ -620,6 +634,10 @@ export class TrackerComponent implements OnInit {
     if (name.includes('ฟรีแลนซ์') || name.includes('พิเศษ')) return '💼';
     if (name.includes('เงินเดือน') || transType === 'INCOME') return '💰';
     return '🧾';
+  }
+
+  replayLastWalletAnimation() {
+    this.walletAnim()?.trigger(this.lastWalletAnim.type, this.lastWalletAnim.amount);
   }
 
   logout() {
@@ -958,12 +976,21 @@ export class TrackerComponent implements OnInit {
       ? this.transactionService.updateTransaction(currentId, payload)
       : this.transactionService.createTransaction(payload);
 
+    const savedCategoryId = Number(payload.categoryID);
+    const savedAmount = Number(payload.amount);
+    const matchedCat = this.categories().find(c => Number(c.categoryID) === savedCategoryId);
+    const animType: WalletFlowType = matchedCat?.transType === 'INCOME' ? 'รายรับ' : 'รายจ่าย';
+
     request$.subscribe({
       next: () => {
         this.isSaving.set(false);
         this.closeFormSheet();
         this.loadData();
         this.loadSummary();
+        if (currentId === null) {
+          this.lastWalletAnim = { type: animType, amount: savedAmount };
+          this.walletAnim()?.trigger(animType, savedAmount);
+        }
       },
       error: (err) => {
         this.isSaving.set(false);

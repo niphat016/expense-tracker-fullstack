@@ -1395,6 +1395,198 @@ html, body {
   color: #1D4ED8;
 }
 
+/* Wallet Cash Flow Animation Overlay */
+.wallet-anim-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 15vh;
+  animation: walletOverlayFade 1.65s ease-out forwards;
+}
+
+.wallet-stage {
+  position: relative;
+  width: 180px;
+  height: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.wallet-amount-float {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 28px;
+  font-weight: 800;
+  white-space: nowrap;
+  letter-spacing: -0.5px;
+  z-index: 4;
+  text-shadow: 0 3px 12px rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.2);
+  animation: amountFloatUp 1.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.wallet-amount-float.income {
+  color: #10B981;
+}
+
+.wallet-amount-float.expense {
+  color: #EF4444;
+}
+
+.banknote-layer {
+  position: absolute;
+  top: 30px;
+  left: 50%;
+  width: 96px;
+  height: 52px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.banknote-svg {
+  position: absolute;
+  inset: 0;
+  width: 96px;
+  height: 52px;
+  filter: drop-shadow(0 4px 8px rgba(15, 23, 42, 0.2));
+  will-change: transform, opacity;
+}
+
+.wallet-svg {
+  position: relative;
+  width: 136px;
+  height: 102px;
+  z-index: 3;
+  will-change: transform, filter;
+  filter: drop-shadow(0 10px 20px rgba(15, 23, 42, 0.25));
+}
+
+.wallet-svg.bounce {
+  animation: walletBounceGlow 1.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.wallet-svg.shake {
+  animation: walletTiltShake 1.4s ease-in-out forwards;
+}
+
+/* Income: 3 banknotes fly down into wallet */
+.bill-in-1 { animation: billFlyIn1 0.85s 0.05s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bill-in-2 { animation: billFlyIn2 0.85s 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.bill-in-3 { animation: billFlyIn3 0.85s 0.30s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Expense: 3 banknotes fly out from wallet */
+.bill-out-1 { animation: billFlyOut1 1.05s 0.10s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.bill-out-2 { animation: billFlyOut2 1.05s 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.bill-out-3 { animation: billFlyOut3 1.05s 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+@keyframes walletOverlayFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes amountFloatUp {
+  0% { opacity: 0; transform: translate(-50%, 30px) scale(0.8); }
+  25% { opacity: 1; transform: translate(-50%, 0px) scale(1.08); }
+  75% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+}
+
+@keyframes walletBounceGlow {
+  0% { transform: scale(0.82); filter: drop-shadow(0 8px 16px rgba(15, 23, 42, 0.25)); }
+  35% { transform: scale(1); filter: drop-shadow(0 0 22px rgba(16, 185, 129, 0.7)); }
+  55% { transform: scale(1.12, 0.92); filter: drop-shadow(0 0 28px rgba(16, 185, 129, 0.88)); }
+  75% { transform: scale(0.96, 1.05); filter: drop-shadow(0 0 20px rgba(16, 185, 129, 0.6)); }
+  100% { transform: scale(1); filter: drop-shadow(0 10px 20px rgba(15, 23, 42, 0.25)); }
+}
+
+@keyframes walletTiltShake {
+  0% { transform: scale(0.85) rotate(0deg); }
+  22% { transform: scale(1) rotate(-6deg); }
+  40% { transform: scale(1) rotate(6deg); }
+  58% { transform: scale(1) rotate(-4deg); }
+  76% { transform: scale(1) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes billFlyIn1 {
+  0% { opacity: 0; transform: translate(-26px, -110px) rotate(-18deg) scale(0.95); }
+  25% { opacity: 1; }
+  85% { opacity: 1; transform: translate(-4px, 34px) rotate(-4deg) scale(0.85); }
+  100% { opacity: 0; transform: translate(0, 48px) rotate(0deg) scale(0.72); }
+}
+
+@keyframes billFlyIn2 {
+  0% { opacity: 0; transform: translate(24px, -120px) rotate(16deg) scale(0.95); }
+  25% { opacity: 1; }
+  85% { opacity: 1; transform: translate(4px, 34px) rotate(4deg) scale(0.85); }
+  100% { opacity: 0; transform: translate(0, 48px) rotate(0deg) scale(0.72); }
+}
+
+@keyframes billFlyIn3 {
+  0% { opacity: 0; transform: translate(0px, -130px) rotate(-6deg) scale(0.95); }
+  25% { opacity: 1; }
+  85% { opacity: 1; transform: translate(0px, 34px) rotate(0deg) scale(0.85); }
+  100% { opacity: 0; transform: translate(0, 48px) rotate(0deg) scale(0.72); }
+}
+
+@keyframes billFlyOut1 {
+  0% { opacity: 0; transform: translate(0, 44px) rotate(0deg) scale(0.72); }
+  20% { opacity: 1; transform: translate(-8px, 12px) rotate(-8deg) scale(0.92); }
+  100% { opacity: 0; transform: translate(-42px, -115px) rotate(-24deg) scale(0.95); }
+}
+
+@keyframes billFlyOut2 {
+  0% { opacity: 0; transform: translate(0, 44px) rotate(0deg) scale(0.72); }
+  20% { opacity: 1; transform: translate(8px, 10px) rotate(8deg) scale(0.92); }
+  100% { opacity: 0; transform: translate(42px, -120px) rotate(22deg) scale(0.95); }
+}
+
+@keyframes billFlyOut3 {
+  0% { opacity: 0; transform: translate(0, 44px) rotate(0deg) scale(0.72); }
+  20% { opacity: 1; transform: translate(0px, 6px) rotate(2deg) scale(0.95); }
+  100% { opacity: 0; transform: translate(4px, -132px) rotate(-10deg) scale(0.95); }
+}
+
+.balance-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.balance-wallet-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 16px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.balance-wallet-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  transform: scale(1.06);
+}
+
+.balance-wallet-btn:active {
+  transform: scale(0.94);
+}
+
 /* Desktop Centering for Modal */
 @media (min-width: 640px) {
   .bank-shell {

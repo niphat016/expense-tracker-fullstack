@@ -229,7 +229,11 @@ import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.com
         <!-- Clean Transaction Feed (คลิกเพื่อแก้ไขหรือลบ) -->
         <div class="statement-card">
           @for (item of filteredTransactions(); track item.transID) {
-            <div class="statement-item" (click)="openEditSheet(item)">
+            <div
+              class="statement-item"
+              [class.income]="item.transType === 'INCOME'"
+              [class.expense]="item.transType !== 'INCOME'"
+              (click)="openEditSheet(item)">
               <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
                 {{ getCategoryIcon(item.categoryName, item.transType) }}
               </div>

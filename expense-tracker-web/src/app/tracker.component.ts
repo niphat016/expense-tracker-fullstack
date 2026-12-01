@@ -47,7 +47,6 @@ import { Category, Transaction, TransactionRequest, TransactionSummary } from '.
           <input
             type="file"
             accept="image/*"
-            capture="environment"
             (change)="onSlipSelected($event)"
             [disabled]="isParsingSlip()"
             style="display: none;"

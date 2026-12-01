@@ -72,10 +72,19 @@ export class TransactionService {
 
     resolveImageUrl(imageUrl?: string | null): string | null {
         if (!imageUrl) return null;
-        if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-            return imageUrl;
+        let normalized = imageUrl.trim();
+        if (!normalized) return null;
+
+        // แปลง URL ของ localhost หรือ Backend เดิมให้เป็น Relative Path (/uploads/...) เพื่อวิ่งผ่าน Vercel Proxy
+        normalized = normalized.replace(
+            /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|niphat-expense-api\.runasp\.net)/i,
+            ''
+        );
+
+        if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+            return normalized;
         }
         const hostRoot = this.baseUrl.replace(/\/api\/?$/, '');
-        return `${hostRoot}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+        return `${hostRoot}${normalized.startsWith('/') ? '' : '/'}${normalized}`;
     }
 }

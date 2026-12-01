@@ -94,14 +94,14 @@ GO
 IF OBJECT_ID(N'dbo.T_Budget', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.T_Budget (
-        BudgetID     INT IDENTITY(1,1) PRIMARY KEY,
-        UserID       INT NOT NULL,
-        CategoryID   INT NOT NULL,
+        BudgetId     INT IDENTITY(1,1) PRIMARY KEY,
+        UserId       INT NOT NULL,
+        CategoryId   INT NOT NULL,
         MonthlyLimit DECIMAL(12, 2) NOT NULL,
-        UpdatedDate  DATETIME NOT NULL DEFAULT GETDATE(),
-        CONSTRAINT UQ_Budget_User_Category UNIQUE (UserID, CategoryID),
-        CONSTRAINT FK_Budget_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID),
-        CONSTRAINT FK_Budget_Category FOREIGN KEY (CategoryID) REFERENCES dbo.T_Category(CategoryID)
+        UpdatedAt    DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_Budget_User_Category UNIQUE (UserId, CategoryId),
+        CONSTRAINT FK_Budget_User FOREIGN KEY (UserId) REFERENCES dbo.T_User(UserID),
+        CONSTRAINT FK_Budget_Category FOREIGN KEY (CategoryId) REFERENCES dbo.T_Category(CategoryID)
     );
 END
 GO

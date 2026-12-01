@@ -82,7 +82,7 @@ export class TransactionService {
         return this.http.get<Budget[]>(`${this.baseUrl}/budgets`);
     }
 
-    saveBudget(data: BudgetUpsertRequest): Observable<any> {
+    saveBudget(data: BudgetUpsertRequest | BudgetUpsertRequest[]): Observable<any> {
         return this.http.post(`${this.baseUrl}/budgets`, data);
     }
 

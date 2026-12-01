@@ -21,14 +21,14 @@ namespace ExpenseTrackerAPI.Repositories
                 IF OBJECT_ID(N'dbo.T_Budget', N'U') IS NULL
                 BEGIN
                     CREATE TABLE dbo.T_Budget (
-                        BudgetID     INT IDENTITY(1,1) PRIMARY KEY,
-                        UserID       INT NOT NULL,
-                        CategoryID   INT NOT NULL,
+                        BudgetId     INT IDENTITY(1,1) PRIMARY KEY,
+                        UserId       INT NOT NULL,
+                        CategoryId   INT NOT NULL,
                         MonthlyLimit DECIMAL(12, 2) NOT NULL,
-                        UpdatedDate  DATETIME NOT NULL DEFAULT GETDATE(),
-                        CONSTRAINT UQ_Budget_User_Category UNIQUE (UserID, CategoryID),
-                        CONSTRAINT FK_Budget_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID),
-                        CONSTRAINT FK_Budget_Category FOREIGN KEY (CategoryID) REFERENCES dbo.T_Category(CategoryID)
+                        UpdatedAt    DATETIME NOT NULL DEFAULT GETDATE(),
+                        CONSTRAINT UQ_Budget_User_Category UNIQUE (UserId, CategoryId),
+                        CONSTRAINT FK_Budget_User FOREIGN KEY (UserId) REFERENCES dbo.T_User(UserID),
+                        CONSTRAINT FK_Budget_Category FOREIGN KEY (CategoryId) REFERENCES dbo.T_Category(CategoryID)
                     );
                 END";
 
@@ -45,14 +45,14 @@ namespace ExpenseTrackerAPI.Repositories
             await EnsureTableExistsAsync(conn);
 
             const string sql = @"
-                SELECT b.BudgetID, b.CategoryID, c.CategoryName, c.TransType, b.MonthlyLimit
+                SELECT b.BudgetId, b.CategoryId, c.CategoryName, c.TransType, b.MonthlyLimit
                 FROM dbo.T_Budget b
-                INNER JOIN dbo.T_Category c ON b.CategoryID = c.CategoryID
-                WHERE b.UserID = @UserID
+                INNER JOIN dbo.T_Category c ON b.CategoryId = c.CategoryID
+                WHERE b.UserId = @UserId
                 ORDER BY c.CategoryID ASC;";
 
             using var cmd = new SqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@UserID", userId);
+            cmd.Parameters.AddWithValue("@UserId", userId);
 
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
@@ -72,42 +72,52 @@ namespace ExpenseTrackerAPI.Repositories
 
         public async Task UpsertOrDeleteAsync(int userId, int categoryId, decimal monthlyLimit)
         {
+            await UpsertOrDeleteBatchAsync(userId, [new BudgetUpsertRequest { CategoryId = categoryId, MonthlyLimit = monthlyLimit }]);
+        }
+
+        public async Task UpsertOrDeleteBatchAsync(int userId, IEnumerable<BudgetUpsertRequest> items)
+        {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
             await EnsureTableExistsAsync(conn);
 
-            if (monthlyLimit <= 0)
+            foreach (var item in items)
             {
-                const string deleteSql = @"
-                    DELETE FROM dbo.T_Budget
-                    WHERE UserID = @UserID AND CategoryID = @CategoryID;";
+                if (item.CategoryId <= 0) continue;
 
-                using var deleteCmd = new SqlCommand(deleteSql, conn);
-                deleteCmd.Parameters.AddWithValue("@UserID", userId);
-                deleteCmd.Parameters.AddWithValue("@CategoryID", categoryId);
-                await deleteCmd.ExecuteNonQueryAsync();
-                return;
+                if (item.MonthlyLimit <= 0)
+                {
+                    const string deleteSql = @"
+                        DELETE FROM dbo.T_Budget
+                        WHERE UserId = @UserId AND CategoryId = @CategoryId;";
+
+                    using var deleteCmd = new SqlCommand(deleteSql, conn);
+                    deleteCmd.Parameters.AddWithValue("@UserId", userId);
+                    deleteCmd.Parameters.AddWithValue("@CategoryId", item.CategoryId);
+                    await deleteCmd.ExecuteNonQueryAsync();
+                    continue;
+                }
+
+                const string upsertSql = @"
+                    IF EXISTS (SELECT 1 FROM dbo.T_Budget WHERE UserId = @UserId AND CategoryId = @CategoryId)
+                    BEGIN
+                        UPDATE dbo.T_Budget
+                        SET MonthlyLimit = @MonthlyLimit,
+                            UpdatedAt = GETDATE()
+                        WHERE UserId = @UserId AND CategoryId = @CategoryId;
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO dbo.T_Budget (UserId, CategoryId, MonthlyLimit, UpdatedAt)
+                        VALUES (@UserId, @CategoryId, @MonthlyLimit, GETDATE());
+                    END";
+
+                using var upsertCmd = new SqlCommand(upsertSql, conn);
+                upsertCmd.Parameters.AddWithValue("@UserId", userId);
+                upsertCmd.Parameters.AddWithValue("@CategoryId", item.CategoryId);
+                upsertCmd.Parameters.AddWithValue("@MonthlyLimit", item.MonthlyLimit);
+                await upsertCmd.ExecuteNonQueryAsync();
             }
-
-            const string upsertSql = @"
-                IF EXISTS (SELECT 1 FROM dbo.T_Budget WHERE UserID = @UserID AND CategoryID = @CategoryID)
-                BEGIN
-                    UPDATE dbo.T_Budget
-                    SET MonthlyLimit = @MonthlyLimit,
-                        UpdatedDate = GETDATE()
-                    WHERE UserID = @UserID AND CategoryID = @CategoryID;
-                END
-                ELSE
-                BEGIN
-                    INSERT INTO dbo.T_Budget (UserID, CategoryID, MonthlyLimit, UpdatedDate)
-                    VALUES (@UserID, @CategoryID, @MonthlyLimit, GETDATE());
-                END";
-
-            using var upsertCmd = new SqlCommand(upsertSql, conn);
-            upsertCmd.Parameters.AddWithValue("@UserID", userId);
-            upsertCmd.Parameters.AddWithValue("@CategoryID", categoryId);
-            upsertCmd.Parameters.AddWithValue("@MonthlyLimit", monthlyLimit);
-            await upsertCmd.ExecuteNonQueryAsync();
         }
     }
 }

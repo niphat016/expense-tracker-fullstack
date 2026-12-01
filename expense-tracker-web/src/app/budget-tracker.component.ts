@@ -1,9 +1,8 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of } from 'rxjs';
 import { TransactionService } from './transaction.service';
-import { Budget, Category, Transaction } from './transaction.model';
+import { Budget, BudgetUpsertRequest, Category, Transaction } from './transaction.model';
 
 interface BudgetProgressItem {
   categoryId: number;
@@ -257,20 +256,20 @@ export class BudgetTrackerComponent implements OnInit {
       this.budgets().map(b => [b.categoryId, b.monthlyLimit])
     );
     const drafts = this.draftLimits();
-    const requests = this.expenseCategories()
+    const payload: BudgetUpsertRequest[] = this.expenseCategories()
       .map(cat => {
         const raw = drafts[cat.categoryID];
         const nextLimit = raw !== null && raw !== undefined && raw > 0 ? raw : 0;
         const prevLimit = currentByCat.get(cat.categoryID) || 0;
         if (nextLimit === prevLimit) return null;
-        return this.transactionService.saveBudget({
+        return {
           categoryId: cat.categoryID,
           monthlyLimit: nextLimit
-        });
+        };
       })
-      .filter((req): req is NonNullable<typeof req> => req !== null);
+      .filter((item): item is BudgetUpsertRequest => item !== null);
 
-    if (requests.length === 0) {
+    if (payload.length === 0) {
       this.showModal.set(false);
       return;
     }
@@ -278,7 +277,7 @@ export class BudgetTrackerComponent implements OnInit {
     this.isSaving.set(true);
     this.saveError.set(null);
 
-    (requests.length > 0 ? forkJoin(requests) : of([])).subscribe({
+    this.transactionService.saveBudget(payload).subscribe({
       next: () => {
         this.isSaving.set(false);
         this.showModal.set(false);

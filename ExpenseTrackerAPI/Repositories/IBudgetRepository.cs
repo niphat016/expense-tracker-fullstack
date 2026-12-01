@@ -6,5 +6,6 @@ namespace ExpenseTrackerAPI.Repositories
     {
         Task<List<BudgetDto>> GetByUserIdAsync(int userId);
         Task UpsertOrDeleteAsync(int userId, int categoryId, decimal monthlyLimit);
+        Task UpsertOrDeleteBatchAsync(int userId, IEnumerable<BudgetUpsertRequest> items);
     }
 }

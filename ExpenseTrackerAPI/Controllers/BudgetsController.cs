@@ -3,6 +3,7 @@ using ExpenseTrackerAPI.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace ExpenseTrackerAPI.Controllers
 {
@@ -11,6 +12,11 @@ namespace ExpenseTrackerAPI.Controllers
     [Authorize]
     public class BudgetsController : ControllerBase
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
         private readonly IBudgetRepository _budgetRepository;
 
         public BudgetsController(IBudgetRepository budgetRepository)
@@ -31,27 +37,65 @@ namespace ExpenseTrackerAPI.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var userId = GetCurrentUserId();
-            var budgets = await _budgetRepository.GetByUserIdAsync(userId);
-            return Ok(budgets);
+            try
+            {
+                var userId = GetCurrentUserId();
+                var budgets = await _budgetRepository.GetByUserIdAsync(userId);
+                return Ok(budgets);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
         }
 
         [HttpPost]
-        public async Task<IActionResult> Upsert([FromBody] BudgetUpsertRequest req)
+        public async Task<IActionResult> Upsert([FromBody] JsonElement body)
         {
-            if (req.CategoryId <= 0)
+            try
             {
-                return BadRequest(new { message = "กรุณาระบุหมวดหมู่ที่ถูกต้อง" });
+                var userId = GetCurrentUserId();
+                List<BudgetUpsertRequest> items;
+
+                if (body.ValueKind == JsonValueKind.Array)
+                {
+                    items = JsonSerializer.Deserialize<List<BudgetUpsertRequest>>(body.GetRawText(), JsonOptions) ?? [];
+                }
+                else if (body.ValueKind == JsonValueKind.Object)
+                {
+                    var single = JsonSerializer.Deserialize<BudgetUpsertRequest>(body.GetRawText(), JsonOptions);
+                    items = single != null ? [single] : [];
+                }
+                else
+                {
+                    return BadRequest(new { message = "รูปแบบข้อมูลไม่ถูกต้อง" });
+                }
+
+                if (items.Count == 0 || items.All(i => i.CategoryId <= 0))
+                {
+                    return BadRequest(new { message = "กรุณาระบุหมวดหมู่ที่ถูกต้อง" });
+                }
+
+                await _budgetRepository.UpsertOrDeleteBatchAsync(userId, items);
+
+                return Ok(new { message = "บันทึกงบประมาณรายเดือนเรียบร้อยแล้ว" });
             }
-
-            var userId = GetCurrentUserId();
-            await _budgetRepository.UpsertOrDeleteAsync(userId, req.CategoryId, req.MonthlyLimit);
-
-            var actionMessage = req.MonthlyLimit <= 0
-                ? "ลบงบประมาณของหมวดหมู่เรียบร้อยแล้ว"
-                : "บันทึกงบประมาณรายเดือนเรียบร้อยแล้ว";
-
-            return Ok(new { message = actionMessage });
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { message = ex.Message });
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new { message = "รูปแบบข้อมูล JSON ไม่ถูกต้อง" });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message });
+            }
         }
     }
 }

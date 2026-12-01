@@ -5,6 +5,7 @@ dist/
 bin/
 obj/
 publish_out/
+publish.zip
 
 # IDE & OS files
 .vs/

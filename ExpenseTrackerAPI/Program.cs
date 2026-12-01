@@ -76,14 +76,8 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowConfiguredOrigins", policy =>
     {
-        if (allowedOrigins.Length == 0 || allowedOrigins.Contains("*"))
-        {
-            policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader();
-        }
-        else
-        {
-            policy.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader();
-        }
+        // เปิด AllowAnyOrigin ชั่วคราวสำหรับช่วงเริ่ม Deploy บน Cloud (หากต้องการจำกัดโดเมนภายหลังให้ใช้ WithOrigins(allowedOrigins))
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader();
     });
 });
 

@@ -10,13 +10,13 @@ html, body {
   color: #0F172A;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Thai', sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .bank-shell {
   max-width: 520px;
   margin: 0 auto;
-  padding: calc(16px + env(safe-area-inset-top)) 14px calc(98px + env(safe-area-inset-bottom));
+  padding: 0 14px calc(98px + env(safe-area-inset-bottom));
 }
 
 button,
@@ -31,14 +31,39 @@ a,
   -webkit-user-select: none;
 }
 
-/* Compact Top Bar */
+/* Compact Sticky Glassmorphic Top Bar */
 .bank-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: calc(100% + 28px);
+  margin: 0 -14px 14px;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
   white-space: nowrap;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.bank-topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(248, 250, 252, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+
+html.dark-theme .bank-topbar {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark-theme .bank-topbar::before {
+  background: rgba(15, 23, 42, 0.85);
 }
 
 .bank-brand {
@@ -3667,8 +3692,8 @@ html.dark-theme .couple-split-checkbox {
 
 /* Desktop Centering for Modal */
 @media (min-width: 640px) {
-  .bank-shell {
-    padding-top: 28px;
+  .bank-topbar {
+    padding-top: 16px;
   }
 
   .sheet-backdrop {

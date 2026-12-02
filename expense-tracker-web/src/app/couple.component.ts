@@ -698,8 +698,12 @@ export class CoupleComponent implements OnInit {
       },
       error: (err) => {
         this.isParsingCoupleText.set(false);
+        const backendMsg =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || err?.error?.title || err?.message;
         this.coupleAiStatus.set({
-          message: err.error?.message || 'ไม่สามารถวิเคราะห์ข้อความได้',
+          message: backendMsg || `ไม่สามารถวิเคราะห์ข้อความได้ (HTTP ${err?.status || 'Error'})`,
           isError: true
         });
       }

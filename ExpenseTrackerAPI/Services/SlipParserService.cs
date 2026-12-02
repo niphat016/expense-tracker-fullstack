@@ -221,7 +221,7 @@ Available categories:
                 : "(no savings goals created yet)";
 
             var prompt = $@"You are an intelligent Thai couple finance & savings assistant.
-Understand the user's natural Thai/English chat message, slang, shorthand, or typos by reasoning about its real-world meaning and context (do NOT rely on rigid keyword rules).
+Understand the user's natural Thai/English chat message, slang, shorthand, or typos by reasoning about its real-world meaning and context.
 
 Context:
 - Current User (""ME""): Username: ""{currentUsername}"" (UserID: {coupleStatus.CurrentUserId})
@@ -229,14 +229,18 @@ Context:
 - Existing Savings Goals:
 {goalsListText}
 
+Default Rules:
+- If the input is a general expense or short item+price (e.g. ""หมูทะ 389"", ""ค่ากาแฟ 120"") WITHOUT mentioning saving money, piggy bank, or goals, ALWAYS classify as ""actionType"": ""IOU"", ""paidBy"": ""ME"", and ""splitAmount"": totalAmount / 2 (50/50 split).
+- If the input mentions saving money, keeping money, or depositing into a piggy bank/goal (e.g. ""เก็บตัง 500"", ""หยอดกระปุกเที่ยว 300""), classify as ""actionType"": ""GOAL_DEPOSIT"".
+
 Decide which ONE of the two action types fits best and return strict JSON ONLY:
 
 1) ""actionType"": ""IOU"" (paying for something together, splitting a bill, buying something for the other person, or advancing money between ME and PARTNER):
 - ""actionType"": ""IOU""
-- ""paidBy"": ""ME"" or ""PARTNER"" (reason from context who actually paid the money — e.g. if the user says they paid/advanced/split, use ""ME""; if the partner paid/advanced/bought for the user or the user asks to record what the partner paid, use ""PARTNER"")
+- ""paidBy"": ""ME"" or ""PARTNER"" (default ""ME""; use ""PARTNER"" only if the text clearly states the partner paid or bought for ME)
 - ""description"": string (concise, clean Thai/English item description without the price)
 - ""totalAmount"": number (total amount in THB)
-- ""splitAmount"": number (the amount owed to the payer. If the context means sharing/splitting/eating together, set splitAmount = totalAmount / 2. If the context means buying/paying solely on behalf of the other person, e.g. paying delivery for partner or partner buying coffee for me, set splitAmount = totalAmount.)
+- ""splitAmount"": number (amount owed to the payer; default totalAmount / 2 for shared expenses, or totalAmount if paid solely on behalf of the other person)
 
 2) ""actionType"": ""GOAL_DEPOSIT"" (saving money, putting money into a piggy bank or savings goal):
 - ""actionType"": ""GOAL_DEPOSIT""
@@ -255,86 +259,79 @@ User input: ""{text.Trim()}""";
                 disableThinkingOn25: true,
                 cancellationToken);
 
-            JsonDocument parsed;
+            var sanitizedJson = cleanJson.Trim();
+            if (sanitizedJson.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
+            {
+                sanitizedJson = sanitizedJson[7..].Trim();
+            }
+            else if (sanitizedJson.StartsWith("```", StringComparison.Ordinal))
+            {
+                sanitizedJson = sanitizedJson[3..].Trim();
+            }
+            if (sanitizedJson.EndsWith("```", StringComparison.Ordinal))
+            {
+                sanitizedJson = sanitizedJson[..^3].Trim();
+            }
+
+            CoupleParseTextResultDto? parsedDto;
             try
             {
-                parsed = JsonDocument.Parse(cleanJson);
+                parsedDto = JsonSerializer.Deserialize<CoupleParseTextResultDto>(
+                    sanitizedJson,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             }
             catch (JsonException ex)
             {
                 throw new ArgumentException($"ไม่สามารถอ่านผลลัพธ์ JSON จาก Gemini AI ได้: {ex.Message}");
             }
 
-            using (parsed)
+            if (parsedDto == null)
             {
-                var root = parsed.RootElement;
+                throw new ArgumentException("Gemini AI ส่งผลลัพธ์ว่างเปล่า กรุณาลองใหม่อีกครั้ง");
+            }
 
-                var rawAction = root.TryGetProperty("actionType", out var actEl) && actEl.ValueKind == JsonValueKind.String
-                    ? actEl.GetString()?.Trim().ToUpperInvariant()
-                    : "IOU";
-
-                if (rawAction == "GOAL_DEPOSIT")
-                {
-                    int? parsedGoalId = root.TryGetProperty("goalId", out var gidEl) && gidEl.ValueKind == JsonValueKind.Number
-                        ? gidEl.GetInt32()
-                        : null;
-
-                    var matchedGoal = parsedGoalId.HasValue
-                        ? goals.FirstOrDefault(g => g.GoalId == parsedGoalId.Value)
-                        : null;
-
-                    var rawGoalName = root.TryGetProperty("goalName", out var gnameEl) && gnameEl.ValueKind == JsonValueKind.String
-                        ? gnameEl.GetString()?.Trim()
-                        : null;
-
-                    var amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
-                        ? amtEl.GetDecimal()
-                        : 0m;
-
-                    return new CoupleParseTextResultDto
-                    {
-                        ActionType = "GOAL_DEPOSIT",
-                        PaidBy = "ME",
-                        GoalId = matchedGoal?.GoalId,
-                        GoalName = matchedGoal?.GoalName ?? (string.IsNullOrWhiteSpace(rawGoalName) ? text.Trim() : rawGoalName),
-                        Amount = amount < 0 ? 0 : amount
-                    };
-                }
-
-                var rawPaidBy = root.TryGetProperty("paidBy", out var paidEl) && paidEl.ValueKind == JsonValueKind.String
-                    ? paidEl.GetString()?.Trim().ToUpperInvariant()
-                    : "ME";
-                var normalizedPaidBy = rawPaidBy == "PARTNER" && coupleStatus.IsLinked && coupleStatus.PartnerUserId.HasValue
-                    ? "PARTNER"
-                    : "ME";
-
-                var description = root.TryGetProperty("description", out var descEl) && descEl.ValueKind == JsonValueKind.String
-                    ? descEl.GetString()?.Trim()
+            var normalizedAction = parsedDto.ActionType?.Trim().ToUpperInvariant();
+            if (normalizedAction == "GOAL_DEPOSIT")
+            {
+                var matchedGoal = parsedDto.GoalId.HasValue
+                    ? goals.FirstOrDefault(g => g.GoalId == parsedDto.GoalId.Value)
                     : null;
 
-                var totalAmount = root.TryGetProperty("totalAmount", out var totEl) && totEl.ValueKind == JsonValueKind.Number
-                    ? totEl.GetDecimal()
-                    : 0m;
-
-                var splitAmount = root.TryGetProperty("splitAmount", out var splEl) && splEl.ValueKind == JsonValueKind.Number
-                    ? splEl.GetDecimal()
-                    : 0m;
-
-                if (totalAmount < 0) totalAmount = 0;
-                if (splitAmount <= 0 && totalAmount > 0)
-                {
-                    splitAmount = Math.Round(totalAmount / 2m, 2);
-                }
+                var amount = parsedDto.Amount ?? 0m;
+                if (amount < 0) amount = 0;
 
                 return new CoupleParseTextResultDto
                 {
-                    ActionType = "IOU",
-                    PaidBy = normalizedPaidBy,
-                    Description = string.IsNullOrWhiteSpace(description) ? text.Trim() : description,
-                    TotalAmount = totalAmount,
-                    SplitAmount = splitAmount
+                    ActionType = "GOAL_DEPOSIT",
+                    PaidBy = "ME",
+                    GoalId = matchedGoal?.GoalId,
+                    GoalName = matchedGoal?.GoalName ?? (string.IsNullOrWhiteSpace(parsedDto.GoalName) ? text.Trim() : parsedDto.GoalName.Trim()),
+                    Amount = amount
                 };
             }
+
+            var rawPaidBy = parsedDto.PaidBy?.Trim().ToUpperInvariant() ?? "ME";
+            var normalizedPaidBy = rawPaidBy == "PARTNER" && coupleStatus.IsLinked && coupleStatus.PartnerUserId.HasValue
+                ? "PARTNER"
+                : "ME";
+
+            var totalAmount = parsedDto.TotalAmount ?? parsedDto.Amount ?? 0m;
+            if (totalAmount < 0) totalAmount = 0;
+
+            var splitAmount = parsedDto.SplitAmount ?? 0m;
+            if (splitAmount <= 0 && totalAmount > 0)
+            {
+                splitAmount = Math.Round(totalAmount / 2m, 2);
+            }
+
+            return new CoupleParseTextResultDto
+            {
+                ActionType = "IOU",
+                PaidBy = normalizedPaidBy,
+                Description = string.IsNullOrWhiteSpace(parsedDto.Description) ? text.Trim() : parsedDto.Description.Trim(),
+                TotalAmount = totalAmount,
+                SplitAmount = splitAmount
+            };
         }
 
         public async Task<AiInsightsResponse> GenerateMonthlyInsightsAsync(

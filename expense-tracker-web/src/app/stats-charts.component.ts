@@ -25,6 +25,7 @@ import {
 } from 'chart.js';
 import { Transaction } from './transaction.model';
 import { TransactionService } from './transaction.service';
+import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
 
 Chart.register(
   DoughnutController,
@@ -56,7 +57,7 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-stats-charts',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent],
   template: `
     <div class="charts-stack">
       <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
@@ -70,14 +71,24 @@ const THAI_MONTHS_SHORT = [
             <div class="chart-subtitle">สรุปภาพรวมและคำแนะนำสำหรับ {{ selectedMonthLabel() }}</div>
           </div>
 
-          <button
-            type="button"
-            (click)="requestAiInsights()"
-            [disabled]="isLoadingInsights()"
-            class="ai-insights-btn inline-icon-row">
-            <lucide-icon [name]="isLoadingInsights() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isLoadingInsights()" />
-            <span>{{ isLoadingInsights() ? 'กำลังวิเคราะห์...' : 'ให้ AI วิเคราะห์การเงินเดือนนี้' }}</span>
-          </button>
+          <div class="stats-action-row">
+            <button
+              type="button"
+              (click)="showStoryModal.set(true)"
+              class="btn-story-share inline-icon-row">
+              <lucide-icon name="share-2" [size]="15" [strokeWidth]="2" />
+              <span>สร้างการ์ดแชร์ IG Story</span>
+            </button>
+
+            <button
+              type="button"
+              (click)="requestAiInsights()"
+              [disabled]="isLoadingInsights()"
+              class="ai-insights-btn inline-icon-row">
+              <lucide-icon [name]="isLoadingInsights() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isLoadingInsights()" />
+              <span>{{ isLoadingInsights() ? 'กำลังวิเคราะห์...' : 'ให้ AI วิเคราะห์การเงินเดือนนี้' }}</span>
+            </button>
+          </div>
         </div>
 
         @if (aiInsights()) {
@@ -181,6 +192,12 @@ const THAI_MONTHS_SHORT = [
         }
       </section>
     </div>
+
+    @if (showStoryModal()) {
+      <app-story-card-modal
+        [data]="storyCardData()"
+        (close)="showStoryModal.set(false)" />
+    }
   `
 })
 export class StatsChartsComponent {
@@ -188,8 +205,10 @@ export class StatsChartsComponent {
   private transactionService = inject(TransactionService);
 
   transactions = input<Transaction[]>([]);
+  streakCount = input<number>(0);
   selectedMonth = signal<string>(this.getCurrentYearMonth());
 
+  showStoryModal = signal<boolean>(false);
   isLoadingInsights = signal<boolean>(false);
   aiInsights = signal<string | null>(null);
   aiError = signal<string | null>(null);
@@ -201,6 +220,35 @@ export class StatsChartsComponent {
   private barChart: Chart<'bar'> | null = null;
 
   selectedMonthLabel = computed(() => this.formatThaiMonth(this.selectedMonth()));
+
+  storyCardData = computed<StoryCardData>(() => {
+    const monthPrefix = this.selectedMonth();
+    let totalIncome = 0;
+    let totalExpense = 0;
+
+    for (const t of this.transactions()) {
+      if (!(t.transDate || '').startsWith(monthPrefix)) continue;
+      if (t.transType === 'INCOME') {
+        totalIncome += t.amount;
+      } else {
+        totalExpense += t.amount;
+      }
+    }
+
+    const breakdown = this.monthlyExpenseBreakdown();
+    const top = breakdown.items[0];
+
+    return {
+      monthLabel: this.selectedMonthLabel(),
+      monthKey: monthPrefix,
+      streakCount: this.streakCount(),
+      totalIncome,
+      totalExpense,
+      topCategoryName: top?.categoryName ?? '',
+      topCategoryAmount: top?.amount ?? 0,
+      topCategoryPct: top ? Number(top.percentage) : 0
+    };
+  });
 
   monthlyExpenseBreakdown = computed(() => {
     const monthPrefix = this.selectedMonth();

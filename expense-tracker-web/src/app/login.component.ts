@@ -12,6 +12,11 @@ import { AuthService } from './auth.service';
   template: `
     <div class="auth-wrapper">
       <div class="auth-card">
+        <div class="segmented-tabs" style="margin-bottom: 18px;">
+          <a routerLink="/login" class="seg-btn active" style="text-decoration: none; text-align: center;">เข้าสู่ระบบ</a>
+          <a routerLink="/register" class="seg-btn" style="text-decoration: none; text-align: center;">สมัครสมาชิกใหม่</a>
+        </div>
+
         <div class="auth-logo">
           <lucide-icon name="wallet" [size]="36" [strokeWidth]="2" />
         </div>

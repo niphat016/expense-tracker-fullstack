@@ -192,6 +192,34 @@ import { CategoryIconPipe } from './category-icon.pipe';
           }
 
           <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
+          @if (transactions().length === 0) {
+            <section class="welcome-empty-card">
+              <div class="welcome-icon-badge">
+                <lucide-icon name="sparkles" [size]="28" [strokeWidth]="2" />
+              </div>
+              <h3 class="welcome-title">ยินดีต้อนรับสู่ Expense Tracker!</h3>
+              <p class="welcome-subtitle">
+                เริ่มต้นบันทึกรายรับ-รายจ่ายรายการแรกของคุณได้ง่ายๆ เพียงสแกนสลิปหรือตั้งงบประมาณเดือนนี้
+              </p>
+              <div class="welcome-actions">
+                <label class="btn btn-primary inline-icon-row justify-center" [class.disabled]="isParsingSlip()">
+                  <lucide-icon name="scan-line" [size]="17" [strokeWidth]="2" />
+                  <span>{{ isParsingSlip() ? 'กำลังอ่านสลิป...' : 'สแกนสลิปใบแรก' }}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    (change)="onSlipSelected($event)"
+                    [disabled]="isParsingSlip()"
+                    style="display: none;"
+                  />
+                </label>
+                <button type="button" (click)="switchTab('budget')" class="btn btn-secondary inline-icon-row justify-center">
+                  <lucide-icon name="target" [size]="17" [strokeWidth]="2" />
+                  <span>ตั้งงบประมาณเดือนนี้</span>
+                </button>
+              </div>
+            </section>
+          } @else {
           <div class="search-bar-row">
           <div class="search-input-box">
             <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
@@ -389,12 +417,13 @@ import { CategoryIconPipe } from './category-icon.pipe';
             }
           </div>
         }
+          }
         }
       }
 
       <!-- Tab 2: สถิติ & กราฟ -->
       @if (activeTab() === 'stats') {
-        <app-stats-charts [transactions]="transactions()" />
+        <app-stats-charts [transactions]="transactions()" [streakCount]="streakInfo().count" />
       }
 
       <!-- Tab 3: งบประมาณรายเดือน -->

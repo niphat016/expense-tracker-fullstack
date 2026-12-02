@@ -3045,6 +3045,174 @@ html.dark-theme .btn-list-toggle.subtle {
   color: #94A3B8;
 }
 
+/* Welcome Empty State Card */
+.welcome-empty-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 20px;
+  padding: 28px 20px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+}
+
+.welcome-icon-badge {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  color: #2563EB;
+}
+
+.welcome-title {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.welcome-subtitle {
+  margin: 0 0 18px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #64748B;
+}
+
+.welcome-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 440px) {
+  .welcome-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* IG Story Share Modal */
+.stats-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-story-share {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #C7D2FE;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #4338CA;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.btn-story-share:hover {
+  background: #EEF2FF;
+}
+
+.story-modal-card {
+  max-height: 94vh;
+}
+
+.story-privacy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.ios-switch {
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: #CBD5E1;
+  padding: 3px;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+
+.ios-switch.on {
+  background: #10B981;
+}
+
+.ios-switch-thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.ios-switch.on .ios-switch-thumb {
+  transform: translateX(20px);
+}
+
+.story-preview-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.story-canvas-preview {
+  height: min(50vh, 440px);
+  width: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28);
+}
+
+html.dark-theme .welcome-empty-card {
+  background: #1E293B;
+  border-color: #334155;
+}
+
+html.dark-theme .welcome-icon-badge {
+  background: rgba(37, 99, 235, 0.22);
+  color: #60A5FA;
+}
+
+html.dark-theme .welcome-title {
+  color: #F8FAFC;
+}
+
+html.dark-theme .welcome-subtitle {
+  color: #94A3B8;
+}
+
+html.dark-theme .btn-story-share {
+  background: #1E293B;
+  border-color: #4338CA;
+  color: #C7D2FE;
+}
+
+html.dark-theme .story-privacy-bar {
+  background: #0F172A;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
 /* Desktop Centering for Modal */
 @media (min-width: 640px) {
   .bank-shell {

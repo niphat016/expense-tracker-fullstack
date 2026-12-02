@@ -486,6 +486,7 @@ html.dark-theme .cat-avatar.expense {
 .statement-body {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .statement-title {
@@ -493,19 +494,23 @@ html.dark-theme .cat-avatar.expense {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
   font-size: 15px;
   font-weight: 600;
   color: #0F172A;
 }
 
 .statement-title-text {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
 }
 
 .statement-meta {
+  display: block;
   font-size: 12px;
   color: #64748B;
   margin-top: 3px;
@@ -2717,6 +2722,8 @@ html.dark-theme .streak-badge.dimmed {
 .swipe-row-wrap .statement-item {
   position: relative;
   z-index: 2;
+  width: 100%;
+  min-width: 0;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
 }
 
@@ -2985,6 +2992,57 @@ html.dark-theme .search-clear-btn {
 html.dark-theme .search-clear-btn:hover {
   background: #334155;
   color: #F8FAFC;
+}
+
+/* Show More / Collapse List Actions */
+.list-expand-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn-list-toggle {
+  flex: 1;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid #CBD5E1;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1E293B;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-list-toggle:hover {
+  background: #FFFFFF;
+  border-color: #94A3B8;
+}
+
+.btn-list-toggle:active {
+  transform: scale(0.98);
+}
+
+.btn-list-toggle.subtle {
+  flex: 0 0 auto;
+  color: #64748B;
+}
+
+html.dark-theme .btn-list-toggle {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+html.dark-theme .btn-list-toggle:hover {
+  background: #1E293B;
+  border-color: #475569;
+}
+
+html.dark-theme .btn-list-toggle.subtle {
+  color: #94A3B8;
 }
 
 /* Desktop Centering for Modal */

@@ -205,7 +205,7 @@ import { CategoryIconPipe } from './category-icon.pipe';
             @if (searchKeyword()) {
               <button
                 type="button"
-                (click)="searchKeyword.set(''); bumpListAnim()"
+                (click)="clearSearch()"
                 class="search-clear-btn"
                 aria-label="ล้างคำค้นหา">
                 <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
@@ -312,7 +312,7 @@ import { CategoryIconPipe } from './category-icon.pipe';
 
         <!-- Clean Transaction Feed (ปัดซ้ายเพื่อแก้ไข/ลบ หรือแตะเพื่อดู/แก้ไข) -->
         <div class="statement-card">
-          @for (item of filteredTransactions(); track item.transID + '-' + listAnimGen()) {
+          @for (item of visibleTransactions(); track item.transID + '-' + listAnimGen()) {
             <div
               class="swipe-row-wrap transaction-item-wrapper"
               [style.--index]="$index"
@@ -372,6 +372,23 @@ import { CategoryIconPipe } from './category-icon.pipe';
             </div>
           }
         </div>
+
+        @if (remainingCount() > 0 || canCollapse()) {
+          <div class="list-expand-actions">
+            @if (remainingCount() > 0) {
+              <button type="button" (click)="showMore()" class="btn-list-toggle inline-icon-row justify-center">
+                <lucide-icon name="chevron-down" [size]="16" [strokeWidth]="2" />
+                <span>ดูเพิ่มเติม (อีก {{ remainingCount() }} รายการ)</span>
+              </button>
+            }
+            @if (canCollapse()) {
+              <button type="button" (click)="collapseList()" class="btn-list-toggle subtle inline-icon-row justify-center">
+                <lucide-icon name="chevron-up" [size]="16" [strokeWidth]="2" />
+                <span>ย่อรายการ</span>
+              </button>
+            }
+          </div>
+        }
         }
       }
 
@@ -815,6 +832,20 @@ export class TrackerComponent implements OnInit {
     };
   });
 
+  visibleLimit = signal<number>(5);
+
+  visibleTransactions = computed(() =>
+    this.filteredTransactions().slice(0, this.visibleLimit())
+  );
+
+  remainingCount = computed(() =>
+    Math.max(0, this.filteredTransactions().length - this.visibleLimit())
+  );
+
+  canCollapse = computed(() =>
+    this.visibleLimit() > 5 && this.filteredTransactions().length > 5
+  );
+
   categoryBreakdown = computed(() => {
     const expenses = this.transactions().filter(t => t.transType === 'EXPENSE');
     const totalExpense = expenses.reduce((sum, t) => sum + t.amount, 0);
@@ -1229,7 +1260,22 @@ export class TrackerComponent implements OnInit {
   setFilterTransType(type: 'ALL' | 'INCOME' | 'EXPENSE') {
     if (this.filterTransType() === type) return;
     this.filterTransType.set(type);
+    this.visibleLimit.set(5);
     this.bumpListAnim();
+  }
+
+  clearSearch() {
+    this.searchKeyword.set('');
+    this.visibleLimit.set(5);
+    this.bumpListAnim();
+  }
+
+  showMore() {
+    this.visibleLimit.update(n => n + 10);
+  }
+
+  collapseList() {
+    this.visibleLimit.set(5);
   }
 
   clearFilter() {
@@ -1239,6 +1285,7 @@ export class TrackerComponent implements OnInit {
     this.searchKeyword.set('');
     this.filterStartDate.set('');
     this.filterEndDate.set('');
+    this.visibleLimit.set(5);
     this.bumpListAnim();
   }
 

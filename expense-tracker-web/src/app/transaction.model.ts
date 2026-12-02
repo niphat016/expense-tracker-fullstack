@@ -71,3 +71,52 @@ export interface AiInsightsResponse {
     totalIncome: number;
     totalExpense: number;
 }
+
+export interface CoupleStatus {
+    coupleId: number | null;
+    inviteCode: string;
+    isLinked: boolean;
+    currentUserId: number;
+    partnerUserId: number | null;
+    partnerUsername: string | null;
+}
+
+export interface CoupleIouItem {
+    iouId: number;
+    paidByUserId: number;
+    paidByUsername: string;
+    description: string;
+    totalAmount: number;
+    splitAmount: number;
+    iouDate: string;
+    isSettled: boolean;
+}
+
+export interface CoupleIouSummary {
+    netBalance: number;
+    partnerUsername: string | null;
+    items: CoupleIouItem[];
+}
+
+export interface CreateIouRequest {
+    paidByUserId?: number;
+    description: string;
+    totalAmount: number;
+    splitAmount: number;
+    iouDate: string;
+}
+
+export interface SavingsGoal {
+    goalId: number;
+    goalName: string;
+    targetAmount: number;
+    currentAmount: number;
+    iconName: string;
+    isShared: boolean;
+}
+
+export interface CreateSavingsGoalRequest {
+    goalName: string;
+    targetAmount: number;
+    iconName: string;
+}

@@ -2,7 +2,22 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../environments/environment';
-import { Category, SlipParseResult, Transaction, TransactionRequest, TransactionSummary, Budget, BudgetUpsertRequest, TextParseResult, AiInsightsResponse } from './transaction.model';
+import {
+    Category,
+    SlipParseResult,
+    Transaction,
+    TransactionRequest,
+    TransactionSummary,
+    Budget,
+    BudgetUpsertRequest,
+    TextParseResult,
+    AiInsightsResponse,
+    CoupleStatus,
+    CoupleIouSummary,
+    CreateIouRequest,
+    SavingsGoal,
+    CreateSavingsGoalRequest
+} from './transaction.model';
 
 @Injectable({
     providedIn: 'root'
@@ -84,6 +99,42 @@ export class TransactionService {
 
     saveBudget(data: BudgetUpsertRequest | BudgetUpsertRequest[]): Observable<any> {
         return this.http.post(`${this.baseUrl}/budgets`, data);
+    }
+
+    getCoupleStatus(): Observable<CoupleStatus> {
+        return this.http.get<CoupleStatus>(`${this.baseUrl}/couple/status`);
+    }
+
+    joinCouple(inviteCode: string): Observable<CoupleStatus> {
+        return this.http.post<CoupleStatus>(`${this.baseUrl}/couple/join`, { inviteCode });
+    }
+
+    getCoupleIous(): Observable<CoupleIouSummary> {
+        return this.http.get<CoupleIouSummary>(`${this.baseUrl}/couple/ious`);
+    }
+
+    createCoupleIou(data: CreateIouRequest): Observable<any> {
+        return this.http.post(`${this.baseUrl}/couple/ious`, data);
+    }
+
+    settleCoupleIous(): Observable<any> {
+        return this.http.post(`${this.baseUrl}/couple/ious/settle`, {});
+    }
+
+    getSavingsGoals(): Observable<SavingsGoal[]> {
+        return this.http.get<SavingsGoal[]>(`${this.baseUrl}/couple/goals`);
+    }
+
+    createSavingsGoal(data: CreateSavingsGoalRequest): Observable<any> {
+        return this.http.post(`${this.baseUrl}/couple/goals`, data);
+    }
+
+    depositSavingsGoal(goalId: number, amount: number): Observable<SavingsGoal> {
+        return this.http.post<SavingsGoal>(`${this.baseUrl}/couple/goals/${goalId}/deposit`, { amount });
+    }
+
+    deleteSavingsGoal(goalId: number): Observable<any> {
+        return this.http.delete(`${this.baseUrl}/couple/goals/${goalId}`);
     }
 
     resolveImageUrl(imageUrl?: string | null): string | null {

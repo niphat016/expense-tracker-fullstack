@@ -106,6 +106,59 @@ BEGIN
 END
 GO
 
+-- 5. ตารางเชื่อมบัญชีคู่รัก (T_CoupleLink)
+IF OBJECT_ID(N'dbo.T_CoupleLink', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_CoupleLink (
+        CoupleID   INT IDENTITY(1,1) PRIMARY KEY,
+        User1ID    INT NOT NULL,
+        User2ID    INT NULL,
+        InviteCode NVARCHAR(10) NOT NULL,
+        CreatedAt  DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_CoupleLink_InviteCode UNIQUE (InviteCode),
+        CONSTRAINT FK_CoupleLink_User1 FOREIGN KEY (User1ID) REFERENCES dbo.T_User(UserID),
+        CONSTRAINT FK_CoupleLink_User2 FOREIGN KEY (User2ID) REFERENCES dbo.T_User(UserID)
+    );
+END
+GO
+
+-- 6. ตารางจดยอดค้างหารคู่รัก (T_CoupleIOU)
+IF OBJECT_ID(N'dbo.T_CoupleIOU', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_CoupleIOU (
+        IouID        INT IDENTITY(1,1) PRIMARY KEY,
+        CoupleID     INT NOT NULL,
+        PaidByUserID INT NOT NULL,
+        Description  NVARCHAR(255) NOT NULL,
+        TotalAmount  DECIMAL(12, 2) NOT NULL,
+        SplitAmount  DECIMAL(12, 2) NOT NULL,
+        IouDate      DATE NOT NULL,
+        IsSettled    BIT NOT NULL DEFAULT 0,
+        CreatedAt    DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT FK_CoupleIOU_Couple FOREIGN KEY (CoupleID) REFERENCES dbo.T_CoupleLink(CoupleID),
+        CONSTRAINT FK_CoupleIOU_PaidBy FOREIGN KEY (PaidByUserID) REFERENCES dbo.T_User(UserID)
+    );
+END
+GO
+
+-- 7. ตารางกระปุกออมเงินร่วมกัน (T_SavingsGoal)
+IF OBJECT_ID(N'dbo.T_SavingsGoal', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.T_SavingsGoal (
+        GoalID        INT IDENTITY(1,1) PRIMARY KEY,
+        CoupleID      INT NULL,
+        UserID        INT NOT NULL,
+        GoalName      NVARCHAR(150) NOT NULL,
+        TargetAmount  DECIMAL(12, 2) NOT NULL,
+        CurrentAmount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+        IconName      NVARCHAR(50) NOT NULL DEFAULT N'piggy-bank',
+        CreatedAt     DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT FK_SavingsGoal_Couple FOREIGN KEY (CoupleID) REFERENCES dbo.T_CoupleLink(CoupleID),
+        CONSTRAINT FK_SavingsGoal_User FOREIGN KEY (UserID) REFERENCES dbo.T_User(UserID)
+    );
+END
+GO
+
 -- =========================================================================
 -- Stored Procedures (แยกข้อมูลตาม @UserID ของผู้ที่ล็อกอินอยู่เท่านั้น)
 -- =========================================================================

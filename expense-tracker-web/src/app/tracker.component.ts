@@ -5,18 +5,19 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
-import { Category, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+import { Category, CoupleStatus, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
 import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.component';
 import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
 import { CategoryIconPipe } from './category-icon.pipe';
+import { CoupleComponent } from './couple.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent, CategoryIconPipe],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent],
   template: `
     <app-wallet-animation #walletAnim />
 
@@ -282,6 +283,15 @@ import { CategoryIconPipe } from './category-icon.pipe';
           <div class="feed-action-btns">
             <button
               type="button"
+              (click)="showSplitBillModal.set(true)"
+              class="btn-export-csv btn-split-bill inline-icon-row"
+              title="ตัวช่วยหารบิลค่าใช้จ่าย">
+              <lucide-icon name="receipt" [size]="15" [strokeWidth]="2" />
+              <span>หารบิล</span>
+            </button>
+
+            <button
+              type="button"
               (click)="exportToCsv()"
               [disabled]="filteredTransactions().length === 0"
               class="btn-export-csv inline-icon-row"
@@ -430,6 +440,11 @@ import { CategoryIconPipe } from './category-icon.pipe';
       @if (activeTab() === 'budget') {
         <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
       }
+
+      <!-- Tab 4: คู่รัก & ออมเงิน -->
+      @if (activeTab() === 'couple') {
+        <app-couple (statusChanged)="coupleStatus.set($event)" />
+      }
     </div>
 
     <!-- iOS Fixed Bottom Navigation Bar & Center FAB -->
@@ -474,10 +489,11 @@ import { CategoryIconPipe } from './category-icon.pipe';
 
       <button
         type="button"
-        (click)="showSplitBillModal.set(true)"
-        class="bottom-nav-item">
-        <lucide-icon name="receipt" [size]="20" [strokeWidth]="2" class="nav-icon" />
-        <span class="nav-label">หารบิล</span>
+        (click)="switchTab('couple')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'couple'">
+        <lucide-icon name="heart" [size]="20" [strokeWidth]="2" class="nav-icon" />
+        <span class="nav-label">คู่รัก & ออม</span>
       </button>
     </nav>
 
@@ -672,6 +688,18 @@ import { CategoryIconPipe } from './category-icon.pipe';
               </div>
             }
 
+            @if (!editingId() && coupleStatus()?.isLinked && isSelectedExpenseCategory()) {
+              <label class="couple-split-checkbox">
+                <input
+                  type="checkbox"
+                  [ngModel]="splitWithPartner()"
+                  (ngModelChange)="splitWithPartner.set($event)"
+                />
+                <lucide-icon name="heart" [size]="15" [strokeWidth]="2" class="couple-heart-inline" />
+                <span>หาร 2 กับ {{ coupleStatus()!.partnerUsername }} (ส่งเข้ายอดค้าง)</span>
+              </label>
+            }
+
             @if (modalError()) {
               <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
                 <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
@@ -783,7 +811,9 @@ export class TrackerComponent implements OnInit {
     netBalance: 0
   });
 
-  activeTab = signal<'home' | 'stats' | 'budget'>('home');
+  activeTab = signal<'home' | 'stats' | 'budget' | 'couple'>('home');
+  coupleStatus = signal<CoupleStatus | null>(null);
+  splitWithPartner = signal<boolean>(false);
   showFilters = signal<boolean>(false);
   isInitialLoading = signal<boolean>(true);
   showFabSheet = signal<boolean>(false);
@@ -980,6 +1010,7 @@ export class TrackerComponent implements OnInit {
     this.loadCategories();
     this.loadData();
     this.loadSummary();
+    this.loadCoupleStatus();
 
     this.descriptionInput$
       .pipe(
@@ -1103,6 +1134,7 @@ export class TrackerComponent implements OnInit {
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
     this.isCategoryManuallySet = false;
+    this.splitWithPartner.set(false);
     this.aiCategoryStatus.set('idle');
     this.modalError.set(null);
     this.descError.set(false);
@@ -1160,7 +1192,18 @@ export class TrackerComponent implements OnInit {
       });
   }
 
-  switchTab(tab: 'home' | 'stats' | 'budget') {
+  loadCoupleStatus() {
+    this.transactionService.getCoupleStatus().subscribe({
+      next: (st) => this.coupleStatus.set(st)
+    });
+  }
+
+  isSelectedExpenseCategory(): boolean {
+    const cat = this.categories().find(c => Number(c.categoryID) === Number(this.sheetItem.categoryID));
+    return !cat || cat.transType !== 'INCOME';
+  }
+
+  switchTab(tab: 'home' | 'stats' | 'budget' | 'couple') {
     this.closeSwipe();
     this.activeTab.set(tab);
     if (typeof window !== 'undefined') {
@@ -1548,6 +1591,7 @@ export class TrackerComponent implements OnInit {
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
     this.isCategoryManuallySet = false;
+    this.splitWithPartner.set(false);
     this.aiCategoryStatus.set('idle');
     this.slipStatus.set(null);
     this.modalError.set(null);
@@ -1634,9 +1678,20 @@ export class TrackerComponent implements OnInit {
     const wasLoggedTodayBeforeSave = this.streakInfo().hasLoggedToday;
     const todayKey = this.formatDateKey(new Date());
 
+    const shouldSplitWithPartner = currentId === null && this.splitWithPartner() && this.coupleStatus()?.isLinked && animType === 'รายจ่าย';
+
     request$.subscribe({
       next: () => {
+        if (shouldSplitWithPartner) {
+          this.transactionService.createCoupleIou({
+            description: payload.description,
+            totalAmount: savedAmount,
+            splitAmount: Number((savedAmount / 2).toFixed(2)),
+            iouDate: payload.transDate
+          }).subscribe();
+        }
         this.isSaving.set(false);
+        this.splitWithPartner.set(false);
         this.closeFormSheet();
         this.loadData();
         this.loadSummary();

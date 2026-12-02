@@ -395,7 +395,7 @@ import { CoupleComponent } from './couple.component';
                     }
                   </div>
                   <div class="statement-meta">
-                    {{ item.categoryName }} • {{ item.paymentMethod || 'เงินสด' }} • {{ item.transDate }}
+                    {{ item.categoryName }} • {{ item.paymentMethod || 'เงินสด' }} • {{ formatShortDate(item.transDate) }}
                   </div>
                 </div>
 
@@ -1340,6 +1340,21 @@ export class TrackerComponent implements OnInit {
     this.searchKeyword.set('');
     this.visibleLimit.set(5);
     this.bumpListAnim();
+  }
+
+  formatShortDate(dateStr: string): string {
+    if (!dateStr) return '';
+    const parts = dateStr.split('T')[0].split('-');
+    if (parts.length !== 3) return dateStr;
+    const year = Number(parts[0]);
+    const monthIdx = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    if (isNaN(year) || isNaN(day) || monthIdx < 0 || monthIdx > 11) {
+      return dateStr;
+    }
+    const shortBeYear = String((year + 543) % 100).padStart(2, '0');
+    return `${day} ${thaiMonths[monthIdx]} ${shortBeYear}`;
   }
 
   showMore() {

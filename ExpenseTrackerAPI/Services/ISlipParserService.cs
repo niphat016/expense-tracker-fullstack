@@ -6,7 +6,12 @@ namespace ExpenseTrackerAPI.Services
     {
         Task<SlipParseResultDto> ParseSlipAsync(IFormFile? file, CancellationToken cancellationToken = default);
         Task<TextParseResultDto> ParseTextAsync(string? text, CancellationToken cancellationToken = default);
-        Task<CoupleParseTextResultDto> ParseCoupleTextAsync(string? text, List<SavingsGoalDto> goals, CancellationToken cancellationToken = default);
+        Task<CoupleParseTextResultDto> ParseCoupleTextAsync(
+            string? text,
+            string currentUsername,
+            CoupleStatusDto coupleStatus,
+            List<SavingsGoalDto> goals,
+            CancellationToken cancellationToken = default);
         Task<AiInsightsResponse> GenerateMonthlyInsightsAsync(int userId, int month, int year, CancellationToken cancellationToken = default);
     }
 }

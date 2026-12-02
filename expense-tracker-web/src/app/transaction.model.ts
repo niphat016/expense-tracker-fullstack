@@ -123,6 +123,7 @@ export interface CreateSavingsGoalRequest {
 
 export interface CoupleParseTextResult {
     actionType: 'IOU' | 'GOAL_DEPOSIT';
+    paidBy?: 'ME' | 'PARTNER' | null;
     description?: string | null;
     totalAmount?: number | null;
     splitAmount?: number | null;

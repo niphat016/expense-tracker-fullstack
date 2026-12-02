@@ -454,6 +454,7 @@ export class CoupleComponent implements OnInit {
   goalTarget = 0;
   goalIcon = 'piggy-bank';
   depositAmount = 0;
+  pendingAiDepositAmount = 0;
 
   ngOnInit() {
     this.loadAll();
@@ -576,10 +577,11 @@ export class CoupleComponent implements OnInit {
       });
   }
 
-  openGoalSheet(prefillName = '') {
+  openGoalSheet(prefillName = '', pendingDeposit = 0) {
     this.goalName = prefillName;
     this.goalTarget = 0;
     this.goalIcon = 'piggy-bank';
+    this.pendingAiDepositAmount = pendingDeposit;
     this.sheetError.set(null);
     this.showGoalSheet.set(true);
   }
@@ -619,9 +621,13 @@ export class CoupleComponent implements OnInit {
 
           this.isParsingCoupleText.set(false);
           if (!res.goalId) {
-            this.openGoalSheet(res.goalName || '');
+            this.quickCoupleText.set('');
+            this.openGoalSheet(res.goalName || '', amount > 0 ? amount : 0);
             this.coupleAiStatus.set({
-              message: `ยังไม่มีกระปุก "${res.goalName || 'เป้าหมายใหม่'}" — กรอกเป้าหมายเพื่อสร้างกระปุกใหม่ได้เลย`,
+              message:
+                amount > 0
+                  ? `ยังไม่มีกระปุก "${res.goalName || 'เป้าหมายใหม่'}" — ตั้งเป้าหมายเพื่อสร้างและหยอด ${amount.toLocaleString('th-TH')} ฿ ได้ทันที`
+                  : `ยังไม่มีกระปุก "${res.goalName || 'เป้าหมายใหม่'}" — กรอกเป้าหมายเพื่อสร้างกระปุกใหม่ได้เลย`,
               isError: false
             });
           } else {
@@ -656,11 +662,16 @@ export class CoupleComponent implements OnInit {
           return;
         }
 
+        const isPartnerPayer = res.paidBy === 'PARTNER' && !!this.status()!.partnerUserId;
+        const paidByUserId = isPartnerPayer ? this.status()!.partnerUserId! : this.status()!.currentUserId;
+        const payerLabel = isPartnerPayer ? `${this.status()!.partnerUsername || 'แฟน'}จ่าย` : 'คุณจ่าย';
+        const effectiveTotal = totalAmount > 0 ? totalAmount : splitAmount;
+
         this.transactionService
           .createCoupleIou({
-            paidByUserId: this.status()!.currentUserId,
+            paidByUserId,
             description: desc,
-            totalAmount: totalAmount > 0 ? totalAmount : splitAmount,
+            totalAmount: effectiveTotal,
             splitAmount,
             iouDate: new Date().toISOString().split('T')[0]
           })
@@ -669,8 +680,10 @@ export class CoupleComponent implements OnInit {
               this.isParsingCoupleText.set(false);
               this.quickCoupleText.set('');
               this.loadIous();
+              const fmt = (n: number) =>
+                n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
               this.coupleAiStatus.set({
-                message: `บันทึกหาร "${desc}" ยอดค้าง +${splitAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿ เรียบร้อยแล้ว`,
+                message: `บันทึก: ${desc} ${fmt(effectiveTotal)} ฿ (${payerLabel} / ยอดหาร ${fmt(splitAmount)} ฿)`,
                 isError: false
               });
             },
@@ -702,17 +715,55 @@ export class CoupleComponent implements OnInit {
     this.isSubmitting.set(true);
     this.sheetError.set(null);
 
+    const pendingDeposit = this.pendingAiDepositAmount;
+    const trimmedName = this.goalName.trim();
+
     this.transactionService
       .createSavingsGoal({
-        goalName: this.goalName.trim(),
+        goalName: trimmedName,
         targetAmount: this.goalTarget,
         iconName: this.goalIcon
       })
       .subscribe({
         next: () => {
-          this.isSubmitting.set(false);
-          this.showGoalSheet.set(false);
-          this.loadGoals();
+          this.pendingAiDepositAmount = 0;
+          if (pendingDeposit > 0) {
+            this.transactionService.getSavingsGoals().subscribe({
+              next: (list) => {
+                this.goals.set(list);
+                const created = list.find(g => g.goalName === trimmedName) ?? list[list.length - 1];
+                if (created) {
+                  this.transactionService.depositSavingsGoal(created.goalId, pendingDeposit).subscribe({
+                    next: (updated) => {
+                      this.isSubmitting.set(false);
+                      this.showGoalSheet.set(false);
+                      this.goals.update(curr => curr.map(g => (g.goalId === updated.goalId ? updated : g)));
+                      this.coupleAiStatus.set({
+                        message: `สร้างกระปุก "${updated.goalName}" และหยอด +${pendingDeposit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿ เรียบร้อยแล้ว`,
+                        isError: false
+                      });
+                    },
+                    error: () => {
+                      this.isSubmitting.set(false);
+                      this.showGoalSheet.set(false);
+                    }
+                  });
+                } else {
+                  this.isSubmitting.set(false);
+                  this.showGoalSheet.set(false);
+                }
+              },
+              error: () => {
+                this.isSubmitting.set(false);
+                this.showGoalSheet.set(false);
+                this.loadGoals();
+              }
+            });
+          } else {
+            this.isSubmitting.set(false);
+            this.showGoalSheet.set(false);
+            this.loadGoals();
+          }
         },
         error: (err) => {
           this.isSubmitting.set(false);

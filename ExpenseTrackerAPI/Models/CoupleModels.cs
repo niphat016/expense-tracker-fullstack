@@ -68,6 +68,7 @@ namespace ExpenseTrackerAPI.Models
     public class CoupleParseTextResultDto
     {
         public string ActionType { get; set; } = "IOU";
+        public string PaidBy { get; set; } = "ME";
         public string? Description { get; set; }
         public decimal? TotalAmount { get; set; }
         public decimal? SplitAmount { get; set; }

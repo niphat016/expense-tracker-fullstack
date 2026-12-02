@@ -119,8 +119,15 @@ namespace ExpenseTrackerAPI.Controllers
             try
             {
                 var userId = GetCurrentUserId();
+                var currentUsername = User.FindFirstValue(ClaimTypes.Name) ?? $"User#{userId}";
+                var coupleStatus = await _coupleRepository.GetOrCreateStatusAsync(userId);
                 var goals = await _coupleRepository.GetGoalsAsync(userId);
-                var result = await _slipParserService.ParseCoupleTextAsync(req?.Text, goals, cancellationToken);
+                var result = await _slipParserService.ParseCoupleTextAsync(
+                    req?.Text,
+                    currentUsername,
+                    coupleStatus,
+                    goals,
+                    cancellationToken);
                 return Ok(result);
             }
             catch (ArgumentException ex)

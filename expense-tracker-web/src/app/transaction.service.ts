@@ -14,6 +14,7 @@ import {
     AiInsightsResponse,
     CoupleStatus,
     CoupleIouSummary,
+    CoupleParseTextResult,
     CreateIouRequest,
     SavingsGoal,
     CreateSavingsGoalRequest
@@ -135,6 +136,10 @@ export class TransactionService {
 
     deleteSavingsGoal(goalId: number): Observable<any> {
         return this.http.delete(`${this.baseUrl}/couple/goals/${goalId}`);
+    }
+
+    parseCoupleText(text: string): Observable<CoupleParseTextResult> {
+        return this.http.post<CoupleParseTextResult>(`${this.baseUrl}/couple/parse-text`, { text });
     }
 
     resolveImageUrl(imageUrl?: string | null): string | null {

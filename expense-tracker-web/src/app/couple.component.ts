@@ -11,6 +11,40 @@ import { CoupleIouSummary, CoupleStatus, SavingsGoal } from './transaction.model
   imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <div class="couple-stack">
+      <!-- พิมพ์จดด่วนด้วย AI (คู่รัก & กระปุกออมเงิน) -->
+      <section class="ai-quick-card" style="margin-bottom: 0;">
+        <div class="ai-quick-label inline-icon-row">
+          <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
+          <span>พิมพ์จดด่วนด้วย AI</span>
+        </div>
+        <div class="ai-quick-row">
+          <input
+            type="text"
+            [ngModel]="quickCoupleText()"
+            (ngModelChange)="quickCoupleText.set($event)"
+            (keydown.enter)="submitQuickCoupleAi()"
+            [disabled]="isParsingCoupleText()"
+            placeholder="เช่น กินชาบู 480 หารกัน หรือ หยอดกระปุกเที่ยว 500..."
+            class="ai-quick-input"
+          />
+          <button
+            type="button"
+            (click)="submitQuickCoupleAi()"
+            [disabled]="isParsingCoupleText() || !quickCoupleText().trim()"
+            class="ai-quick-btn inline-icon-row">
+            <lucide-icon [name]="isParsingCoupleText() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isParsingCoupleText()" />
+            <span>{{ isParsingCoupleText() ? 'กำลังวิเคราะห์...' : 'วิเคราะห์' }}</span>
+          </button>
+        </div>
+
+        @if (coupleAiStatus()) {
+          <div class="slip-status inline-icon-row" style="margin-top: 10px; margin-bottom: 0;" [class.success]="!coupleAiStatus()!.isError" [class.error]="coupleAiStatus()!.isError">
+            <lucide-icon [name]="coupleAiStatus()!.isError ? 'alert-triangle' : 'circle-check'" [size]="16" [strokeWidth]="2" class="shrink-0" />
+            <span>{{ coupleAiStatus()!.message }}</span>
+          </div>
+        }
+      </section>
+
       <!-- กรณียังไม่ได้จับคู่บัญชี -->
       @if (status() && !status()!.isLinked) {
         <section class="couple-card">
@@ -396,6 +430,11 @@ export class CoupleComponent implements OnInit {
   isSettling = signal<boolean>(false);
   coupleError = signal<string | null>(null);
 
+  // AI Quick Input state
+  quickCoupleText = signal<string>('');
+  isParsingCoupleText = signal<boolean>(false);
+  coupleAiStatus = signal<{ message: string; isError: boolean } | null>(null);
+
   // Sheet state
   showIouSheet = signal<boolean>(false);
   showGoalSheet = signal<boolean>(false);
@@ -537,12 +576,121 @@ export class CoupleComponent implements OnInit {
       });
   }
 
-  openGoalSheet() {
-    this.goalName = '';
+  openGoalSheet(prefillName = '') {
+    this.goalName = prefillName;
     this.goalTarget = 0;
     this.goalIcon = 'piggy-bank';
     this.sheetError.set(null);
     this.showGoalSheet.set(true);
+  }
+
+  submitQuickCoupleAi() {
+    const text = this.quickCoupleText().trim();
+    if (!text || this.isParsingCoupleText()) return;
+
+    this.isParsingCoupleText.set(true);
+    this.coupleAiStatus.set(null);
+
+    this.transactionService.parseCoupleText(text).subscribe({
+      next: (res) => {
+        if (res.actionType === 'GOAL_DEPOSIT') {
+          const amount = Number(res.amount || 0);
+          if (res.goalId && amount > 0) {
+            this.transactionService.depositSavingsGoal(res.goalId, amount).subscribe({
+              next: (updated) => {
+                this.isParsingCoupleText.set(false);
+                this.quickCoupleText.set('');
+                this.goals.update(list => list.map(g => (g.goalId === updated.goalId ? updated : g)));
+                this.coupleAiStatus.set({
+                  message: `หยอดกระปุก "${updated.goalName}" +${amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿ เรียบร้อยแล้ว`,
+                  isError: false
+                });
+              },
+              error: (err) => {
+                this.isParsingCoupleText.set(false);
+                this.coupleAiStatus.set({
+                  message: err.error?.message || 'ไม่สามารถหยอดกระปุกได้',
+                  isError: true
+                });
+              }
+            });
+            return;
+          }
+
+          this.isParsingCoupleText.set(false);
+          if (!res.goalId) {
+            this.openGoalSheet(res.goalName || '');
+            this.coupleAiStatus.set({
+              message: `ยังไม่มีกระปุก "${res.goalName || 'เป้าหมายใหม่'}" — กรอกเป้าหมายเพื่อสร้างกระปุกใหม่ได้เลย`,
+              isError: false
+            });
+          } else {
+            this.coupleAiStatus.set({
+              message: 'กรุณาระบุจำนวนเงินที่ต้องการหยอดกระปุกให้ชัดเจน',
+              isError: true
+            });
+          }
+          return;
+        }
+
+        // ActionType === 'IOU'
+        if (!this.status()?.isLinked) {
+          this.isParsingCoupleText.set(false);
+          this.coupleAiStatus.set({
+            message: 'กรุณาเชื่อมต่อบัญชีคู่รักก่อนบันทึกรายการหาร',
+            isError: true
+          });
+          return;
+        }
+
+        const totalAmount = Number(res.totalAmount || 0);
+        const splitAmount = Number(res.splitAmount || (totalAmount > 0 ? Number((totalAmount / 2).toFixed(2)) : 0));
+        const desc = (res.description || text).trim();
+
+        if (splitAmount <= 0) {
+          this.isParsingCoupleText.set(false);
+          this.coupleAiStatus.set({
+            message: 'ไม่พบยอดเงินในข้อความ กรุณาระบุจำนวนเงินด้วยนะครับ',
+            isError: true
+          });
+          return;
+        }
+
+        this.transactionService
+          .createCoupleIou({
+            paidByUserId: this.status()!.currentUserId,
+            description: desc,
+            totalAmount: totalAmount > 0 ? totalAmount : splitAmount,
+            splitAmount,
+            iouDate: new Date().toISOString().split('T')[0]
+          })
+          .subscribe({
+            next: () => {
+              this.isParsingCoupleText.set(false);
+              this.quickCoupleText.set('');
+              this.loadIous();
+              this.coupleAiStatus.set({
+                message: `บันทึกหาร "${desc}" ยอดค้าง +${splitAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿ เรียบร้อยแล้ว`,
+                isError: false
+              });
+            },
+            error: (err) => {
+              this.isParsingCoupleText.set(false);
+              this.coupleAiStatus.set({
+                message: err.error?.message || 'ไม่สามารถบันทึกรายการหารได้',
+                isError: true
+              });
+            }
+          });
+      },
+      error: (err) => {
+        this.isParsingCoupleText.set(false);
+        this.coupleAiStatus.set({
+          message: err.error?.message || 'ไม่สามารถวิเคราะห์ข้อความได้',
+          isError: true
+        });
+      }
+    });
   }
 
   submitGoal() {

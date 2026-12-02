@@ -197,6 +197,111 @@ Available categories:
             };
         }
 
+        public async Task<CoupleParseTextResultDto> ParseCoupleTextAsync(
+            string? text,
+            List<SavingsGoalDto> goals,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                throw new ArgumentException("กรุณาพิมพ์ข้อความรายการที่ต้องการบันทึก");
+            }
+
+            var geminiApiKey = ResolveGeminiApiKey();
+
+            var goalsListText = goals.Count > 0
+                ? string.Join("\n", goals.Select(g => $"- goalId: {g.GoalId}, name: \"{g.GoalName}\""))
+                : "(no savings goals created yet)";
+
+            var prompt = $@"You are a smart Thai couple finance & savings assistant.
+Analyze the user's Thai/English natural language input (even with typos, slang, or abbreviations) and classify it into ONE of two action types, returning strict JSON:
+
+Type 1 — ""IOU"" (shared expense with partner, splitting a bill, or paying on behalf of partner):
+- ""actionType"": ""IOU""
+- ""description"": string (clean, concise item description in Thai/English without the price)
+- ""totalAmount"": number (total bill/payment amount in THB)
+- ""splitAmount"": number (amount the partner owes. If the text indicates splitting/half like ""หารกัน"", ""หาร 2"", ""คนละครึ่ง"", ""แชร์กัน"", set splitAmount = totalAmount / 2. If the text indicates paying solely on behalf of the partner like ""จ่ายให้แฟน 200"", ""ออกให้ก่อน 200"", set splitAmount = totalAmount.)
+
+Type 2 — ""GOAL_DEPOSIT"" (putting money into a savings goal / piggy bank like ""หยอดกระปุก"", ""ออมเงิน"", ""เก็บเงิน"", ""เติมกระปุก""):
+- ""actionType"": ""GOAL_DEPOSIT""
+- ""goalId"": integer or null (match the closest goalId from the available savings goals list below; return null if none of the existing goals is a reasonable match)
+- ""goalName"": string (the matched goal's name, or the new goal name detected from the text if goalId is null)
+- ""amount"": number (deposit amount in THB)
+
+User input: ""{text.Trim()}""
+
+Available savings goals:
+{goalsListText}";
+
+            var (cleanJson, _) = await CallGeminiJsonAsync(
+                prompt,
+                inlineImage: null,
+                geminiApiKey,
+                timeoutSeconds: 8,
+                disableThinkingOn25: true,
+                cancellationToken);
+
+            using var parsed = JsonDocument.Parse(cleanJson);
+            var root = parsed.RootElement;
+
+            var rawAction = root.TryGetProperty("actionType", out var actEl) && actEl.ValueKind == JsonValueKind.String
+                ? actEl.GetString()?.Trim().ToUpperInvariant()
+                : "IOU";
+
+            if (rawAction == "GOAL_DEPOSIT")
+            {
+                int? parsedGoalId = root.TryGetProperty("goalId", out var gidEl) && gidEl.ValueKind == JsonValueKind.Number
+                    ? gidEl.GetInt32()
+                    : null;
+
+                var matchedGoal = parsedGoalId.HasValue
+                    ? goals.FirstOrDefault(g => g.GoalId == parsedGoalId.Value)
+                    : null;
+
+                var rawGoalName = root.TryGetProperty("goalName", out var gnameEl) && gnameEl.ValueKind == JsonValueKind.String
+                    ? gnameEl.GetString()?.Trim()
+                    : null;
+
+                var amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
+                    ? amtEl.GetDecimal()
+                    : 0m;
+
+                return new CoupleParseTextResultDto
+                {
+                    ActionType = "GOAL_DEPOSIT",
+                    GoalId = matchedGoal?.GoalId,
+                    GoalName = matchedGoal?.GoalName ?? (string.IsNullOrWhiteSpace(rawGoalName) ? text.Trim() : rawGoalName),
+                    Amount = amount < 0 ? 0 : amount
+                };
+            }
+
+            var description = root.TryGetProperty("description", out var descEl) && descEl.ValueKind == JsonValueKind.String
+                ? descEl.GetString()?.Trim()
+                : null;
+
+            var totalAmount = root.TryGetProperty("totalAmount", out var totEl) && totEl.ValueKind == JsonValueKind.Number
+                ? totEl.GetDecimal()
+                : 0m;
+
+            var splitAmount = root.TryGetProperty("splitAmount", out var splEl) && splEl.ValueKind == JsonValueKind.Number
+                ? splEl.GetDecimal()
+                : 0m;
+
+            if (totalAmount < 0) totalAmount = 0;
+            if (splitAmount <= 0 && totalAmount > 0)
+            {
+                splitAmount = Math.Round(totalAmount / 2m, 2);
+            }
+
+            return new CoupleParseTextResultDto
+            {
+                ActionType = "IOU",
+                Description = string.IsNullOrWhiteSpace(description) ? text.Trim() : description,
+                TotalAmount = totalAmount,
+                SplitAmount = splitAmount
+            };
+        }
+
         public async Task<AiInsightsResponse> GenerateMonthlyInsightsAsync(
             int userId,
             int month,

@@ -1,5 +1,6 @@
 using ExpenseTrackerAPI.Models;
 using ExpenseTrackerAPI.Repositories;
+using ExpenseTrackerAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -12,10 +13,12 @@ namespace ExpenseTrackerAPI.Controllers
     public class CoupleController : ControllerBase
     {
         private readonly ICoupleRepository _coupleRepository;
+        private readonly ISlipParserService _slipParserService;
 
-        public CoupleController(ICoupleRepository coupleRepository)
+        public CoupleController(ICoupleRepository coupleRepository, ISlipParserService slipParserService)
         {
             _coupleRepository = coupleRepository;
+            _slipParserService = slipParserService;
         }
 
         private int GetCurrentUserId()
@@ -107,6 +110,31 @@ namespace ExpenseTrackerAPI.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("parse-text")]
+        public async Task<IActionResult> ParseText([FromBody] ParseTextRequest? req, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var userId = GetCurrentUserId();
+                var goals = await _coupleRepository.GetGoalsAsync(userId);
+                var result = await _slipParserService.ParseCoupleTextAsync(req?.Text, goals, cancellationToken);
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (HttpRequestException ex)
+            {
+                var statusCode = (int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway);
+                return StatusCode(statusCode, new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการวิเคราะห์ข้อความ: {ex.Message}" });
             }
         }
 

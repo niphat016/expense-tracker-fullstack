@@ -64,4 +64,15 @@ namespace ExpenseTrackerAPI.Models
     {
         public decimal Amount { get; set; }
     }
+
+    public class CoupleParseTextResultDto
+    {
+        public string ActionType { get; set; } = "IOU";
+        public string? Description { get; set; }
+        public decimal? TotalAmount { get; set; }
+        public decimal? SplitAmount { get; set; }
+        public int? GoalId { get; set; }
+        public string? GoalName { get; set; }
+        public decimal? Amount { get; set; }
+    }
 }

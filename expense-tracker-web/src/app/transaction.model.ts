@@ -120,14 +120,3 @@ export interface CreateSavingsGoalRequest {
     targetAmount: number;
     iconName: string;
 }
-
-export interface CoupleParseTextResult {
-    actionType: 'IOU' | 'GOAL_DEPOSIT';
-    paidBy?: 'ME' | 'PARTNER' | null;
-    description?: string | null;
-    totalAmount?: number | null;
-    splitAmount?: number | null;
-    goalId?: number | null;
-    goalName?: string | null;
-    amount?: number | null;
-}

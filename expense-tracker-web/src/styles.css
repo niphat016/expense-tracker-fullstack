@@ -2535,6 +2535,19 @@ html.dark-theme .sheet-field label {
   color: #E2E8F0;
 }
 
+html.dark-theme .sheet-field label.photo-attach-btn,
+html.dark-theme .photo-attach-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1.5px dashed #475569;
+  color: #E2E8F0;
+}
+
+html.dark-theme .sheet-field label.photo-attach-btn:hover,
+html.dark-theme .photo-attach-btn:hover {
+  background: rgba(51, 65, 85, 0.85);
+  border-color: #64748B;
+}
+
 html.dark-theme .budget-bar-track {
   background: #334155;
 }

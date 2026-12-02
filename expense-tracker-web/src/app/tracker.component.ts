@@ -688,7 +688,7 @@ import { CoupleComponent } from './couple.component';
               </div>
             }
 
-            @if (!editingId() && coupleStatus()?.isLinked && isSelectedExpenseCategory()) {
+            @if (!editingId() && coupleStatus()?.isLinked && coupleStatus()?.partnerUsername && isSelectedExpenseCategory()) {
               <label class="couple-split-checkbox">
                 <input
                   type="checkbox"

@@ -184,6 +184,7 @@ a,
 .segmented-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  gap: 4px;
   background: #E2E8F0;
   padding: 4px;
   border-radius: 12px;
@@ -191,11 +192,18 @@ a,
 }
 
 .seg-btn {
-  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 12px;
+  line-height: 1;
   border: none;
   border-radius: 9px;
   background: transparent;
   color: #475569;
+  text-decoration: none;
+  font-weight: 600;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -883,14 +891,24 @@ html.dark-theme .cat-avatar.expense {
   border: 1px solid #E2E8F0;
 }
 
+.auth-card .segmented-tabs {
+  margin-bottom: 0;
+}
+
 .auth-logo {
-  font-size: 40px;
-  text-align: center;
-  margin-bottom: 8px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563EB;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 20px auto 12px auto;
 }
 
 .auth-title {
-  margin: 0 0 6px;
+  margin: 0 0 6px 0;
   text-align: center;
   font-size: 22px;
   font-weight: 700;
@@ -898,10 +916,29 @@ html.dark-theme .cat-avatar.expense {
 }
 
 .auth-subtitle {
-  margin: 0 0 20px;
+  margin: 0 0 20px 0;
   text-align: center;
   font-size: 14px;
   color: #64748B;
+}
+
+html.dark-theme .auth-card {
+  background: #1E293B;
+  border-color: #334155;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+html.dark-theme .auth-logo {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60A5FA;
+}
+
+html.dark-theme .auth-title {
+  color: #F8FAFC;
+}
+
+html.dark-theme .auth-subtitle {
+  color: #94A3B8;
 }
 
 .auth-form {

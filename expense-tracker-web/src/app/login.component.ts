@@ -12,13 +12,13 @@ import { AuthService } from './auth.service';
   template: `
     <div class="auth-wrapper">
       <div class="auth-card">
-        <div class="segmented-tabs" style="margin-bottom: 18px;">
-          <a routerLink="/login" class="seg-btn active" style="text-decoration: none; text-align: center;">เข้าสู่ระบบ</a>
-          <a routerLink="/register" class="seg-btn" style="text-decoration: none; text-align: center;">สมัครสมาชิกใหม่</a>
+        <div class="segmented-tabs">
+          <a routerLink="/login" class="seg-btn active">เข้าสู่ระบบ</a>
+          <a routerLink="/register" class="seg-btn">สมัครสมาชิกใหม่</a>
         </div>
 
         <div class="auth-logo">
-          <lucide-icon name="wallet" [size]="36" [strokeWidth]="2" />
+          <lucide-icon name="wallet" [size]="24" [strokeWidth]="2" />
         </div>
         <h2 class="auth-title">เข้าสู่ระบบ</h2>
         <p class="auth-subtitle">บันทึกรายรับ-รายจ่ายส่วนตัวของคุณอย่างปลอดภัย</p>
@@ -64,11 +64,6 @@ import { AuthService } from './auth.service';
             <span>{{ isLoading() ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ' }}</span>
           </button>
         </form>
-
-        <div class="auth-footer">
-          ยังไม่มีบัญชีใช่ไหม?
-          <a routerLink="/register" class="auth-link">สมัครสมาชิกใหม่</a>
-        </div>
       </div>
     </div>
   `

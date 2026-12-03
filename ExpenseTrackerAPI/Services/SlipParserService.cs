@@ -624,6 +624,12 @@ Data:
             {
                 sanitized = sanitized[..^3].Trim();
             }
+            var firstBrace = sanitized.IndexOf('{');
+            var lastBrace = sanitized.LastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace)
+            {
+                sanitized = sanitized[firstBrace..(lastBrace + 1)];
+            }
             return sanitized;
         }
 

@@ -126,6 +126,7 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpPost("itemize-receipt")]
+        [HttpPost("/api/Transaction/itemize-receipt")]
         [HttpPost("/api/transactions/itemize-receipt")]
         public async Task<IActionResult> ItemizeReceipt(IFormFile? file, CancellationToken cancellationToken)
         {
@@ -145,7 +146,7 @@ namespace ExpenseTrackerAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการแกะรายการย่อย: {ex.Message}" });
+                return StatusCode(500, new { message = ex.Message, detail = ex.InnerException?.Message });
             }
         }
 

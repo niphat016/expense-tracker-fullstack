@@ -29,6 +29,7 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpPost("spending-roast")]
+        [HttpPost("/api/ai/spending-roast")]
         public async Task<IActionResult> SpendingRoast([FromBody] SpendingRoastRequest? req, CancellationToken cancellationToken)
         {
             try
@@ -38,6 +39,10 @@ namespace ExpenseTrackerAPI.Controllers
                     req?.Persona,
                     cancellationToken);
                 return Ok(result);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {
@@ -50,7 +55,7 @@ namespace ExpenseTrackerAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการวิเคราะห์พฤติกรรมการใช้เงิน: {ex.Message}" });
+                return StatusCode(500, new { message = ex.Message, detail = ex.InnerException?.Message });
             }
         }
     }

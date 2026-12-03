@@ -40,8 +40,15 @@ namespace ExpenseTrackerAPI.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var jars = await _jarRepository.GetAllAsync(GetCurrentUserId());
-            return Ok(jars);
+            try
+            {
+                var jars = await _jarRepository.GetAllAsync(GetCurrentUserId());
+                return Ok(jars);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message, detail = ex.InnerException?.Message });
+            }
         }
 
         [HttpPost]

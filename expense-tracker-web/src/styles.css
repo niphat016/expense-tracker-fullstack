@@ -4332,3 +4332,133 @@ html.dark-theme .jar-log-btn.del {
   color: #FCA5A5;
   border-color: rgba(248, 113, 113, 0.35);
 }
+
+/* Saving Jars Game-like Animations */
+.jar-anim-card {
+  position: relative;
+  overflow: visible;
+}
+
+.jar-piggy-wrap {
+  position: relative;
+  overflow: visible;
+  transition: transform 0.2s ease;
+}
+
+.jar-piggy-wrap.bounce {
+  animation: jarPiggyBounce 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jar-piggy-wrap.shake {
+  animation: jarPiggyShake 0.45s ease-in-out;
+}
+
+.jar-coin-drop {
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 5;
+  animation: jarCoinDrop 0.55s cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
+}
+
+.jar-float-delta {
+  position: absolute;
+  right: 16px;
+  top: 8px;
+  z-index: 15;
+  pointer-events: none;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.jar-float-delta.positive {
+  background: #DCFCE7;
+  color: #15803D;
+  animation: floatUpFade 1.2s ease-out forwards;
+}
+
+.jar-float-delta.negative {
+  background: #FEE2E2;
+  color: #DC2626;
+  animation: floatDownFade 1.2s ease-out forwards;
+}
+
+html.dark-theme .jar-float-delta.positive {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6EE7B7;
+}
+
+html.dark-theme .jar-float-delta.negative {
+  background: rgba(239, 68, 68, 0.25);
+  color: #FCA5A5;
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1);
+  }
+}
+
+@keyframes floatDownFade {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.9);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(28px) scale(1);
+  }
+}
+
+@keyframes jarCoinDrop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.05);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 14px) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 18px) scale(0.5);
+  }
+}
+
+@keyframes jarPiggyBounce {
+  0% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.12) rotate(-6deg); }
+  55% { transform: scale(1.12) rotate(6deg); }
+  80% { transform: scale(1.04) rotate(-3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes jarPiggyShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px) rotate(-4deg); }
+  40% { transform: translateX(5px) rotate(4deg); }
+  60% { transform: translateX(-4px) rotate(-2deg); }
+  80% { transform: translateX(4px) rotate(2deg); }
+}

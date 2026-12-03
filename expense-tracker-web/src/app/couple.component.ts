@@ -172,16 +172,36 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } 
         @if (savingJars().length > 0) {
           <div class="goals-list">
             @for (jar of savingJars(); track jar.jarId) {
-              <div class="goal-item-card">
+              <div class="goal-item-card jar-anim-card">
+                @if (jarFloats()[jar.jarId]; as fl) {
+                  @for (f of [fl]; track f.key) {
+                    <div
+                      class="jar-float-delta"
+                      [class.positive]="f.delta > 0"
+                      [class.negative]="f.delta < 0">
+                      {{ f.delta > 0 ? '+' : '-' }}{{ (f.delta > 0 ? f.delta : -f.delta) | number:'1.0-2' }} ฿
+                    </div>
+                  }
+                }
+
                 <div class="goal-item-top">
                   <div class="goal-title-group">
-                    <div class="goal-icon-circle">
+                    <div
+                      class="goal-icon-circle jar-piggy-wrap"
+                      [class.bounce]="jarAnimState()[jar.jarId] === 'deposit'"
+                      [class.shake]="jarAnimState()[jar.jarId] === 'withdraw'">
+                      @if (jarAnimState()[jar.jarId] === 'deposit') {
+                        <svg class="jar-coin-drop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" fill="#FBBF24" stroke="#D97706" stroke-width="2" />
+                          <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="800" fill="#78350F">฿</text>
+                        </svg>
+                      }
                       <lucide-icon [name]="jar.icon || 'piggy-bank'" [size]="19" [strokeWidth]="2" />
                     </div>
                     <div>
                       <div class="goal-name">{{ jar.title }}</div>
                       <div class="goal-amounts">
-                        <strong>{{ jar.currentAmount | number:'1.2-2' }}</strong> / {{ jar.targetAmount | number:'1.2-2' }} ฿
+                        <strong>{{ getDisplayedJarAmount(jar) | number:'1.2-2' }}</strong> / {{ jar.targetAmount | number:'1.2-2' }} ฿
                         ({{ getJarPct(jar) | number:'1.0-0' }}%)
                       </div>
                     </div>
@@ -710,9 +730,14 @@ export class CoupleComponent implements OnInit {
   iouSummary = signal<CoupleIouSummary>({ netBalance: 0, partnerUsername: null, items: [] });
   goals = signal<SavingsGoal[]>([]);
   savingJars = signal<SavingJar[]>([]);
+  jarFloats = signal<Record<number, { delta: number; key: number }>>({});
+  jarAnimState = signal<Record<number, 'deposit' | 'withdraw'>>({});
+  displayedJarAmounts = signal<Record<number, number>>({});
   liveSyncToast = signal<string | null>(null);
   jarBusyId = signal<number | null>(null);
   private syncToastTimer: ReturnType<typeof setTimeout> | null = null;
+  private floatSeq = 0;
+  private jarRafIds: Record<number, number> = {};
 
   showJarSheet = signal<boolean>(false);
   depositingJar = signal<SavingJar | null>(null);
@@ -760,7 +785,7 @@ export class CoupleComponent implements OnInit {
     this.signalrService.syncEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(evt => {
-        this.loadSavingJars();
+        this.loadSavingJars(true);
         if (this.status()?.isLinked) {
           this.loadIous();
         }
@@ -780,15 +805,92 @@ export class CoupleComponent implements OnInit {
           this.loadIous();
         }
         this.loadGoals();
-        this.loadSavingJars();
+        this.loadSavingJars(false);
       }
     });
   }
 
-  loadSavingJars() {
+  loadSavingJars(triggerAnim = false) {
     this.transactionService.getSavingJars().subscribe({
-      next: (jars) => this.savingJars.set(jars)
+      next: (jars) => this.setSavingJarsWithAnimations(jars, triggerAnim)
     });
+  }
+
+  private setSavingJarsWithAnimations(nextJars: SavingJar[], triggerAnim: boolean) {
+    const prevMap = new Map(this.savingJars().map(j => [j.jarId, j.currentAmount]));
+    this.savingJars.set(nextJars);
+
+    const displayed = { ...this.displayedJarAmounts() };
+    for (const jar of nextJars) {
+      const prevAmount = prevMap.get(jar.jarId);
+      if (triggerAnim && prevAmount !== undefined && jar.currentAmount !== prevAmount) {
+        this.triggerJarEffects(jar.jarId, prevAmount, jar.currentAmount);
+      } else if (displayed[jar.jarId] === undefined || !triggerAnim) {
+        displayed[jar.jarId] = jar.currentAmount;
+      }
+    }
+    this.displayedJarAmounts.set(displayed);
+  }
+
+  private applyUpdatedJar(updated: SavingJar) {
+    const prev = this.savingJars().find(j => j.jarId === updated.jarId);
+    const oldAmount = prev ? prev.currentAmount : updated.currentAmount;
+    this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+    if (updated.currentAmount !== oldAmount) {
+      this.triggerJarEffects(updated.jarId, oldAmount, updated.currentAmount);
+    } else {
+      this.displayedJarAmounts.update(m => ({ ...m, [updated.jarId]: updated.currentAmount }));
+    }
+  }
+
+  private triggerJarEffects(jarId: number, fromVal: number, toVal: number) {
+    const delta = Number((toVal - fromVal).toFixed(2));
+    if (delta === 0) return;
+
+    const seq = ++this.floatSeq;
+    const animType: 'deposit' | 'withdraw' = delta > 0 ? 'deposit' : 'withdraw';
+
+    this.jarFloats.update(m => ({ ...m, [jarId]: { delta, key: seq } }));
+    this.jarAnimState.update(m => ({ ...m, [jarId]: animType }));
+
+    setTimeout(() => {
+      this.jarFloats.update(m => {
+        if (m[jarId]?.key !== seq) return m;
+        const copy = { ...m };
+        delete copy[jarId];
+        return copy;
+      });
+    }, 1250);
+
+    setTimeout(() => {
+      this.jarAnimState.update(m => {
+        if (m[jarId] !== animType) return m;
+        const copy = { ...m };
+        delete copy[jarId];
+        return copy;
+      });
+    }, 700);
+
+    if (this.jarRafIds[jarId]) {
+      cancelAnimationFrame(this.jarRafIds[jarId]);
+    }
+    const startVal = this.displayedJarAmounts()[jarId] ?? fromVal;
+    const startTime = performance.now();
+    const duration = 500;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = startVal + (toVal - startVal) * eased;
+      this.displayedJarAmounts.update(m => ({ ...m, [jarId]: current }));
+      if (t < 1) {
+        this.jarRafIds[jarId] = requestAnimationFrame(tick);
+      } else {
+        this.displayedJarAmounts.update(m => ({ ...m, [jarId]: toVal }));
+        delete this.jarRafIds[jarId];
+      }
+    };
+    this.jarRafIds[jarId] = requestAnimationFrame(tick);
   }
 
   private showLiveToast(msg: string) {
@@ -1022,7 +1124,7 @@ export class CoupleComponent implements OnInit {
     this.transactionService.depositSavingJar(jarId, amount, true).subscribe({
       next: (updated) => {
         this.jarBusyId.set(null);
-        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.applyUpdatedJar(updated);
         this.balanceChanged.emit();
       },
       error: () => this.jarBusyId.set(null)
@@ -1048,7 +1150,7 @@ export class CoupleComponent implements OnInit {
       next: (updated) => {
         this.isSubmitting.set(false);
         this.depositingJar.set(null);
-        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.applyUpdatedJar(updated);
         if (deduct) {
           this.balanceChanged.emit();
         }
@@ -1086,7 +1188,7 @@ export class CoupleComponent implements OnInit {
       next: (updated) => {
         this.isSubmitting.set(false);
         this.editingJar.set(null);
-        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.applyUpdatedJar(updated);
       },
       error: (err) => {
         this.isSubmitting.set(false);
@@ -1113,7 +1215,7 @@ export class CoupleComponent implements OnInit {
       next: (updated) => {
         this.isSubmitting.set(false);
         this.editingLog.set(null);
-        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.applyUpdatedJar(updated);
         this.balanceChanged.emit();
       },
       error: (err) => {
@@ -1126,7 +1228,7 @@ export class CoupleComponent implements OnInit {
   deleteJarLog(logId: number) {
     this.transactionService.deleteSavingJarLog(logId).subscribe({
       next: (updated) => {
-        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.applyUpdatedJar(updated);
         this.balanceChanged.emit();
       }
     });
@@ -1138,9 +1240,13 @@ export class CoupleComponent implements OnInit {
     });
   }
 
+  getDisplayedJarAmount(jar: SavingJar): number {
+    return this.displayedJarAmounts()[jar.jarId] ?? jar.currentAmount;
+  }
+
   getJarPct(jar: SavingJar): number {
     if (jar.targetAmount <= 0) return 0;
-    return (jar.currentAmount / jar.targetAmount) * 100;
+    return (this.getDisplayedJarAmount(jar) / jar.targetAmount) * 100;
   }
 
   getJarBarWidth(jar: SavingJar): number {

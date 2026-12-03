@@ -506,9 +506,10 @@ namespace ExpenseTrackerAPI.Repositories
 
             int ownerId;
             int? partnerId;
+            string title;
 
             const string checkSql = @"
-                SELECT OwnerUserID, PartnerUserID
+                SELECT OwnerUserID, PartnerUserID, Title
                 FROM dbo.T_SavingJar
                 WHERE JarID = @JarID AND (OwnerUserID = @UserID OR PartnerUserID = @UserID);";
 
@@ -523,6 +524,28 @@ namespace ExpenseTrackerAPI.Repositories
                 }
                 ownerId = reader.GetInt32(0);
                 partnerId = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+                title = reader.GetString(2);
+            }
+
+            const string refundTransSql = @"
+                DELETE FROM dbo.T_Transaction
+                WHERE TransID IN (
+                    SELECT LinkedTransID
+                    FROM dbo.T_SavingJarLog
+                    WHERE JarID = @JarID AND LinkedTransID IS NOT NULL
+                )
+                   OR (
+                    Description = @SavingsDesc
+                    AND (UserID = @OwnerUserID OR (@PartnerUserID IS NOT NULL AND UserID = @PartnerUserID))
+                );";
+
+            using (var refundCmd = new SqlCommand(refundTransSql, conn))
+            {
+                refundCmd.Parameters.Add("@JarID", SqlDbType.Int).Value = jarId;
+                refundCmd.Parameters.Add("@SavingsDesc", SqlDbType.NVarChar, 255).Value = $"ออมเงิน: {title}";
+                refundCmd.Parameters.Add("@OwnerUserID", SqlDbType.Int).Value = ownerId;
+                refundCmd.Parameters.Add("@PartnerUserID", SqlDbType.Int).Value = (object?)partnerId ?? DBNull.Value;
+                await refundCmd.ExecuteNonQueryAsync();
             }
 
             const string delLogsSql = "DELETE FROM dbo.T_SavingJarLog WHERE JarID = @JarID;";

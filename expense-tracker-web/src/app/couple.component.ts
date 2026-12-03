@@ -975,7 +975,10 @@ export class CoupleComponent implements OnInit {
 
   deleteJar(jarId: number) {
     this.transactionService.deleteSavingJar(jarId).subscribe({
-      next: () => this.savingJars.update(list => list.filter(j => j.jarId !== jarId))
+      next: () => {
+        this.savingJars.update(list => list.filter(j => j.jarId !== jarId));
+        this.balanceChanged.emit();
+      }
     });
   }
 

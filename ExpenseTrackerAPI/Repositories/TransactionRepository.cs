@@ -132,12 +132,13 @@ namespace ExpenseTrackerAPI.Repositories
             const string sql = @"
                 UPDATE dbo.T_Transaction
                 SET IsDeleted = 1,
-                    DeletedAt = GETDATE()
+                    DeletedAt = @DeletedAt
                 WHERE TransID = @TransID
                   AND UserID = @UserID
                   AND ISNULL(IsDeleted, 0) = 0;";
 
             using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.Add("@DeletedAt", SqlDbType.DateTime).Value = DateTime.UtcNow;
             cmd.Parameters.Add("@TransID", SqlDbType.Int).Value = id;
             cmd.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
 
@@ -184,28 +185,32 @@ namespace ExpenseTrackerAPI.Repositories
             await conn.OpenAsync();
             await EnsureTrashSchemaAsync(conn);
 
+            var nowUtc = DateTime.UtcNow;
+            var cutoffTime = nowUtc.AddHours(-1);
+
             const string sql = @"
                 SELECT t.TransID, t.TransDate, c.TransType, c.CategoryName, t.Description, t.Amount,
-                       t.CategoryID, t.PaymentMethod, t.ImageUrl, t.SlipUrl, t.DeletedAt,
-                       DATEDIFF(MINUTE, GETDATE(), DATEADD(HOUR, 1, t.DeletedAt)) AS RemainingMinutes
+                       t.CategoryID, t.PaymentMethod, t.ImageUrl, t.SlipUrl, t.DeletedAt
                 FROM dbo.T_Transaction t
                 INNER JOIN dbo.T_Category c ON t.CategoryID = c.CategoryID
                 WHERE t.UserID = @UserID
                   AND t.IsDeleted = 1
-                  AND t.DeletedAt > DATEADD(HOUR, -1, GETDATE())
+                  AND t.DeletedAt > @CutoffTime
                 ORDER BY t.DeletedAt DESC, t.TransID DESC;";
 
             using var cmd = new SqlCommand(sql, conn);
             cmd.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+            cmd.Parameters.Add("@CutoffTime", SqlDbType.DateTime).Value = cutoffTime;
 
             using var reader = await cmd.ExecuteReaderAsync();
             var columns = GetColumnNames(reader);
 
             while (await reader.ReadAsync())
             {
-                var remaining = reader.IsDBNull(reader.GetOrdinal("RemainingMinutes"))
-                    ? 1
-                    : Math.Clamp(reader.GetInt32(reader.GetOrdinal("RemainingMinutes")), 1, 60);
+                var deletedAtRaw = reader.GetDateTime(reader.GetOrdinal("DeletedAt"));
+                var deletedAtUtc = DateTime.SpecifyKind(deletedAtRaw, DateTimeKind.Utc);
+                var remainingSec = Math.Clamp((int)Math.Ceiling((deletedAtUtc.AddHours(1) - nowUtc).TotalSeconds), 0, 3600);
+                var remainingMin = Math.Clamp((int)Math.Ceiling(remainingSec / 60.0), 1, 60);
 
                 list.Add(new TrashTransactionDto
                 {
@@ -219,8 +224,9 @@ namespace ExpenseTrackerAPI.Repositories
                     PaymentMethod = TryGetNullableString(reader, columns, "PaymentMethod") ?? "เงินสด",
                     ImageUrl = TryGetNullableString(reader, columns, "ImageUrl"),
                     SlipUrl = TryGetNullableString(reader, columns, "SlipUrl"),
-                    DeletedAt = reader.GetDateTime(reader.GetOrdinal("DeletedAt")),
-                    RemainingMinutes = remaining
+                    DeletedAt = deletedAtUtc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+                    RemainingSeconds = remainingSec,
+                    RemainingMinutes = remainingMin
                 });
             }
 
@@ -293,15 +299,18 @@ namespace ExpenseTrackerAPI.Repositories
             await conn.OpenAsync();
             await EnsureTrashSchemaAsync(conn);
 
+            var cutoffTime = DateTime.UtcNow.AddHours(-1);
+
             const string selectSql = @"
                 SELECT ImageUrl, SlipUrl
                 FROM dbo.T_Transaction
                 WHERE IsDeleted = 1
-                  AND DeletedAt <= DATEADD(HOUR, -1, GETDATE());";
+                  AND DeletedAt <= @CutoffTime;";
 
             using (var selectCmd = new SqlCommand(selectSql, conn))
-            using (var reader = await selectCmd.ExecuteReaderAsync())
             {
+                selectCmd.Parameters.Add("@CutoffTime", SqlDbType.DateTime).Value = cutoffTime;
+                using var reader = await selectCmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
                 {
                     var img = reader.IsDBNull(0) ? null : reader.GetString(0);
@@ -316,9 +325,10 @@ namespace ExpenseTrackerAPI.Repositories
             const string deleteSql = @"
                 DELETE FROM dbo.T_Transaction
                 WHERE IsDeleted = 1
-                  AND DeletedAt <= DATEADD(HOUR, -1, GETDATE());";
+                  AND DeletedAt <= @CutoffTime;";
 
             using var deleteCmd = new SqlCommand(deleteSql, conn);
+            deleteCmd.Parameters.Add("@CutoffTime", SqlDbType.DateTime).Value = cutoffTime;
             await deleteCmd.ExecuteNonQueryAsync();
             return files;
         }

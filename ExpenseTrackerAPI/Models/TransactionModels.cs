@@ -86,7 +86,8 @@ namespace ExpenseTrackerAPI.Models
 
     public class TrashTransactionDto : TransactionDto
     {
-        public DateTime DeletedAt { get; set; }
+        public string DeletedAt { get; set; } = string.Empty;
+        public int RemainingSeconds { get; set; }
         public int RemainingMinutes { get; set; }
     }
 

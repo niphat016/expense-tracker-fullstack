@@ -123,6 +123,7 @@ export interface CreateSavingsGoalRequest {
 
 export interface TrashTransaction extends Transaction {
     deletedAt: string;
+    remainingSeconds: number;
     remainingMinutes: number;
 }
 

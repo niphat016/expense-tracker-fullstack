@@ -823,7 +823,7 @@ import { CoupleComponent } from './couple.component';
 
     <!-- Modal ถังขยะ (กู้คืนรายการภายใน 1 ชั่วโมง) -->
     @if (showTrashModal()) {
-      <div class="sheet-backdrop" (click)="showTrashModal.set(false)">
+      <div class="sheet-backdrop" (click)="closeTrashModal()">
         <div class="sheet-dialog trash-modal-card" (click)="$event.stopPropagation()">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
@@ -831,7 +831,7 @@ import { CoupleComponent } from './couple.component';
               <lucide-icon name="trash-2" [size]="18" [strokeWidth]="2" />
               <span>ถังขยะ (กู้คืนภายใน 1 ชม.)</span>
             </h3>
-            <button type="button" (click)="showTrashModal.set(false)" class="sheet-close" aria-label="ปิด">
+            <button type="button" (click)="closeTrashModal()" class="sheet-close" aria-label="ปิด">
               <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
             </button>
           </div>
@@ -853,7 +853,7 @@ import { CoupleComponent } from './couple.component';
                         {{ item.categoryName }} • {{ item.transType === 'INCOME' ? '+' : '-' }}{{ item.amount | number:'1.2-2' }} ฿
                       </div>
                     </div>
-                    <span class="trash-remaining-badge">เหลือเวลาอีก {{ item.remainingMinutes }} นาที</span>
+                    <span class="trash-remaining-badge">{{ getTrashCountdown(item) }}</span>
                   </div>
                   <div class="trash-item-actions">
                     <button
@@ -1031,7 +1031,9 @@ export class TrackerComponent implements OnInit {
   isLoadingTrash = signal<boolean>(false);
   trashItems = signal<TrashTransaction[]>([]);
   trashActionId = signal<number | null>(null);
+  trashNowMs = signal<number>(Date.now());
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
+  private trashCountdownTimer: ReturnType<typeof setInterval> | null = null;
   private destroyRef = inject(DestroyRef);
   private descriptionInput$ = new Subject<string>();
   private isCategoryManuallySet = false;
@@ -1912,6 +1914,15 @@ export class TrackerComponent implements OnInit {
   openTrashModal() {
     this.showTrashModal.set(true);
     this.isLoadingTrash.set(true);
+    this.trashNowMs.set(Date.now());
+
+    if (this.trashCountdownTimer) {
+      clearInterval(this.trashCountdownTimer);
+    }
+    this.trashCountdownTimer = setInterval(() => {
+      this.trashNowMs.set(Date.now());
+    }, 1000);
+
     this.transactionService.getTrash().subscribe({
       next: (items) => {
         this.trashItems.set(items);
@@ -1922,6 +1933,35 @@ export class TrackerComponent implements OnInit {
         this.isLoadingTrash.set(false);
       }
     });
+  }
+
+  closeTrashModal() {
+    this.showTrashModal.set(false);
+    if (this.trashCountdownTimer) {
+      clearInterval(this.trashCountdownTimer);
+      this.trashCountdownTimer = null;
+    }
+  }
+
+  getTrashCountdown(item: TrashTransaction): string {
+    if (!item.deletedAt) {
+      return `เหลือเวลาอีก ${item.remainingMinutes} นาที`;
+    }
+    const isoUtc = /(?:Z|[+-]\d{2}:\d{2})$/i.test(item.deletedAt)
+      ? item.deletedAt
+      : `${item.deletedAt}Z`;
+    const deletedMs = Date.parse(isoUtc);
+    if (isNaN(deletedMs)) {
+      return `เหลือเวลาอีก ${item.remainingMinutes} นาที`;
+    }
+    const expiresAtMs = deletedMs + 3600 * 1000;
+    const remainingSec = Math.max(0, Math.floor((expiresAtMs - this.trashNowMs()) / 1000));
+    if (remainingSec <= 0) {
+      return 'หมดเวลาแล้ว (กำลังลบ...)';
+    }
+    const mins = Math.floor(remainingSec / 60);
+    const secs = remainingSec % 60;
+    return `เหลือเวลา ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} นาที`;
   }
 
   restoreFromTrash(id: number) {

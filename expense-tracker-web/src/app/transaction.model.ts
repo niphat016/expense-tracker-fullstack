@@ -43,6 +43,9 @@ export interface SlipParseResult {
     slipUrl?: string | null;
     rawText: string;
     engine: string;
+    documentType?: 'transfer_slip' | 'receipt' | string;
+    items?: ReceiptItem[];
+    vatAndService?: number;
 }
 
 export interface Budget {

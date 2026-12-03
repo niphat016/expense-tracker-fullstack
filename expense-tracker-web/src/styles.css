@@ -4666,3 +4666,29 @@ html.dark-theme .roast-skip-btn {
     transform: translateY(0);
   }
 }
+
+.transfer-slip-hint-row {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #F1F5F9;
+  font-size: 12px;
+}
+
+.transfer-slip-pill {
+  color: #475569;
+  font-weight: 600;
+}
+
+html.dark-theme .transfer-slip-hint-row {
+  background: rgba(30, 41, 59, 0.8);
+}
+
+html.dark-theme .transfer-slip-pill {
+  color: #CBD5E1;
+}

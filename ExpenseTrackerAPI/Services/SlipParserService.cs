@@ -799,16 +799,18 @@ Data:
                 ? string.Join("\n", categories.Select(c => $"- categoryId: {c.CategoryID}, name: \"{c.CategoryName}\", type: \"{c.TransType}\""))
                 : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
 
-            var prompt = $@"You are an expert Thai bank transfer slip reader.
-Analyze the payee/recipient name, merchant/shop name, memo/note, and whether money is incoming or outgoing on this Thai bank slip image.
-Return strict JSON with these exact keys:
-- ""type"": string (""รายรับ"" if incoming/received money, or ""รายจ่าย"" if outgoing payment/transfer)
-- ""amount"": number (transfer amount in THB, e.g. 150.00; null if unreadable)
-- ""transDate"": string (transfer date in YYYY-MM-DD Gregorian format; if Thai Buddhist Era year like 2569 or 69 is shown, convert to Gregorian by subtracting 543, e.g. 2569 -> 2026; use today ""{DateTime.Today:yyyy-MM-dd}"" only if unreadable)
-- ""description"": string (concise readable payee/merchant name or memo in Thai/English, e.g. ""โอนให้ นายสมชาย"" or ""Starbucks"" or memo text)
+            var prompt = $@"You are an expert Thai bank transfer slip AND store/restaurant receipt reader.
+Analyze the image and return strict JSON with these exact keys:
+- ""documentType"": string (""transfer_slip"" if it is a bank transfer / PromptPay / TrueMoney slip with only transfer info and NO itemized products; OR ""receipt"" if it is a store/restaurant receipt showing itemized products/food items)
+- ""type"": string (""รายรับ"" if incoming/received money, or ""รายจ่าย"" if outgoing payment/transfer/purchase)
+- ""amount"": number (total transfer or grand total receipt amount in THB, e.g. 150.00; null if unreadable)
+- ""transDate"": string (date in YYYY-MM-DD Gregorian format; if Thai Buddhist Era year like 2569 or 69 is shown, convert to Gregorian by subtracting 543, e.g. 2569 -> 2026; use today ""{DateTime.Today:yyyy-MM-dd}"" only if unreadable)
+- ""description"": string (concise readable payee/merchant/store name or memo in Thai/English, e.g. ""โอนให้ นายสมชาย"" or ""Starbucks"" or ""Shabu"" or memo text)
 - ""paymentMethod"": ""โอนจ่าย""
 - ""categoryId"": integer (choose the best matching categoryId from the list below based on payee, merchant, memo, and type)
-- ""rawText"": string (visible text extracted from the slip)
+- ""items"": array of objects (if documentType == ""receipt"", extract every line item as {{ ""name"": ""item name"", ""qty"": 1, ""price"": 120.00 }}; if documentType == ""transfer_slip"", return empty array [])
+- ""vatAndService"": number (if documentType == ""receipt"", sum of VAT and Service Charge, or 0 if none)
+- ""rawText"": string (visible text extracted from the image)
 
 Available categories:
 {categoryListText}";
@@ -821,7 +823,8 @@ Available categories:
                 disableThinkingOn25: false,
                 cancellationToken);
 
-            using var parsed = JsonDocument.Parse(cleanJson);
+            var sanitizedJson = StripMarkdownCodeFence(cleanJson);
+            using var parsed = JsonDocument.Parse(sanitizedJson);
             var root = parsed.RootElement;
 
             decimal? amount = root.TryGetProperty("amount", out var amtEl) && amtEl.ValueKind == JsonValueKind.Number
@@ -856,6 +859,45 @@ Available categories:
                 ? aiCategoryId
                 : categories.FirstOrDefault(c => c.TransType.Equals(expectedTransType, StringComparison.OrdinalIgnoreCase))?.CategoryID;
 
+            var docTypeRaw = root.TryGetProperty("documentType", out var dtEl) && dtEl.ValueKind == JsonValueKind.String
+                ? dtEl.GetString()?.Trim().ToLowerInvariant()
+                : null;
+
+            var items = new List<ReceiptItemDto>();
+            if (root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var itemEl in itemsEl.EnumerateArray())
+                {
+                    if (itemEl.ValueKind != JsonValueKind.Object) continue;
+                    var itemName = itemEl.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
+                        ? nEl.GetString()?.Trim()
+                        : null;
+                    if (string.IsNullOrWhiteSpace(itemName)) continue;
+
+                    var itemQty = itemEl.TryGetProperty("qty", out var qEl) && qEl.ValueKind == JsonValueKind.Number
+                        ? qEl.GetDecimal()
+                        : 1m;
+                    var itemPrice = itemEl.TryGetProperty("price", out var pEl) && pEl.ValueKind == JsonValueKind.Number
+                        ? pEl.GetDecimal()
+                        : 0m;
+
+                    items.Add(new ReceiptItemDto
+                    {
+                        Name = itemName,
+                        Qty = itemQty > 0 ? itemQty : 1m,
+                        Price = itemPrice >= 0 ? itemPrice : 0m
+                    });
+                }
+            }
+
+            var vatAndService = root.TryGetProperty("vatAndService", out var vatEl) && vatEl.ValueKind == JsonValueKind.Number
+                ? Math.Max(0m, vatEl.GetDecimal())
+                : 0m;
+
+            var normalizedDocType = docTypeRaw == "receipt" && items.Count > 0
+                ? "receipt"
+                : (docTypeRaw == "receipt" ? "receipt" : "transfer_slip");
+
             return new SlipParseResultDto
             {
                 Type = normalizedType,
@@ -865,7 +907,10 @@ Available categories:
                 CategoryId = validCategoryId,
                 PaymentMethod = "โอนจ่าย",
                 RawText = rawText,
-                Engine = $"{usedModel} OCR"
+                Engine = $"{usedModel} OCR",
+                DocumentType = normalizedDocType,
+                Items = normalizedDocType == "receipt" ? items : [],
+                VatAndService = vatAndService
             };
         }
     }

@@ -690,14 +690,32 @@ import { CoupleComponent } from './couple.component';
               }
 
               @if (!editingId() && isSelectedExpenseCategory()) {
-                <button
-                  type="button"
-                  (click)="triggerItemizeReceipt(itemizeInput)"
-                  [disabled]="isItemizing()"
-                  class="btn-itemize-receipt inline-icon-row justify-center">
-                  <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
-                  <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
-                </button>
+                @if (lastDocumentType() === 'transfer_slip') {
+                  <div class="transfer-slip-hint-row">
+                    <span class="transfer-slip-pill inline-icon-row">
+                      <lucide-icon name="file-text" [size]="13" [strokeWidth]="2" />
+                      <span>ตรวจพบสลิปโอนเงิน</span>
+                    </span>
+                    <button
+                      type="button"
+                      (click)="itemizeInput.click()"
+                      [disabled]="isItemizing()"
+                      class="roast-skip-btn inline-icon-row"
+                      style="padding: 0;">
+                      <lucide-icon name="receipt" [size]="13" [strokeWidth]="2" />
+                      <span>แนบใบเสร็จร้านค้าเพื่อแยกรายการ</span>
+                    </button>
+                  </div>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="triggerItemizeReceipt(itemizeInput)"
+                    [disabled]="isItemizing()"
+                    class="btn-itemize-receipt inline-icon-row justify-center">
+                    <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
+                    <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
+                  </button>
+                }
               }
 
               <input
@@ -1102,6 +1120,8 @@ export class TrackerComponent implements OnInit {
   isItemizing = signal<boolean>(false);
   itemizePreviewUrl = signal<string | null>(null);
   lastUploadedReceiptFile = signal<File | null>(null);
+  lastDocumentType = signal<'transfer_slip' | 'receipt' | null>(null);
+  parsedReceiptItems = signal<{ merchant: string; items: ReceiptItem[]; vatAndService: number; grandTotal: number } | null>(null);
   displayedSummary = signal<TransactionSummary>({ totalIncome: 0, totalExpense: 0, netBalance: 0 });
   private summaryRafId: number | null = null;
   itemizedReceipt = signal<{ merchant: string; items: ReceiptItem[]; vatAndService: number; grandTotal: number } | null>(null);
@@ -1748,6 +1768,19 @@ export class TrackerComponent implements OnInit {
         this.aiCategoryStatus.set('done');
         this.lastUploadedReceiptFile.set(file);
 
+        const docType = res.documentType === 'receipt' ? 'receipt' : 'transfer_slip';
+        this.lastDocumentType.set(docType);
+        if (docType === 'receipt' && res.items && res.items.length > 0) {
+          this.parsedReceiptItems.set({
+            merchant: res.description || 'บิล/ใบเสร็จ',
+            items: res.items.map(i => ({ ...i, qty: i.qty || 1, splitMode: 'SPLIT' })),
+            vatAndService: res.vatAndService || 0,
+            grandTotal: res.amount || 0
+          });
+        } else {
+          this.parsedReceiptItems.set(null);
+        }
+
         const base = this.createEmptyForm();
         const resolvedCategoryId = this.resolveCategoryId(res.categoryId, res.type);
         this.sheetItem = {
@@ -1888,6 +1921,8 @@ export class TrackerComponent implements OnInit {
     this.editingOriginalItem.set(null);
     this.itemizedReceipt.set(null);
     this.lastUploadedReceiptFile.set(null);
+    this.lastDocumentType.set(null);
+    this.parsedReceiptItems.set(null);
     this.clearItemizePreview();
     this.slipStatus.set(null);
     this.modalError.set(null);
@@ -1897,8 +1932,16 @@ export class TrackerComponent implements OnInit {
 
   triggerItemizeReceipt(fileInput: HTMLInputElement) {
     if (this.isItemizing()) return;
+    const preParsed = this.parsedReceiptItems();
+    if (preParsed && preParsed.items.length > 0) {
+      this.itemizedReceipt.set({
+        ...preParsed,
+        items: preParsed.items.map(i => ({ ...i }))
+      });
+      return;
+    }
     const existingFile = this.lastUploadedReceiptFile();
-    if (existingFile) {
+    if (existingFile && this.lastDocumentType() !== 'transfer_slip') {
       this.itemizeReceiptFile(existingFile);
     } else {
       fileInput.click();
@@ -1920,35 +1963,36 @@ export class TrackerComponent implements OnInit {
     this.isItemizing.set(true);
     this.modalError.set(null);
 
-    this.transactionService.itemizeReceipt(file).subscribe({
+    this.transactionService.parseSlip(file).subscribe({
       next: (res) => {
         this.isItemizing.set(false);
         this.clearItemizePreview();
-        if (res.error) {
-          this.modalError.set(res.detail ? `${res.error} (${res.detail})` : res.error);
+
+        if (res.documentType !== 'receipt' || !res.items || res.items.length === 0) {
+          this.modalError.set('รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า');
           return;
         }
-        if (res.isTransferSlip) {
-          this.modalError.set(
-            res.message || 'รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า'
-          );
-          return;
-        }
-        const itemsWithMode: ReceiptItem[] = (res.items || []).map(i => ({
+
+        const itemsWithMode: ReceiptItem[] = res.items.map(i => ({
           ...i,
+          qty: i.qty || 1,
           splitMode: 'SPLIT'
         }));
-        this.itemizedReceipt.set({
-          merchant: res.merchant || 'บิล/ใบเสร็จ',
+        const parsedPayload = {
+          merchant: res.description || 'บิล/ใบเสร็จ',
           items: itemsWithMode,
           vatAndService: res.vatAndService || 0,
-          grandTotal: res.grandTotal || 0
-        });
+          grandTotal: res.amount || 0
+        };
+        this.lastDocumentType.set('receipt');
+        this.parsedReceiptItems.set(parsedPayload);
+        this.itemizedReceipt.set(parsedPayload);
+
         if (!this.sheetItem.description?.trim()) {
-          this.sheetItem.description = res.merchant || 'หารบิลใบเสร็จ';
+          this.sheetItem.description = parsedPayload.merchant;
         }
-        if (res.grandTotal > 0) {
-          this.sheetItem.amount = Number(res.grandTotal.toFixed(2));
+        if (res.amount && res.amount > 0) {
+          this.sheetItem.amount = Number(res.amount.toFixed(2));
         }
       },
       error: (err) => {

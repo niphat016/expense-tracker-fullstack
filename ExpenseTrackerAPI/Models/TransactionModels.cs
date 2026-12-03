@@ -55,6 +55,9 @@ namespace ExpenseTrackerAPI.Models
         public string? SlipUrl { get; set; }
         public string RawText { get; set; } = string.Empty;
         public string Engine { get; set; } = string.Empty;
+        public string DocumentType { get; set; } = "transfer_slip";
+        public List<ReceiptItemDto> Items { get; set; } = [];
+        public decimal VatAndService { get; set; }
     }
 
     public class ParseTextRequest

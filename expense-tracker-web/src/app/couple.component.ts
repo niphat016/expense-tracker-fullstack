@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
 import { SignalrService } from './signalr.service';
+import { launchConfetti } from './confetti.util';
 import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
 
 @Component({
@@ -158,7 +159,13 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
             <div class="budget-subtitle">
               อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง
               @if (signalrService.connected()) {
-                <span class="live-dot-badge">Live</span>
+                <span class="live-dot-badge">
+                  <span class="live-ping-wrap" aria-hidden="true">
+                    <span class="live-ping-ring"></span>
+                    <span class="live-ping-dot"></span>
+                  </span>
+                  <span>Live</span>
+                </span>
               }
             </div>
           </div>
@@ -172,7 +179,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
         @if (savingJars().length > 0) {
           <div class="goals-list">
             @for (jar of savingJars(); track jar.jarId) {
-              <div class="goal-item-card jar-anim-card">
+              <div class="goal-item-card jar-anim-card staggered-item" [style.--index]="$index">
                 @if (jarFloats()[jar.jarId]; as fl) {
                   @for (f of [fl]; track f.key) {
                     <div
@@ -650,6 +657,9 @@ export class CoupleComponent implements OnInit {
       const prevAmount = prevMap.get(jar.jarId);
       if (triggerAnim && prevAmount !== undefined && jar.currentAmount !== prevAmount) {
         this.triggerJarEffects(jar.jarId, prevAmount, jar.currentAmount);
+        if (jar.targetAmount > 0 && prevAmount < jar.targetAmount && jar.currentAmount >= jar.targetAmount) {
+          launchConfetti();
+        }
       } else if (displayed[jar.jarId] === undefined || !triggerAnim) {
         displayed[jar.jarId] = jar.currentAmount;
       }
@@ -663,6 +673,9 @@ export class CoupleComponent implements OnInit {
     this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
     if (updated.currentAmount !== oldAmount) {
       this.triggerJarEffects(updated.jarId, oldAmount, updated.currentAmount);
+      if (updated.targetAmount > 0 && oldAmount < updated.targetAmount && updated.currentAmount >= updated.targetAmount) {
+        launchConfetti();
+      }
     } else {
       this.displayedJarAmounts.update(m => ({ ...m, [updated.jarId]: updated.currentAmount }));
     }
@@ -773,6 +786,7 @@ export class CoupleComponent implements OnInit {
       next: () => {
         this.isSettling.set(false);
         this.loadIous();
+        launchConfetti();
       },
       error: () => this.isSettling.set(false)
     });

@@ -4476,3 +4476,193 @@ html.dark-theme .jar-float-delta.negative {
   60% { transform: translateX(-4px) rotate(-2deg); }
   80% { transform: translateX(4px) rotate(2deg); }
 }
+
+/* 5 Micro-interactions: Streak Sparks, Laser Scan, Typewriter, Live Ping, Staggered Entry */
+.streak-badge {
+  position: relative;
+  overflow: visible;
+}
+
+.streak-badge.igniting {
+  animation: streakGlow 1.5s ease-out;
+}
+
+@keyframes streakGlow {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+  25% { transform: scale(1.18); filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.9)); }
+  60% { transform: scale(1.08); filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.7)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
+}
+
+.streak-spark {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #FBBF24;
+  box-shadow: 0 0 6px #F59E0B;
+  pointer-events: none;
+}
+
+.streak-spark.s1 { animation: sparkRise1 1.2s ease-out forwards; }
+.streak-spark.s2 { animation: sparkRise2 1.35s ease-out 0.1s forwards; }
+.streak-spark.s3 { animation: sparkRise3 1.45s ease-out 0.18s forwards; }
+
+@keyframes sparkRise1 {
+  0% { opacity: 1; transform: translate(-6px, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-14px, -26px) scale(0.3); }
+}
+
+@keyframes sparkRise2 {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(2px, -30px) scale(0.2); }
+}
+
+@keyframes sparkRise3 {
+  0% { opacity: 1; transform: translate(6px, 0) scale(0.9); }
+  100% { opacity: 0; transform: translate(14px, -24px) scale(0.3); }
+}
+
+/* AI Receipt Laser Scan Beam */
+.receipt-scan-card {
+  position: relative;
+  margin-top: 10px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #38BDF8;
+  background: #0F172A;
+  max-height: 180px;
+}
+
+.receipt-scan-img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  opacity: 0.75;
+}
+
+.receipt-scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, transparent 0%, #38BDF8 30%, #34D399 70%, transparent 100%);
+  box-shadow: 0 0 14px 4px rgba(56, 189, 248, 0.75);
+  animation: laserScan 1.4s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes laserScan {
+  0% { top: 6%; }
+  100% { top: 90%; }
+}
+
+.receipt-scan-badge {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #E0F2FE;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+/* AI Roast Typewriter & Wiggle */
+.roast-wiggle {
+  animation: roastWiggle 0.6s ease-in-out infinite;
+}
+
+@keyframes roastWiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-10deg) scale(1.1); }
+  75% { transform: rotate(10deg) scale(1.1); }
+}
+
+.roast-cursor {
+  display: inline-block;
+  margin-left: 1px;
+  font-weight: 800;
+  color: #DC2626;
+  animation: cursorBlink 0.7s step-end infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.roast-skip-btn {
+  border: none;
+  background: transparent;
+  padding: 0 0 8px;
+  color: #2563EB;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.dark-theme .roast-skip-btn {
+  color: #60A5FA;
+}
+
+/* Live Sync Heartbeat Ping */
+.live-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.live-ping-wrap {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+}
+
+.live-ping-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #22C55E;
+  animation: livePing 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.live-ping-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16A34A;
+}
+
+@keyframes livePing {
+  0% { transform: scale(1); opacity: 0.8; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
+}
+
+/* Staggered Fade-Up Entry */
+.staggered-item {
+  opacity: 0;
+  transform: translateY(12px);
+  animation: staggeredFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--index, 0) * 40ms);
+}
+
+@keyframes staggeredFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

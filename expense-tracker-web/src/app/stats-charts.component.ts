@@ -116,7 +116,7 @@ const THAI_MONTHS_SHORT = [
         <div class="chart-card-header">
           <div>
             <h3 class="chart-title inline-icon-row">
-              <lucide-icon name="flame" [size]="17" [strokeWidth]="2" />
+              <lucide-icon name="flame" [size]="17" [strokeWidth]="2" [class.roast-wiggle]="isLoadingRoast() || isTypingRoast()" />
               <span>AI เช็กสภาพกระเป๋าตังค์ (7 วันล่าสุด)</span>
             </h3>
             <div class="chart-subtitle">เลือกคาแรกเตอร์แล้วให้ AI วิเคราะห์พฤติกรรมการใช้เงิน</div>
@@ -167,7 +167,14 @@ const THAI_MONTHS_SHORT = [
         @if (roastResult()) {
           <div class="roast-result-box">
             <div class="roast-headline">{{ roastResult()!.headline }}</div>
-            <p class="roast-body">{{ roastResult()!.roastText }}</p>
+            <p class="roast-body">
+              {{ displayedRoastText() }}@if (isTypingRoast()) {<span class="roast-cursor">|</span>}
+            </p>
+            @if (isTypingRoast()) {
+              <button type="button" (click)="skipRoastTypewriter()" class="roast-skip-btn">
+                ข้าม (แสดงข้อความเต็ม)
+              </button>
+            }
 
             <div class="roast-meta-grid">
               <div class="roast-meta-item leak">
@@ -363,8 +370,11 @@ export class StatsChartsComponent {
   roastPersona = signal<'bestie' | 'savage' | 'mom'>('bestie');
   isLoadingRoast = signal<boolean>(false);
   roastResult = signal<SpendingRoast | null>(null);
+  displayedRoastText = signal<string>('');
+  isTypingRoast = signal<boolean>(false);
   roastError = signal<string | null>(null);
   copiedRoast = signal<boolean>(false);
+  private roastTypeTimer: ReturnType<typeof setInterval> | null = null;
   isLoadingInsights = signal<boolean>(false);
   aiInsights = signal<string | null>(null);
   aiError = signal<string | null>(null);
@@ -704,6 +714,7 @@ export class StatsChartsComponent {
       next: (res) => {
         this.roastResult.set(res);
         this.isLoadingRoast.set(false);
+        this.startRoastTypewriter(res.roastText || '');
       },
       error: (err) => {
         this.isLoadingRoast.set(false);
@@ -719,6 +730,45 @@ export class StatsChartsComponent {
         );
       }
     });
+  }
+
+  private startRoastTypewriter(fullText: string) {
+    if (this.roastTypeTimer) {
+      clearInterval(this.roastTypeTimer);
+      this.roastTypeTimer = null;
+    }
+    if (!fullText) {
+      this.displayedRoastText.set('');
+      this.isTypingRoast.set(false);
+      return;
+    }
+    this.displayedRoastText.set('');
+    this.isTypingRoast.set(true);
+    let idx = 0;
+    const totalMs = 1600;
+    const tickMs = 24;
+    const charsPerTick = Math.max(1, Math.ceil(fullText.length / (totalMs / tickMs)));
+
+    this.roastTypeTimer = setInterval(() => {
+      idx = Math.min(fullText.length, idx + charsPerTick);
+      this.displayedRoastText.set(fullText.slice(0, idx));
+      if (idx >= fullText.length) {
+        if (this.roastTypeTimer) {
+          clearInterval(this.roastTypeTimer);
+          this.roastTypeTimer = null;
+        }
+        this.isTypingRoast.set(false);
+      }
+    }, tickMs);
+  }
+
+  skipRoastTypewriter() {
+    if (this.roastTypeTimer) {
+      clearInterval(this.roastTypeTimer);
+      this.roastTypeTimer = null;
+    }
+    this.displayedRoastText.set(this.roastResult()?.roastText || '');
+    this.isTypingRoast.set(false);
   }
 
   async copyRoastText() {

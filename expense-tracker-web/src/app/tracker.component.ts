@@ -60,6 +60,11 @@ import { CoupleComponent } from './couple.component';
             [title]="streakInfo().hasLoggedToday ? 'จดบัญชีต่อเนื่อง ' + streakInfo().count + ' วันติด!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
             <lucide-icon name="flame" [size]="15" [strokeWidth]="2" class="streak-flame" />
             <span>{{ streakInfo().count }}</span>
+            @if (streakIgniting()) {
+              <span class="streak-spark s1" aria-hidden="true"></span>
+              <span class="streak-spark s2" aria-hidden="true"></span>
+              <span class="streak-spark s3" aria-hidden="true"></span>
+            }
           </button>
 
           <button
@@ -139,7 +144,7 @@ import { CoupleComponent } from './couple.component';
           </div>
         } @else {
           <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
-          <section class="balance-card">
+          <section class="balance-card staggered-item" [style.--index]="0">
             <div class="balance-header-row">
               <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
               <button
@@ -150,16 +155,16 @@ import { CoupleComponent } from './couple.component';
                 <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
               </button>
             </div>
-            <div class="balance-main">{{ summary().netBalance | number:'1.2-2' }} ฿</div>
+            <div class="balance-main">{{ displayedSummary().netBalance | number:'1.2-2' }} ฿</div>
 
             <div class="balance-split">
               <div>
                 <div class="balance-sub-label">รายรับรวม</div>
-                <div class="balance-sub-val income">+{{ summary().totalIncome | number:'1.2-2' }} ฿</div>
+                <div class="balance-sub-val income">+{{ displayedSummary().totalIncome | number:'1.2-2' }} ฿</div>
               </div>
               <div>
                 <div class="balance-sub-label">รายจ่ายรวม</div>
-                <div class="balance-sub-val expense">-{{ summary().totalExpense | number:'1.2-2' }} ฿</div>
+                <div class="balance-sub-val expense">-{{ displayedSummary().totalExpense | number:'1.2-2' }} ฿</div>
               </div>
             </div>
           </section>
@@ -697,6 +702,17 @@ import { CoupleComponent } from './couple.component';
                   />
                 </label>
               }
+
+              @if (isItemizing() && itemizePreviewUrl()) {
+                <div class="receipt-scan-card">
+                  <img [src]="itemizePreviewUrl()" alt="กำลังสแกนใบเสร็จ" class="receipt-scan-img" />
+                  <div class="receipt-scan-beam"></div>
+                  <div class="receipt-scan-badge inline-icon-row">
+                    <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
+                    <span>AI กำลังอ่านรายการในบิล...</span>
+                  </div>
+                </div>
+              }
             </div>
 
             @if (itemizedReceipt()) {
@@ -1075,6 +1091,9 @@ export class TrackerComponent implements OnInit {
   isSaving = signal<boolean>(false);
   isUploadingImage = signal<boolean>(false);
   isItemizing = signal<boolean>(false);
+  itemizePreviewUrl = signal<string | null>(null);
+  displayedSummary = signal<TransactionSummary>({ totalIncome: 0, totalExpense: 0, netBalance: 0 });
+  private summaryRafId: number | null = null;
   itemizedReceipt = signal<{ merchant: string; items: ReceiptItem[]; vatAndService: number; grandTotal: number } | null>(null);
   itemizerSummary = computed(() => {
     const rec = this.itemizedReceipt();
@@ -1301,6 +1320,9 @@ export class TrackerComponent implements OnInit {
 
   private triggerStreakIgnite() {
     if (this.streakTimer !== null) clearTimeout(this.streakTimer);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(50);
+    }
     this.streakIgniting.set(false);
     requestAnimationFrame(() => {
       this.streakIgniting.set(true);
@@ -1614,7 +1636,34 @@ export class TrackerComponent implements OnInit {
   loadSummary() {
     this.transactionService.getSummary().subscribe(res => {
       this.summary.set(res);
+      this.animateSummaryCounter(res);
     });
+  }
+
+  private animateSummaryCounter(target: TransactionSummary) {
+    if (this.summaryRafId !== null) {
+      cancelAnimationFrame(this.summaryRafId);
+    }
+    const start = this.displayedSummary();
+    const startTime = performance.now();
+    const duration = 600;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      this.displayedSummary.set({
+        totalIncome: start.totalIncome + (target.totalIncome - start.totalIncome) * eased,
+        totalExpense: start.totalExpense + (target.totalExpense - start.totalExpense) * eased,
+        netBalance: start.netBalance + (target.netBalance - start.netBalance) * eased
+      });
+      if (t < 1) {
+        this.summaryRafId = requestAnimationFrame(tick);
+      } else {
+        this.displayedSummary.set(target);
+        this.summaryRafId = null;
+      }
+    };
+    this.summaryRafId = requestAnimationFrame(tick);
   }
 
   submitQuickAiText() {
@@ -1837,12 +1886,15 @@ export class TrackerComponent implements OnInit {
     input.value = '';
     if (!file || this.isItemizing()) return;
 
+    this.clearItemizePreview();
+    this.itemizePreviewUrl.set(URL.createObjectURL(file));
     this.isItemizing.set(true);
     this.modalError.set(null);
 
     this.transactionService.itemizeReceipt(file).subscribe({
       next: (res) => {
         this.isItemizing.set(false);
+        this.clearItemizePreview();
         const itemsWithMode: ReceiptItem[] = (res.items || []).map(i => ({
           ...i,
           splitMode: 'SPLIT'
@@ -1862,6 +1914,7 @@ export class TrackerComponent implements OnInit {
       },
       error: (err) => {
         this.isItemizing.set(false);
+        this.clearItemizePreview();
         const detail =
           typeof err?.error === 'string'
             ? err.error
@@ -1885,6 +1938,14 @@ export class TrackerComponent implements OnInit {
 
   clearItemizedReceipt() {
     this.itemizedReceipt.set(null);
+  }
+
+  private clearItemizePreview() {
+    const prev = this.itemizePreviewUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+      this.itemizePreviewUrl.set(null);
+    }
   }
 
   submitFormSheet() {

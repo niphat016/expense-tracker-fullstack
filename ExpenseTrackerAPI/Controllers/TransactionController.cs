@@ -133,12 +133,30 @@ namespace ExpenseTrackerAPI.Controllers
         {
             try
             {
-                var result = await _slipParserService.ItemizeReceiptAsync(file, cancellationToken);
+                var targetFile = file ?? (Request.HasFormContentType ? Request.Form.Files.FirstOrDefault() : null);
+                if (targetFile == null || targetFile.Length == 0)
+                {
+                    return Ok(new
+                    {
+                        isTransferSlip = false,
+                        error = "ไม่พบไฟล์รูปภาพ",
+                        detail = (string?)null,
+                        items = Array.Empty<object>()
+                    });
+                }
+
+                var result = await _slipParserService.ItemizeReceiptAsync(targetFile, cancellationToken);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
+                return Ok(new
+                {
+                    isTransferSlip = false,
+                    error = ex.Message,
+                    detail = ex.InnerException?.Message,
+                    items = Array.Empty<object>()
+                });
             }
         }
 

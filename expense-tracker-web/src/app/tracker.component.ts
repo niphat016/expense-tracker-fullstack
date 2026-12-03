@@ -1924,6 +1924,16 @@ export class TrackerComponent implements OnInit {
       next: (res) => {
         this.isItemizing.set(false);
         this.clearItemizePreview();
+        if (res.error) {
+          this.modalError.set(res.detail ? `${res.error} (${res.detail})` : res.error);
+          return;
+        }
+        if (res.isTransferSlip) {
+          this.modalError.set(
+            res.message || 'รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า'
+          );
+          return;
+        }
         const itemsWithMode: ReceiptItem[] = (res.items || []).map(i => ({
           ...i,
           splitMode: 'SPLIT'

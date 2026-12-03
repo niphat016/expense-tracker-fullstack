@@ -149,6 +149,10 @@ export interface ReceiptItem {
 }
 
 export interface ReceiptItemizeResult {
+    isTransferSlip?: boolean;
+    message?: string | null;
+    error?: string | null;
+    detail?: string | null;
     merchant: string;
     items: ReceiptItem[];
     vatAndService: number;

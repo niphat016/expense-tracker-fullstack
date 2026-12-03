@@ -115,6 +115,8 @@ namespace ExpenseTrackerAPI.Models
 
     public class ReceiptItemizeResultDto
     {
+        public bool IsTransferSlip { get; set; }
+        public string? Message { get; set; }
         public string Merchant { get; set; } = string.Empty;
         public List<ReceiptItemDto> Items { get; set; } = [];
         public decimal VatAndService { get; set; }

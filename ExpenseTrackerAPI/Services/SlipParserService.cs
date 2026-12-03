@@ -447,8 +447,17 @@ User input: ""{text.Trim()}""";
             var mimeType = GetMimeType(extension);
 
             const string prompt = @"You are a receipt & bill itemizer AI.
-Extract every line item from the receipt image and return strict JSON ONLY matching this exact schema:
+First, check whether the image is a bank transfer slip (e.g. PromptPay, KBank, SCB, Bangkok Bank, Krungthai, TrueMoney transfer receipt with NO itemized products) OR a store/restaurant receipt.
+
+If it is a bank transfer slip with NO itemized products, return strict JSON ONLY:
 {
+  ""isTransferSlip"": true,
+  ""message"": ""รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า""
+}
+
+If it is a store or restaurant receipt with line items, extract every line item and return strict JSON ONLY:
+{
+  ""isTransferSlip"": false,
   ""merchant"": ""Store or restaurant name (string)"",
   ""items"": [
     { ""name"": ""Item name"", ""qty"": 1, ""price"": 120.00 }
@@ -481,6 +490,14 @@ Rules:
             catch (JsonException ex)
             {
                 throw new ArgumentException($"ไม่สามารถอ่านผลลัพธ์รายการย่อยจาก Gemini AI ได้: {ex.Message}");
+            }
+
+            if (result != null && result.IsTransferSlip)
+            {
+                result.Message = string.IsNullOrWhiteSpace(result.Message)
+                    ? "รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า"
+                    : result.Message.Trim();
+                return result;
             }
 
             if (result == null || result.Items == null || result.Items.Count == 0)

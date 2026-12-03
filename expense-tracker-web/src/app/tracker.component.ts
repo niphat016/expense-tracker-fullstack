@@ -838,6 +838,11 @@ import { CoupleComponent } from './couple.component';
 
           @if (isLoadingTrash()) {
             <div class="budget-empty">กำลังโหลดรายการในถังขยะ...</div>
+          } @else if (trashError()) {
+            <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+              <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ trashError() }}</span>
+            </div>
           } @else if (trashItems().length === 0) {
             <div class="budget-empty">
               ไม่มีรายการในถังขยะ — รายการที่ถูกลบจะถูกเก็บไว้ชั่วคราว 1 ชั่วโมงก่อนลบทิ้งถาวร
@@ -1030,6 +1035,7 @@ export class TrackerComponent implements OnInit {
   showTrashModal = signal<boolean>(false);
   isLoadingTrash = signal<boolean>(false);
   trashItems = signal<TrashTransaction[]>([]);
+  trashError = signal<string | null>(null);
   trashActionId = signal<number | null>(null);
   trashNowMs = signal<number>(Date.now());
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1913,7 +1919,6 @@ export class TrackerComponent implements OnInit {
 
   openTrashModal() {
     this.showTrashModal.set(true);
-    this.isLoadingTrash.set(true);
     this.trashNowMs.set(Date.now());
 
     if (this.trashCountdownTimer) {
@@ -1923,14 +1928,28 @@ export class TrackerComponent implements OnInit {
       this.trashNowMs.set(Date.now());
     }, 1000);
 
+    this.loadTrash();
+  }
+
+  loadTrash() {
+    this.isLoadingTrash.set(true);
+    this.trashError.set(null);
+
     this.transactionService.getTrash().subscribe({
       next: (items) => {
         this.trashItems.set(items);
         this.isLoadingTrash.set(false);
       },
-      error: () => {
-        this.trashItems.set([]);
+      error: (err) => {
         this.isLoadingTrash.set(false);
+        const detail =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || err?.error?.title || err?.message || '';
+        const statusLabel = err?.status ? `${err.status}` : 'Network Error';
+        this.trashError.set(
+          detail ? `โหลดถังขยะไม่สำเร็จ (${statusLabel}): ${detail}` : `โหลดถังขยะไม่สำเร็จ: ${statusLabel}`
+        );
       }
     });
   }

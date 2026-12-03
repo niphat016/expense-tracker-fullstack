@@ -61,15 +61,15 @@ namespace ExpenseTrackerAPI.Controllers
             return Ok(new { message = "บันทึกข้อมูลลง SQL สำเร็จ!" });
         }
 
-        [HttpPut("{id}")]
+        [HttpPut("{id:int}")]
         public async Task<IActionResult> Update(int id, [FromBody] TransactionRequest req)
         {
             await _service.UpdateTransactionAsync(GetCurrentUserId(), id, req);
             return Ok(new { message = "แก้ไขข้อมูลสำเร็จ!" });
         }
 
-        [HttpDelete("{id}")]
-        [HttpDelete("/api/transactions/{id}")]
+        [HttpDelete("{id:int}")]
+        [HttpDelete("/api/transactions/{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
             await _service.DeleteTransactionAsync(GetCurrentUserId(), id);

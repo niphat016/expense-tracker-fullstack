@@ -1,3 +1,4 @@
+using ExpenseTrackerAPI.Hubs;
 using ExpenseTrackerAPI.Middleware;
 using ExpenseTrackerAPI.Repositories;
 using ExpenseTrackerAPI.Services;
@@ -19,6 +20,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
+builder.Services.AddSignalR();
 builder.Services.AddHostedService<TrashCleanupService>();
 
 // จับคู่ใบสัญญา (Interface) กับคลาสทำงานจริงในระบบ Dependency Injection
@@ -27,6 +29,7 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IBudgetRepository, BudgetRepository>();
 builder.Services.AddScoped<ICoupleRepository, CoupleRepository>();
+builder.Services.AddScoped<ISavingJarRepository, SavingJarRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<ISlipParserService, SlipParserService>();
@@ -57,6 +60,19 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtAudience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/couple-sync"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
 
 builder.Services.AddAuthorization();
@@ -70,6 +86,7 @@ var envOrigins = string.IsNullOrWhiteSpace(envOriginsRaw)
 
 var allowedOrigins = configuredOrigins
     .Concat(envOrigins)
+    .Concat(["https://expense-tracker-fullstack-tau.vercel.app", "http://localhost:4200"])
     .Select(o => o.Trim().TrimEnd('/'))
     .Where(o => !string.IsNullOrWhiteSpace(o))
     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -79,8 +96,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowConfiguredOrigins", policy =>
     {
-        // เปิด AllowAnyOrigin ชั่วคราวสำหรับช่วงเริ่ม Deploy บน Cloud (หากต้องการจำกัดโดเมนภายหลังให้ใช้ WithOrigins(allowedOrigins))
-        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader();
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
     });
 });
 
@@ -108,5 +127,6 @@ app.UseCors("AllowConfiguredOrigins");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<CoupleSyncHub>("/hubs/couple-sync");
 
 app.Run();

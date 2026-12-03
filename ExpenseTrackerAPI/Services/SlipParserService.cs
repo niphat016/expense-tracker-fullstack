@@ -429,6 +429,203 @@ User input: ""{text.Trim()}""";
             };
         }
 
+        public async Task<ReceiptItemizeResultDto> ItemizeReceiptAsync(IFormFile? file, CancellationToken cancellationToken = default)
+        {
+            ValidateImageFile(file);
+            var geminiApiKey = ResolveGeminiApiKey();
+
+            using var memoryStream = new MemoryStream();
+            await file!.CopyToAsync(memoryStream, cancellationToken);
+            var bytes = memoryStream.ToArray();
+
+            if (!HasValidImageSignature(bytes))
+            {
+                throw new ArgumentException("ไฟล์ที่อัปโหลดไม่ใช่ไฟล์รูปภาพที่ถูกต้อง");
+            }
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var mimeType = GetMimeType(extension);
+
+            const string prompt = @"You are a receipt & bill itemizer AI.
+Extract every line item from the receipt image and return strict JSON ONLY matching this exact schema:
+{
+  ""merchant"": ""Store or restaurant name (string)"",
+  ""items"": [
+    { ""name"": ""Item name"", ""qty"": 1, ""price"": 120.00 }
+  ],
+  ""vatAndService"": 15.00,
+  ""grandTotal"": 135.00
+}
+Rules:
+- ""price"" must be the total line price for that item (after any item-level discount, before VAT/service charge).
+- ""vatAndService"" is the sum of VAT and Service Charge (0 if none).
+- ""grandTotal"" is the final total payable amount on the receipt.
+- Return pure JSON only, no markdown fences.";
+
+            var (cleanJson, _) = await CallGeminiJsonAsync(
+                prompt,
+                inlineImage: (mimeType, Convert.ToBase64String(bytes)),
+                geminiApiKey,
+                timeoutSeconds: 18,
+                disableThinkingOn25: true,
+                cancellationToken);
+
+            var sanitized = StripMarkdownCodeFence(cleanJson);
+            ReceiptItemizeResultDto? result;
+            try
+            {
+                result = JsonSerializer.Deserialize<ReceiptItemizeResultDto>(
+                    sanitized,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException($"ไม่สามารถอ่านผลลัพธ์รายการย่อยจาก Gemini AI ได้: {ex.Message}");
+            }
+
+            if (result == null || result.Items == null || result.Items.Count == 0)
+            {
+                throw new ArgumentException("ไม่พบรายการสินค้าในใบเสร็จ กรุณาถ่ายภาพให้ชัดขึ้นแล้วลองใหม่");
+            }
+
+            result.Merchant = string.IsNullOrWhiteSpace(result.Merchant) ? "บิล/ใบเสร็จ" : result.Merchant.Trim();
+            foreach (var item in result.Items)
+            {
+                item.Name = string.IsNullOrWhiteSpace(item.Name) ? "รายการ" : item.Name.Trim();
+                if (item.Qty <= 0) item.Qty = 1;
+                if (item.Price < 0) item.Price = 0;
+            }
+            if (result.VatAndService < 0) result.VatAndService = 0;
+            if (result.GrandTotal <= 0)
+            {
+                result.GrandTotal = result.Items.Sum(i => i.Price) + result.VatAndService;
+            }
+
+            return result;
+        }
+
+        public async Task<SpendingRoastResponse> GenerateSpendingRoastAsync(
+            int userId,
+            string? persona,
+            CancellationToken cancellationToken = default)
+        {
+            var normalizedPersona = (persona ?? "bestie").Trim().ToLowerInvariant();
+            if (normalizedPersona is not ("bestie" or "savage" or "mom"))
+            {
+                normalizedPersona = "bestie";
+            }
+
+            var endDate = DateTime.Today;
+            var startDate = endDate.AddDays(-6);
+            var transactions = await _transactionRepository.GetAllAsync(userId, null, null, null, startDate, endDate);
+            var expenses = transactions.Where(t => t.TransType != "INCOME").ToList();
+
+            if (expenses.Count == 0)
+            {
+                return new SpendingRoastResponse
+                {
+                    Headline = "7 วันที่ผ่านมา ยังไม่มีรายจ่ายให้แซวเลย!",
+                    RoastText = "กระเป๋าตังค์ยังนิ่งสนิทตลอด 7 วันล่าสุด ลองจดรายจ่ายสักหน่อยแล้วค่อยกลับมาให้ AI เช็กสภาพให้นะ",
+                    LeakSpot = "ยังไม่มีจุดเงินรั่วไหล",
+                    SavingTip = "เริ่มต้นจดทุกรายจ่ายเล็กๆ เช่น ค่ากาแฟหรือค่าส่งอาหารตั้งแต่วันนี้เลย"
+                };
+            }
+
+            var totalExpense = expenses.Sum(e => e.Amount);
+            var byCategory = expenses
+                .GroupBy(e => e.CategoryName)
+                .Select(g => new { Category = g.Key, Total = g.Sum(x => x.Amount), Count = g.Count() })
+                .OrderByDescending(g => g.Total)
+                .ToList();
+
+            var categorySummary = string.Join("\n", byCategory.Select(c =>
+                $"- {c.Category}: {c.Total:N2} บาท ({c.Count} ครั้ง)"));
+
+            var topDay = expenses
+                .GroupBy(e => e.TransDate)
+                .Select(g => new { Date = g.Key, Total = g.Sum(x => x.Amount), Count = g.Count() })
+                .OrderByDescending(g => g.Total)
+                .FirstOrDefault();
+
+            var notableItems = string.Join(", ", expenses
+                .OrderByDescending(e => e.Amount)
+                .Take(6)
+                .Select(e => $"{(string.IsNullOrWhiteSpace(e.Description) ? e.CategoryName : e.Description)} {e.Amount:N0}฿ ({e.PaymentMethod})"));
+
+            var personaInstruction = normalizedPersona switch
+            {
+                "savage" => "Persona: 'savage' — นักวิเคราะห์การเงินสายโหด ปากแจ๋ว กวนๆ จิกกัดพฤติกรรมการกิน/ช้อปแบบตลกๆ แต่ข้อมูลแม่นยำ (ห้ามหยาบคายเกินงาม)",
+                "mom" => "Persona: 'mom' — ฟีลแม่บ่นลูกเรื่องใช้เงิน อบอุ่น แฝงความห่วงใย เช่น 'ลูกเอ๊ย...' 'แม่บอกแล้วใช่ไหม...'",
+                _ => "Persona: 'bestie' — เพื่อนสนิทสายเตือนสติ คุยเป็นกันเอง สนุกสนาน ให้กำลังใจแต่เตือนจุดที่ฟุ่มเฟือยตรงๆ"
+            };
+
+            var geminiApiKey = ResolveGeminiApiKey();
+            var prompt = $@"You are a Thai personal finance commentator.
+{personaInstruction}
+
+Analyze the user's last 7 days of expenses ({startDate:yyyy-MM-dd} to {endDate:yyyy-MM-dd}) and return strict JSON ONLY (no markdown, no emojis):
+{{
+  ""headline"": ""พาดหัวจี๊ดๆ 1 ประโยคสั้นๆ"",
+  ""roastText"": ""เนื้อหาวิเคราะห์ 3-4 ประโยคภาษาไทยธรรมชาติ ตามคาแรกเตอร์ที่กำหนด"",
+  ""leakSpot"": ""จุดเงินรั่วไหลหลัก 1 วลีสั้นๆ"",
+  ""savingTip"": ""คำแนะนำที่ทำได้จริงทันที 1 ข้อ""
+}}
+
+Data:
+- Total 7-day expense: {totalExpense:N2} THB ({expenses.Count} items)
+- Peak spending day: {topDay?.Date} ({topDay?.Total:N2} THB, {topDay?.Count} items)
+- Breakdown by category:
+{categorySummary}
+- Top notable expenses: {notableItems}";
+
+            var (cleanJson, _) = await CallGeminiJsonAsync(
+                prompt,
+                inlineImage: null,
+                geminiApiKey,
+                timeoutSeconds: 12,
+                disableThinkingOn25: true,
+                cancellationToken);
+
+            var sanitized = StripMarkdownCodeFence(cleanJson);
+            SpendingRoastResponse? result;
+            try
+            {
+                result = JsonSerializer.Deserialize<SpendingRoastResponse>(
+                    sanitized,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException($"ไม่สามารถอ่านผลลัพธ์การวิเคราะห์จาก AI ได้: {ex.Message}");
+            }
+
+            return result ?? new SpendingRoastResponse
+            {
+                Headline = "สรุปการใช้เงิน 7 วันล่าสุด",
+                RoastText = $"สัปดาห์นี้ใช้จ่ายไปทั้งหมด {totalExpense:N2} บาท",
+                LeakSpot = byCategory.FirstOrDefault()?.Category ?? "ค่าใช้จ่ายทั่วไป",
+                SavingTip = "ลองตั้งงบรายสัปดาห์สำหรับหมวดที่ใช้บ่อยที่สุด"
+            };
+        }
+
+        private static string StripMarkdownCodeFence(string raw)
+        {
+            var sanitized = raw.Trim();
+            if (sanitized.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
+            {
+                sanitized = sanitized[7..].Trim();
+            }
+            else if (sanitized.StartsWith("```", StringComparison.Ordinal))
+            {
+                sanitized = sanitized[3..].Trim();
+            }
+            if (sanitized.EndsWith("```", StringComparison.Ordinal))
+            {
+                sanitized = sanitized[..^3].Trim();
+            }
+            return sanitized;
+        }
+
         private string ResolveGeminiApiKey()
         {
             var geminiApiKey = _configuration["Ocr:GeminiApiKey"];

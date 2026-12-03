@@ -125,6 +125,30 @@ namespace ExpenseTrackerAPI.Controllers
             return Ok(result);
         }
 
+        [HttpPost("itemize-receipt")]
+        [HttpPost("/api/transactions/itemize-receipt")]
+        public async Task<IActionResult> ItemizeReceipt(IFormFile? file, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await _slipParserService.ItemizeReceiptAsync(file, cancellationToken);
+                return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (HttpRequestException ex)
+            {
+                var statusCode = (int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway);
+                return StatusCode(statusCode, new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการแกะรายการย่อย: {ex.Message}" });
+            }
+        }
+
         [HttpPost("/api/transactions/parse-text")]
         public async Task<IActionResult> ParseText([FromBody] ParseTextRequest? req, CancellationToken cancellationToken)
         {

@@ -105,4 +105,32 @@ namespace ExpenseTrackerAPI.Models
         public string SummaryText { get; set; } = string.Empty;
         public string HtmlBody { get; set; } = string.Empty;
     }
+
+    public class ReceiptItemDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public decimal Qty { get; set; } = 1;
+        public decimal Price { get; set; }
+    }
+
+    public class ReceiptItemizeResultDto
+    {
+        public string Merchant { get; set; } = string.Empty;
+        public List<ReceiptItemDto> Items { get; set; } = [];
+        public decimal VatAndService { get; set; }
+        public decimal GrandTotal { get; set; }
+    }
+
+    public class SpendingRoastRequest
+    {
+        public string Persona { get; set; } = "bestie";
+    }
+
+    public class SpendingRoastResponse
+    {
+        public string Headline { get; set; } = string.Empty;
+        public string RoastText { get; set; } = string.Empty;
+        public string LeakSpot { get; set; } = string.Empty;
+        public string SavingTip { get; set; } = string.Empty;
+    }
 }

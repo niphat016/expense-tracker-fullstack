@@ -23,7 +23,7 @@ import {
   LinearScale,
   Tooltip
 } from 'chart.js';
-import { Transaction, WeeklyDigest } from './transaction.model';
+import { Transaction, WeeklyDigest, SpendingRoast } from './transaction.model';
 import { TransactionService } from './transaction.service';
 import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
 
@@ -107,6 +107,87 @@ const THAI_MONTHS_SHORT = [
           <div class="slip-status error inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
             <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
             <span>{{ aiError() }}</span>
+          </div>
+        }
+      </section>
+
+      <!-- AI เช็กสภาพกระเป๋าตังค์ (7 วันล่าสุด) -->
+      <section class="chart-card roast-card">
+        <div class="chart-card-header">
+          <div>
+            <h3 class="chart-title inline-icon-row">
+              <lucide-icon name="flame" [size]="17" [strokeWidth]="2" />
+              <span>AI เช็กสภาพกระเป๋าตังค์ (7 วันล่าสุด)</span>
+            </h3>
+            <div class="chart-subtitle">เลือกคาแรกเตอร์แล้วให้ AI วิเคราะห์พฤติกรรมการใช้เงิน</div>
+          </div>
+        </div>
+
+        <div class="roast-persona-row">
+          <button
+            type="button"
+            (click)="roastPersona.set('bestie')"
+            class="roast-chip"
+            [class.active]="roastPersona() === 'bestie'">
+            เพื่อนสนิทเตือนสติ
+          </button>
+          <button
+            type="button"
+            (click)="roastPersona.set('savage')"
+            class="roast-chip"
+            [class.active]="roastPersona() === 'savage'">
+            สายโหดจิกกัด
+          </button>
+          <button
+            type="button"
+            (click)="roastPersona.set('mom')"
+            class="roast-chip"
+            [class.active]="roastPersona() === 'mom'">
+            ฟีลแม่บ่น
+          </button>
+        </div>
+
+        <button
+          type="button"
+          (click)="requestSpendingRoast()"
+          [disabled]="isLoadingRoast()"
+          class="ai-insights-btn inline-icon-row"
+          style="margin-top: 10px;">
+          <lucide-icon [name]="isLoadingRoast() ? 'refresh-cw' : 'sparkles'" [size]="15" [strokeWidth]="2" [class.spinning]="isLoadingRoast()" />
+          <span>{{ isLoadingRoast() ? 'กำลังวิเคราะห์...' : 'ให้ AI วิเคราะห์เลย' }}</span>
+        </button>
+
+        @if (roastError()) {
+          <div class="slip-status error inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
+            <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+            <span>{{ roastError() }}</span>
+          </div>
+        }
+
+        @if (roastResult()) {
+          <div class="roast-result-box">
+            <div class="roast-headline">{{ roastResult()!.headline }}</div>
+            <p class="roast-body">{{ roastResult()!.roastText }}</p>
+
+            <div class="roast-meta-grid">
+              <div class="roast-meta-item leak">
+                <span>จุดเงินรั่วไหลหลัก</span>
+                <strong>{{ roastResult()!.leakSpot }}</strong>
+              </div>
+              <div class="roast-meta-item tip">
+                <span>คำแนะนำที่ทำได้จริง</span>
+                <strong>{{ roastResult()!.savingTip }}</strong>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              (click)="copyRoastText()"
+              class="btn-export-csv inline-icon-row"
+              style="width: 100%; margin-top: 10px;">
+              <lucide-icon [name]="copiedRoast() ? 'check' : 'copy'" [size]="14" [strokeWidth]="2" />
+              <span>{{ copiedRoast() ? 'คัดลอกข้อความแล้ว' : 'คัดลอกข้อความไปอวดแฟน' }}</span>
+            </button>
           </div>
         }
       </section>
@@ -279,6 +360,11 @@ export class StatsChartsComponent {
   digestError = signal<string | null>(null);
   weeklyDigest = signal<WeeklyDigest | null>(null);
   copiedDigest = signal<boolean>(false);
+  roastPersona = signal<'bestie' | 'savage' | 'mom'>('bestie');
+  isLoadingRoast = signal<boolean>(false);
+  roastResult = signal<SpendingRoast | null>(null);
+  roastError = signal<string | null>(null);
+  copiedRoast = signal<boolean>(false);
   isLoadingInsights = signal<boolean>(false);
   aiInsights = signal<string | null>(null);
   aiError = signal<string | null>(null);
@@ -603,6 +689,37 @@ export class StatsChartsComponent {
       await navigator.clipboard.writeText(text);
       this.copiedDigest.set(true);
       setTimeout(() => this.copiedDigest.set(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+
+  requestSpendingRoast() {
+    if (this.isLoadingRoast()) return;
+    this.isLoadingRoast.set(true);
+    this.roastError.set(null);
+    this.copiedRoast.set(false);
+
+    this.transactionService.getSpendingRoast(this.roastPersona()).subscribe({
+      next: (res) => {
+        this.roastResult.set(res);
+        this.isLoadingRoast.set(false);
+      },
+      error: (err) => {
+        this.isLoadingRoast.set(false);
+        this.roastError.set(err.error?.message || 'ไม่สามารถวิเคราะห์พฤติกรรมการใช้เงินได้');
+      }
+    });
+  }
+
+  async copyRoastText() {
+    const r = this.roastResult();
+    if (!r) return;
+    const text = `${r.headline}\n\n${r.roastText}\n\nจุดเงินรั่วไหล: ${r.leakSpot}\nคำแนะนำ: ${r.savingTip}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedRoast.set(true);
+      setTimeout(() => this.copiedRoast.set(false), 2000);
     } catch {
       // Ignore clipboard failure
     }

@@ -18,7 +18,11 @@ import {
     SavingsGoal,
     CreateSavingsGoalRequest,
     TrashTransaction,
-    WeeklyDigest
+    WeeklyDigest,
+    ReceiptItemizeResult,
+    SpendingRoast,
+    SavingJar,
+    CreateSavingJarRequest
 } from './transaction.model';
 
 @Injectable({
@@ -89,6 +93,32 @@ export class TransactionService {
 
     getWeeklyDigest(): Observable<WeeklyDigest> {
         return this.http.get<WeeklyDigest>(`${this.baseUrl}/reports/weekly-digest`);
+    }
+
+    itemizeReceipt(file: File): Observable<ReceiptItemizeResult> {
+        const formData = new FormData();
+        formData.append('file', file);
+        return this.http.post<ReceiptItemizeResult>(`${this.apiUrl}/itemize-receipt`, formData);
+    }
+
+    getSpendingRoast(persona: 'bestie' | 'savage' | 'mom'): Observable<SpendingRoast> {
+        return this.http.post<SpendingRoast>(`${this.baseUrl}/ai/spending-roast`, { persona });
+    }
+
+    getSavingJars(): Observable<SavingJar[]> {
+        return this.http.get<SavingJar[]>(`${this.baseUrl}/saving-jars`);
+    }
+
+    createSavingJar(data: CreateSavingJarRequest): Observable<SavingJar> {
+        return this.http.post<SavingJar>(`${this.baseUrl}/saving-jars`, data);
+    }
+
+    depositSavingJar(jarId: number, amount: number): Observable<SavingJar> {
+        return this.http.post<SavingJar>(`${this.baseUrl}/saving-jars/${jarId}/deposit`, { amount });
+    }
+
+    deleteSavingJar(jarId: number): Observable<any> {
+        return this.http.delete(`${this.baseUrl}/saving-jars/${jarId}`);
     }
 
     parseSlip(file: File): Observable<SlipParseResult> {

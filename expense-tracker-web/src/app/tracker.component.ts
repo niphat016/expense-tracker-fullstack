@@ -5,7 +5,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
-import { Category, CoupleStatus, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
+import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
+import { SignalrService } from './signalr.service';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
@@ -682,7 +683,59 @@ import { CoupleComponent } from './couple.component';
                   />
                 </label>
               }
+
+              @if (!editingId() && isSelectedExpenseCategory()) {
+                <label class="btn-itemize-receipt inline-icon-row justify-center" [class.disabled]="isItemizing()">
+                  <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
+                  <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    (change)="onItemizeReceiptSelected($event)"
+                    [disabled]="isItemizing()"
+                    style="display: none;"
+                  />
+                </label>
+              }
             </div>
+
+            @if (itemizedReceipt()) {
+              <div class="receipt-itemizer-box">
+                <div class="receipt-itemizer-head">
+                  <div>
+                    <strong>{{ itemizedReceipt()!.merchant }}</strong>
+                    <div class="receipt-itemizer-sub">
+                      VAT/Service: {{ itemizedReceipt()!.vatAndService | number:'1.2-2' }} ฿ • รวม {{ itemizedReceipt()!.grandTotal | number:'1.2-2' }} ฿
+                    </div>
+                  </div>
+                  <button type="button" (click)="clearItemizedReceipt()" class="sheet-close" aria-label="ปิดรายการย่อย">
+                    <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
+                  </button>
+                </div>
+
+                <div class="receipt-items-list">
+                  @for (ri of itemizedReceipt()!.items; track $index) {
+                    <div class="receipt-item-row">
+                      <div class="receipt-item-main">
+                        <span class="receipt-item-name">{{ ri.name }} <small>x{{ ri.qty }}</small></span>
+                        <strong class="receipt-item-price">{{ ri.price | number:'1.2-2' }} ฿</strong>
+                      </div>
+                      <div class="receipt-split-pills">
+                        <button type="button" (click)="setItemSplitMode($index, 'ME')" [class.active]="ri.splitMode === 'ME'">ของฉัน</button>
+                        <button type="button" (click)="setItemSplitMode($index, 'PARTNER')" [class.active]="ri.splitMode === 'PARTNER'">ของแฟน</button>
+                        <button type="button" (click)="setItemSplitMode($index, 'SPLIT')" [class.active]="ri.splitMode === 'SPLIT'">หารครึ่ง</button>
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                <div class="receipt-itemizer-summary">
+                  <div><span>ยอดจ่ายรวม</span><strong>{{ itemizerSummary().grandTotal | number:'1.2-2' }} ฿</strong></div>
+                  <div><span>ส่วนของฉัน</span><strong>{{ itemizerSummary().myTotal | number:'1.2-2' }} ฿</strong></div>
+                  <div><span>แฟนต้องจ่ายคืน (IOU)</span><strong class="fs-income">+{{ itemizerSummary().partnerOwed | number:'1.2-2' }} ฿</strong></div>
+                </div>
+              </div>
+            }
 
             @if (sheetItem.slipUrl) {
               <div class="sheet-field">
@@ -889,6 +942,7 @@ import { CoupleComponent } from './couple.component';
 })
 export class TrackerComponent implements OnInit {
   private transactionService = inject(TransactionService);
+  private signalrService = inject(SignalrService);
   authService = inject(AuthService);
 
   transactions = signal<Transaction[]>([]);
@@ -1020,6 +1074,35 @@ export class TrackerComponent implements OnInit {
   sheetItem: TransactionRequest = this.createEmptyForm();
   isSaving = signal<boolean>(false);
   isUploadingImage = signal<boolean>(false);
+  isItemizing = signal<boolean>(false);
+  itemizedReceipt = signal<{ merchant: string; items: ReceiptItem[]; vatAndService: number; grandTotal: number } | null>(null);
+  itemizerSummary = computed(() => {
+    const rec = this.itemizedReceipt();
+    if (!rec) return { grandTotal: 0, myTotal: 0, partnerOwed: 0 };
+    let mySub = 0;
+    let partnerSub = 0;
+    for (const item of rec.items) {
+      if (item.splitMode === 'PARTNER') {
+        partnerSub += item.price;
+      } else if (item.splitMode === 'SPLIT') {
+        mySub += item.price / 2;
+        partnerSub += item.price / 2;
+      } else {
+        mySub += item.price;
+      }
+    }
+    const itemsTotal = mySub + partnerSub;
+    const vat = rec.vatAndService || 0;
+    const myVat = itemsTotal > 0 ? (mySub / itemsTotal) * vat : vat / 2;
+    const partnerVat = itemsTotal > 0 ? (partnerSub / itemsTotal) * vat : vat / 2;
+    const myTotal = Number((mySub + myVat).toFixed(2));
+    const partnerOwed = Number((partnerSub + partnerVat).toFixed(2));
+    return {
+      grandTotal: Number((rec.grandTotal || myTotal + partnerOwed).toFixed(2)),
+      myTotal,
+      partnerOwed
+    };
+  });
   modalError = signal<string | null>(null);
   descError = signal<boolean>(false);
   amountError = signal<boolean>(false);
@@ -1109,6 +1192,7 @@ export class TrackerComponent implements OnInit {
     this.loadData();
     this.loadSummary();
     this.loadCoupleStatus();
+    this.signalrService.start();
 
     this.descriptionInput$
       .pipe(
@@ -1736,14 +1820,62 @@ export class TrackerComponent implements OnInit {
   }
 
   closeFormSheet() {
-    if (this.isSaving() || this.isUploadingImage()) return;
+    if (this.isSaving() || this.isUploadingImage() || this.isItemizing()) return;
     this.showFormSheet.set(false);
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
+    this.itemizedReceipt.set(null);
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);
     this.amountError.set(false);
+  }
+
+  onItemizeReceiptSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.isItemizing()) return;
+
+    this.isItemizing.set(true);
+    this.modalError.set(null);
+
+    this.transactionService.itemizeReceipt(file).subscribe({
+      next: (res) => {
+        this.isItemizing.set(false);
+        const itemsWithMode: ReceiptItem[] = (res.items || []).map(i => ({
+          ...i,
+          splitMode: 'SPLIT'
+        }));
+        this.itemizedReceipt.set({
+          merchant: res.merchant || 'บิล/ใบเสร็จ',
+          items: itemsWithMode,
+          vatAndService: res.vatAndService || 0,
+          grandTotal: res.grandTotal || 0
+        });
+        if (!this.sheetItem.description?.trim()) {
+          this.sheetItem.description = res.merchant || 'หารบิลใบเสร็จ';
+        }
+        if (res.grandTotal > 0) {
+          this.sheetItem.amount = Number(res.grandTotal.toFixed(2));
+        }
+      },
+      error: (err) => {
+        this.isItemizing.set(false);
+        this.modalError.set(err.error?.message || 'ไม่สามารถแกะรายการย่อยจากใบเสร็จได้');
+      }
+    });
+  }
+
+  setItemSplitMode(index: number, mode: 'ME' | 'PARTNER' | 'SPLIT') {
+    const current = this.itemizedReceipt();
+    if (!current) return;
+    const updated = current.items.map((item, idx) => (idx === index ? { ...item, splitMode: mode } : item));
+    this.itemizedReceipt.set({ ...current, items: updated });
+  }
+
+  clearItemizedReceipt() {
+    this.itemizedReceipt.set(null);
   }
 
   submitFormSheet() {
@@ -1791,11 +1923,21 @@ export class TrackerComponent implements OnInit {
     const wasLoggedTodayBeforeSave = this.streakInfo().hasLoggedToday;
     const todayKey = this.formatDateKey(new Date());
 
-    const shouldSplitWithPartner = currentId === null && this.splitWithPartner() && this.coupleStatus()?.isLinked && animType === 'รายจ่าย';
+    const itemized = this.itemizedReceipt();
+    const itemizedPartnerOwed = itemized ? this.itemizerSummary().partnerOwed : 0;
+    const shouldCreateItemizedIou = currentId === null && itemized !== null && itemizedPartnerOwed > 0 && this.coupleStatus()?.isLinked && animType === 'รายจ่าย';
+    const shouldSplitWithPartner = !shouldCreateItemizedIou && currentId === null && this.splitWithPartner() && this.coupleStatus()?.isLinked && animType === 'รายจ่าย';
 
     request$.subscribe({
       next: () => {
-        if (shouldSplitWithPartner) {
+        if (shouldCreateItemizedIou) {
+          this.transactionService.createCoupleIou({
+            description: payload.description,
+            totalAmount: savedAmount,
+            splitAmount: itemizedPartnerOwed,
+            iouDate: payload.transDate
+          }).subscribe();
+        } else if (shouldSplitWithPartner) {
           this.transactionService.createCoupleIou({
             description: payload.description,
             totalAmount: savedAmount,

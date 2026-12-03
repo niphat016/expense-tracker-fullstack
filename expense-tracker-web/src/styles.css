@@ -3974,3 +3974,316 @@ html.dark-theme .btn-weekly-digest {
   border-color: #334155;
   color: #F8FAFC;
 }
+
+/* AI Receipt Itemizer */
+.btn-itemize-receipt {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #C7D2FE;
+  background: #EEF2FF;
+  color: #4338CA;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-itemize-receipt.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.receipt-itemizer-box {
+  border: 1px solid #C7D2FE;
+  background: #F8FAFC;
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.receipt-itemizer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.receipt-itemizer-sub {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.receipt-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.receipt-item-row {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.receipt-item-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.receipt-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receipt-item-name small {
+  color: #64748B;
+}
+
+.receipt-split-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.receipt-split-pills button {
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.receipt-split-pills button.active {
+  background: #2563EB;
+  border-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.receipt-itemizer-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #CBD5E1;
+  font-size: 11px;
+  color: #64748B;
+}
+
+.receipt-itemizer-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.receipt-itemizer-summary strong {
+  font-size: 13px;
+  color: #0F172A;
+}
+
+/* AI Spending Roast */
+.roast-persona-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.roast-chip {
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.roast-chip.active {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #DC2626;
+}
+
+.roast-result-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #FECACA;
+  background: #FFF5F5;
+}
+
+.roast-headline {
+  font-size: 15px;
+  font-weight: 800;
+  color: #B91C1C;
+  margin-bottom: 6px;
+}
+
+.roast-body {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.roast-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.roast-meta-item {
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #64748B;
+}
+
+.roast-meta-item strong {
+  font-size: 12px;
+  color: #0F172A;
+}
+
+/* Shared Saving Jars & SignalR Live Sync */
+.live-sync-toast {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+}
+
+.live-dot-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #15803D;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.jar-quick-btns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.jar-quick-chip {
+  border: 1px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.jar-quick-chip.custom {
+  border-color: #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+}
+
+.jar-logs-list {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jar-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #64748B;
+}
+
+html.dark-theme .btn-itemize-receipt {
+  background: rgba(79, 70, 229, 0.18);
+  border-color: rgba(129, 140, 248, 0.35);
+  color: #C7D2FE;
+}
+
+html.dark-theme .receipt-itemizer-box,
+html.dark-theme .receipt-item-row,
+html.dark-theme .roast-meta-item {
+  background: #0F172A;
+  border-color: #334155;
+}
+
+html.dark-theme .receipt-item-name,
+html.dark-theme .receipt-itemizer-summary strong,
+html.dark-theme .roast-meta-item strong {
+  color: #F8FAFC;
+}
+
+html.dark-theme .receipt-split-pills button,
+html.dark-theme .roast-chip,
+html.dark-theme .jar-quick-chip.custom {
+  background: #1E293B;
+  border-color: #334155;
+  color: #CBD5E1;
+}
+
+html.dark-theme .roast-chip.active {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #FCA5A5;
+}
+
+html.dark-theme .roast-result-box {
+  background: rgba(127, 29, 29, 0.22);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+html.dark-theme .roast-headline {
+  color: #FCA5A5;
+}
+
+html.dark-theme .roast-body,
+html.dark-theme .jar-log-row {
+  color: #CBD5E1;
+}
+
+html.dark-theme .jar-quick-chip {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #93C5FD;
+}
+
+html.dark-theme .jar-logs-list {
+  border-top-color: #334155;
+}

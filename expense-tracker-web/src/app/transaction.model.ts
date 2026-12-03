@@ -140,3 +140,51 @@ export interface WeeklyDigest {
     summaryText: string;
     htmlBody: string;
 }
+
+export interface ReceiptItem {
+    name: string;
+    qty: number;
+    price: number;
+    splitMode?: 'ME' | 'PARTNER' | 'SPLIT';
+}
+
+export interface ReceiptItemizeResult {
+    merchant: string;
+    items: ReceiptItem[];
+    vatAndService: number;
+    grandTotal: number;
+}
+
+export interface SpendingRoast {
+    headline: string;
+    roastText: string;
+    leakSpot: string;
+    savingTip: string;
+}
+
+export interface SavingJarLog {
+    logId: number;
+    jarId: number;
+    userId: number;
+    username: string;
+    amount: number;
+    createdAt: string;
+}
+
+export interface SavingJar {
+    jarId: number;
+    userId: number;
+    partnerUserId: number | null;
+    title: string;
+    targetAmount: number;
+    currentAmount: number;
+    icon: string;
+    logs: SavingJarLog[];
+}
+
+export interface CreateSavingJarRequest {
+    title: string;
+    targetAmount: number;
+    icon: string;
+    partnerUserID?: number | null;
+}

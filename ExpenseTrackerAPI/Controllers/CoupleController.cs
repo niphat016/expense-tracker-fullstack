@@ -1,8 +1,10 @@
+using ExpenseTrackerAPI.Hubs;
 using ExpenseTrackerAPI.Models;
 using ExpenseTrackerAPI.Repositories;
 using ExpenseTrackerAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using System.Security.Claims;
 
 namespace ExpenseTrackerAPI.Controllers
@@ -14,11 +16,16 @@ namespace ExpenseTrackerAPI.Controllers
     {
         private readonly ICoupleRepository _coupleRepository;
         private readonly ISlipParserService _slipParserService;
+        private readonly IHubContext<CoupleSyncHub> _hubContext;
 
-        public CoupleController(ICoupleRepository coupleRepository, ISlipParserService slipParserService)
+        public CoupleController(
+            ICoupleRepository coupleRepository,
+            ISlipParserService slipParserService,
+            IHubContext<CoupleSyncHub> hubContext)
         {
             _coupleRepository = coupleRepository;
             _slipParserService = slipParserService;
+            _hubContext = hubContext;
         }
 
         private int GetCurrentUserId()
@@ -86,7 +93,18 @@ namespace ExpenseTrackerAPI.Controllers
         {
             try
             {
-                await _coupleRepository.CreateIouAsync(GetCurrentUserId(), req);
+                var userId = GetCurrentUserId();
+                await _coupleRepository.CreateIouAsync(userId, req);
+                var status = await _coupleRepository.GetOrCreateStatusAsync(userId);
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, status.PartnerUserId, new
+                {
+                    type = "IOU_CREATED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    amount = req.SplitAmount,
+                    message = $"{actorName} เพิ่มรายการหาร \"{req.Description}\" ({req.SplitAmount:N0} ฿)"
+                });
                 return Ok(new { message = "บันทึกรายการสำรองจ่ายเรียบร้อยแล้ว" });
             }
             catch (ArgumentException ex)
@@ -104,7 +122,17 @@ namespace ExpenseTrackerAPI.Controllers
         {
             try
             {
-                await _coupleRepository.SettleAllIousAsync(GetCurrentUserId());
+                var userId = GetCurrentUserId();
+                await _coupleRepository.SettleAllIousAsync(userId);
+                var status = await _coupleRepository.GetOrCreateStatusAsync(userId);
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, status.PartnerUserId, new
+                {
+                    type = "IOU_SETTLED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    message = $"{actorName} เคลียร์ยอดค้างทั้งหมดแล้ว"
+                });
                 return Ok(new { message = "เคลียร์ยอดค้างทั้งหมดเรียบร้อยแล้ว" });
             }
             catch (Exception ex)

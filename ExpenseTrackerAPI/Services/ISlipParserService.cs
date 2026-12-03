@@ -13,5 +13,7 @@ namespace ExpenseTrackerAPI.Services
             List<SavingsGoalDto> goals,
             CancellationToken cancellationToken = default);
         Task<AiInsightsResponse> GenerateMonthlyInsightsAsync(int userId, int month, int year, CancellationToken cancellationToken = default);
+        Task<ReceiptItemizeResultDto> ItemizeReceiptAsync(IFormFile? file, CancellationToken cancellationToken = default);
+        Task<SpendingRoastResponse> GenerateSpendingRoastAsync(int userId, string? persona, CancellationToken cancellationToken = default);
     }
 }

@@ -1,9 +1,11 @@
-import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
-import { CoupleIouSummary, CoupleStatus, SavingsGoal } from './transaction.model';
+import { SignalrService } from './signalr.service';
+import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transaction.model';
 
 @Component({
   selector: 'app-couple',
@@ -11,6 +13,13 @@ import { CoupleIouSummary, CoupleStatus, SavingsGoal } from './transaction.model
   imports: [CommonModule, FormsModule, LucideAngularModule],
   template: `
     <div class="couple-stack">
+      @if (liveSyncToast()) {
+        <div class="live-sync-toast inline-icon-row">
+          <lucide-icon name="sparkles" [size]="15" [strokeWidth]="2" class="shrink-0" />
+          <span>{{ liveSyncToast() }}</span>
+        </div>
+      }
+
       <!-- กรณียังไม่ได้จับคู่บัญชี -->
       @if (status() && !status()!.isLinked) {
         <section class="couple-card">
@@ -137,6 +146,84 @@ import { CoupleIouSummary, CoupleStatus, SavingsGoal } from './transaction.model
           }
         </section>
       }
+
+      <!-- ส่วนที่ 1.5: กระปุกเป้าหมายคู่รัก Live Sync (Shared Saving Jars) -->
+      <section class="couple-card">
+        <div class="couple-section-header">
+          <div>
+            <h3 class="budget-title inline-icon-row">
+              <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" />
+              <span>กระปุกเป้าหมายคู่รัก (Live Sync)</span>
+            </h3>
+            <div class="budget-subtitle">
+              อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง
+              @if (signalrService.connected()) {
+                <span class="live-dot-badge">Live</span>
+              }
+            </div>
+          </div>
+
+          <button type="button" (click)="openJarSheet()" class="btn-budget-config inline-icon-row">
+            <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
+            <span>สร้างกระปุก Live</span>
+          </button>
+        </div>
+
+        @if (savingJars().length > 0) {
+          <div class="goals-list">
+            @for (jar of savingJars(); track jar.jarId) {
+              <div class="goal-item-card">
+                <div class="goal-item-top">
+                  <div class="goal-title-group">
+                    <div class="goal-icon-circle">
+                      <lucide-icon [name]="jar.icon || 'piggy-bank'" [size]="19" [strokeWidth]="2" />
+                    </div>
+                    <div>
+                      <div class="goal-name">{{ jar.title }}</div>
+                      <div class="goal-amounts">
+                        <strong>{{ jar.currentAmount | number:'1.2-2' }}</strong> / {{ jar.targetAmount | number:'1.2-2' }} ฿
+                        ({{ getJarPct(jar) | number:'1.0-0' }}%)
+                      </div>
+                    </div>
+                  </div>
+
+                  <button type="button" (click)="deleteJar(jar.jarId)" class="btn-goal-del" aria-label="ลบกระปุก Live">
+                    <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                  </button>
+                </div>
+
+                <div class="budget-bar-track" style="margin-top: 10px;">
+                  <div class="budget-bar-fill safe" [style.width.%]="getJarBarWidth(jar)">
+                    <span class="budget-bar-shimmer"></span>
+                  </div>
+                </div>
+
+                <div class="jar-quick-btns">
+                  <button type="button" (click)="quickDepositJar(jar.jarId, 100)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+100</button>
+                  <button type="button" (click)="quickDepositJar(jar.jarId, 500)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+500</button>
+                  <button type="button" (click)="quickDepositJar(jar.jarId, 1000)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+1,000</button>
+                  <button type="button" (click)="openJarDepositSheet(jar)" class="jar-quick-chip custom">กรอกเอง</button>
+                </div>
+
+                @if (jar.logs && jar.logs.length > 0) {
+                  <div class="jar-logs-list">
+                    @for (log of jar.logs.slice(0, 3); track log.logId) {
+                      <div class="jar-log-row">
+                        <span>{{ log.username }} หยอด +{{ log.amount | number:'1.0-2' }} ฿</span>
+                        <span class="jar-log-time">{{ formatLogTime(log.createdAt) }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="budget-empty">
+            ยังไม่มีกระปุก Live Sync — กด <strong>"สร้างกระปุก Live"</strong> เพื่อออมเงินและซิงก์ยอดกับแฟนแบบเรียลไทม์
+          </div>
+        }
+      </section>
 
       <!-- ส่วนที่ 2: กระปุกออมเงินเป้าหมายร่วมกัน (Shared Savings Goals) -->
       <section class="couple-card">
@@ -379,16 +466,129 @@ import { CoupleIouSummary, CoupleStatus, SavingsGoal } from './transaction.model
         </div>
       </div>
     }
+
+    <!-- Bottom Sheet: สร้างกระปุก Live Sync -->
+    @if (showJarSheet()) {
+      <div class="sheet-backdrop" (click)="showJarSheet.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+              <span>สร้างกระปุกเป้าหมาย Live Sync</span>
+            </h3>
+            <button type="button" (click)="showJarSheet.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="sheet-form">
+            <div class="sheet-field">
+              <label>ชื่อเป้าหมาย</label>
+              <input type="text" [(ngModel)]="jarTitle" placeholder="เช่น ทริปญี่ปุ่น, ซื้อคอนโด" class="form-control" />
+            </div>
+
+            <div class="sheet-field">
+              <label>ยอดเป้าหมาย (บาท)</label>
+              <input type="number" [(ngModel)]="jarTarget" placeholder="30000" class="form-control" />
+            </div>
+
+            <div class="sheet-field">
+              <label>เลือกไอคอน</label>
+              <div class="goal-icon-picker">
+                @for (ic of ['piggy-bank', 'plane', 'utensils', 'gift']; track ic) {
+                  <button
+                    type="button"
+                    (click)="jarIcon = ic"
+                    class="goal-icon-opt"
+                    [class.active]="jarIcon === ic">
+                    <lucide-icon [name]="ic" [size]="18" [strokeWidth]="2" />
+                  </button>
+                }
+              </div>
+            </div>
+
+            @if (sheetError()) {
+              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
+                <span>{{ sheetError() }}</span>
+              </div>
+            }
+
+            <div class="sheet-actions">
+              <button type="button" (click)="showJarSheet.set(false)" class="btn btn-secondary">ยกเลิก</button>
+              <button type="button" (click)="submitJar()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                <span>{{ isSubmitting() ? 'กำลังสร้าง...' : 'สร้างกระปุก' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Bottom Sheet: หยอดกระปุก Live Sync แบบกรอกเอง -->
+    @if (depositingJar()) {
+      <div class="sheet-backdrop" (click)="depositingJar.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="coins" [size]="18" [strokeWidth]="2" />
+              <span>หยอดกระปุก: {{ depositingJar()!.title }}</span>
+            </h3>
+            <button type="button" (click)="depositingJar.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="sheet-form">
+            <div class="sheet-field">
+              <label>จำนวนเงิน (บาท)</label>
+              <input type="number" [(ngModel)]="jarCustomAmount" placeholder="500" class="form-control" />
+            </div>
+
+            @if (sheetError()) {
+              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
+                <span>{{ sheetError() }}</span>
+              </div>
+            }
+
+            <div class="sheet-actions">
+              <button type="button" (click)="depositingJar.set(null)" class="btn btn-secondary">ยกเลิก</button>
+              <button type="button" (click)="submitCustomJarDeposit()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon name="coins" [size]="16" [strokeWidth]="2" />
+                <span>{{ isSubmitting() ? 'กำลังบันทึก...' : 'ยืนยัน' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
   `
 })
 export class CoupleComponent implements OnInit {
   private transactionService = inject(TransactionService);
+  private destroyRef = inject(DestroyRef);
+  signalrService = inject(SignalrService);
 
   statusChanged = output<CoupleStatus>();
 
   status = signal<CoupleStatus | null>(null);
   iouSummary = signal<CoupleIouSummary>({ netBalance: 0, partnerUsername: null, items: [] });
   goals = signal<SavingsGoal[]>([]);
+  savingJars = signal<SavingJar[]>([]);
+  liveSyncToast = signal<string | null>(null);
+  jarBusyId = signal<number | null>(null);
+  private syncToastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  showJarSheet = signal<boolean>(false);
+  depositingJar = signal<SavingJar | null>(null);
+  jarTitle = '';
+  jarTarget = 0;
+  jarIcon = 'piggy-bank';
+  jarCustomAmount = 0;
 
   joinCodeInput = signal<string>('');
   copiedCode = signal<boolean>(false);
@@ -417,6 +617,18 @@ export class CoupleComponent implements OnInit {
   depositAmount = 0;
 
   ngOnInit() {
+    this.signalrService.start();
+    this.signalrService.syncEvents$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(evt => {
+        this.loadSavingJars();
+        if (this.status()?.isLinked) {
+          this.loadIous();
+        }
+        if (evt.message && evt.actorUserId !== this.status()?.currentUserId) {
+          this.showLiveToast(evt.message);
+        }
+      });
     this.loadAll();
   }
 
@@ -429,8 +641,24 @@ export class CoupleComponent implements OnInit {
           this.loadIous();
         }
         this.loadGoals();
+        this.loadSavingJars();
       }
     });
+  }
+
+  loadSavingJars() {
+    this.transactionService.getSavingJars().subscribe({
+      next: (jars) => this.savingJars.set(jars)
+    });
+  }
+
+  private showLiveToast(msg: string) {
+    if (this.syncToastTimer) clearTimeout(this.syncToastTimer);
+    this.liveSyncToast.set(msg);
+    this.syncToastTimer = setTimeout(() => {
+      this.liveSyncToast.set(null);
+      this.syncToastTimer = null;
+    }, 5000);
   }
 
   loadIous() {
@@ -615,5 +843,96 @@ export class CoupleComponent implements OnInit {
 
   getGoalBarWidth(goal: SavingsGoal): number {
     return Math.min(100, Math.max(0, this.getGoalPct(goal)));
+  }
+
+  openJarSheet() {
+    this.jarTitle = '';
+    this.jarTarget = 0;
+    this.jarIcon = 'piggy-bank';
+    this.sheetError.set(null);
+    this.showJarSheet.set(true);
+  }
+
+  submitJar() {
+    if (!this.jarTitle.trim() || this.jarTarget <= 0) {
+      this.sheetError.set('กรุณากรอกชื่อเป้าหมายและยอดเป้าหมายที่มากกว่า 0');
+      return;
+    }
+    this.isSubmitting.set(true);
+    this.sheetError.set(null);
+    this.transactionService.createSavingJar({
+      title: this.jarTitle.trim(),
+      targetAmount: this.jarTarget,
+      icon: this.jarIcon,
+      partnerUserID: this.status()?.partnerUserId ?? null
+    }).subscribe({
+      next: () => {
+        this.isSubmitting.set(false);
+        this.showJarSheet.set(false);
+        this.loadSavingJars();
+      },
+      error: (err) => {
+        this.isSubmitting.set(false);
+        this.sheetError.set(err.error?.message || 'ไม่สามารถสร้างกระปุกได้');
+      }
+    });
+  }
+
+  quickDepositJar(jarId: number, amount: number) {
+    this.jarBusyId.set(jarId);
+    this.transactionService.depositSavingJar(jarId, amount).subscribe({
+      next: (updated) => {
+        this.jarBusyId.set(null);
+        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+      },
+      error: () => this.jarBusyId.set(null)
+    });
+  }
+
+  openJarDepositSheet(jar: SavingJar) {
+    this.jarCustomAmount = 0;
+    this.sheetError.set(null);
+    this.depositingJar.set(jar);
+  }
+
+  submitCustomJarDeposit() {
+    const jar = this.depositingJar();
+    if (!jar || !this.jarCustomAmount) {
+      this.sheetError.set('กรุณาระบุจำนวนเงิน');
+      return;
+    }
+    this.isSubmitting.set(true);
+    this.transactionService.depositSavingJar(jar.jarId, this.jarCustomAmount).subscribe({
+      next: (updated) => {
+        this.isSubmitting.set(false);
+        this.depositingJar.set(null);
+        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+      },
+      error: (err) => {
+        this.isSubmitting.set(false);
+        this.sheetError.set(err.error?.message || 'ไม่สามารถอัปเดตยอดกระปุกได้');
+      }
+    });
+  }
+
+  deleteJar(jarId: number) {
+    this.transactionService.deleteSavingJar(jarId).subscribe({
+      next: () => this.savingJars.update(list => list.filter(j => j.jarId !== jarId))
+    });
+  }
+
+  getJarPct(jar: SavingJar): number {
+    if (jar.targetAmount <= 0) return 0;
+    return (jar.currentAmount / jar.targetAmount) * 100;
+  }
+
+  getJarBarWidth(jar: SavingJar): number {
+    return Math.min(100, Math.max(0, this.getJarPct(jar)));
+  }
+
+  formatLogTime(iso: string): string {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
 }

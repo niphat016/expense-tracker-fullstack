@@ -3382,11 +3382,25 @@ html.dark-theme .story-privacy-bar {
 
 .couple-section-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 12px;
+}
+
+.couple-section-header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.couple-section-header .budget-title {
+  font-size: clamp(14px, 4vw, 16px);
+}
+
+.couple-section-header .btn-budget-config {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .iou-balance-banner {

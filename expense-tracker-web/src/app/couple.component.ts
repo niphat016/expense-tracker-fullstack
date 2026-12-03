@@ -153,7 +153,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
           <div>
             <h3 class="budget-title inline-icon-row">
               <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-              <span>กระปุกออมสินคู่รัก (Live Sync)</span>
+              <span>กระปุกออมสินคู่รัก</span>
             </h3>
             <div class="budget-subtitle">
               อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง

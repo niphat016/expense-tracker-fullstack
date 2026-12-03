@@ -47,7 +47,7 @@ namespace ExpenseTrackerAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, detail = ex.InnerException?.Message });
+                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
             }
         }
 
@@ -76,6 +76,10 @@ namespace ExpenseTrackerAPI.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
             }
         }
 
@@ -106,29 +110,40 @@ namespace ExpenseTrackerAPI.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+            }
         }
 
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var userId = GetCurrentUserId();
-            var (deleted, otherUserId) = await _jarRepository.DeleteAsync(userId, id);
-            if (!deleted)
+            try
             {
-                return NotFound(new { message = "ไม่พบกระปุกเป้าหมายที่ต้องการลบ" });
+                var userId = GetCurrentUserId();
+                var (deleted, otherUserId) = await _jarRepository.DeleteAsync(userId, id);
+                if (!deleted)
+                {
+                    return NotFound(new { message = "ไม่พบกระปุกเป้าหมายที่ต้องการลบ" });
+                }
+
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, otherUserId, new
+                {
+                    type = "JAR_DELETED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    jarId = id,
+                    message = $"{actorName} ลบกระปุกเป้าหมายออกแล้ว"
+                });
+
+                return Ok(new { message = "ลบกระปุกเป้าหมายเรียบร้อยแล้ว" });
             }
-
-            var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
-            await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, otherUserId, new
+            catch (Exception ex)
             {
-                type = "JAR_DELETED",
-                actorUserId = userId,
-                actorUsername = actorName,
-                jarId = id,
-                message = $"{actorName} ลบกระปุกเป้าหมายออกแล้ว"
-            });
-
-            return Ok(new { message = "ลบกระปุกเป้าหมายเรียบร้อยแล้ว" });
+                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+            }
         }
     }
 }

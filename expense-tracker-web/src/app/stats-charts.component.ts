@@ -710,7 +710,7 @@ export class StatsChartsComponent {
         const detail =
           typeof err?.error === 'string'
             ? err.error
-            : [err?.error?.message, err?.error?.detail].filter(Boolean).join(' — ') || err?.error?.title || err?.message;
+            : [err?.error?.message, err?.error?.inner || err?.error?.detail].filter(Boolean).join(' — ') || err?.error?.title || err?.message;
         const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
         this.roastError.set(
           detail

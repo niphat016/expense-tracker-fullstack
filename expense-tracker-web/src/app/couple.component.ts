@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
 import { SignalrService } from './signalr.service';
-import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } from './transaction.model';
+import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
 
 @Component({
   selector: 'app-couple',
@@ -147,13 +147,13 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } 
         </section>
       }
 
-      <!-- ส่วนที่ 1.5: กระปุกเป้าหมายคู่รัก Live Sync (Shared Saving Jars) -->
+      <!-- ส่วนที่ 2: กระปุกออมสินคู่รัก (Live Sync) -->
       <section class="couple-card">
         <div class="couple-section-header">
           <div>
             <h3 class="budget-title inline-icon-row">
-              <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" />
-              <span>กระปุกเป้าหมายคู่รัก (Live Sync)</span>
+              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+              <span>กระปุกออมสินคู่รัก (Live Sync)</span>
             </h3>
             <div class="budget-subtitle">
               อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง
@@ -165,7 +165,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } 
 
           <button type="button" (click)="openJarSheet()" class="btn-budget-config inline-icon-row">
             <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
-            <span>สร้างกระปุก Live</span>
+            <span>สร้างกระปุกออมสิน</span>
           </button>
         </div>
 
@@ -255,72 +255,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } 
           </div>
         } @else {
           <div class="budget-empty">
-            ยังไม่มีกระปุก Live Sync — กด <strong>"สร้างกระปุก Live"</strong> เพื่อออมเงินและซิงก์ยอดกับแฟนแบบเรียลไทม์
-          </div>
-        }
-      </section>
-
-      <!-- ส่วนที่ 2: กระปุกออมเงินเป้าหมายร่วมกัน (Shared Savings Goals) -->
-      <section class="couple-card">
-        <div class="couple-section-header">
-          <div>
-            <h3 class="budget-title inline-icon-row">
-              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-              <span>กระปุกออมเงินเป้าหมาย</span>
-            </h3>
-            <div class="budget-subtitle">
-              {{ status()?.isLinked ? 'เป้าหมายร่วมกับ ' + status()!.partnerUsername : 'เป้าหมายการออมส่วนตัวของคุณ' }}
-            </div>
-          </div>
-
-          <button type="button" (click)="openGoalSheet()" class="btn-budget-config inline-icon-row">
-            <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
-            <span>สร้างกระปุกใหม่</span>
-          </button>
-        </div>
-
-        @if (goals().length > 0) {
-          <div class="goals-list">
-            @for (goal of goals(); track goal.goalId) {
-              <div class="goal-item-card">
-                <div class="goal-item-top">
-                  <div class="goal-title-group">
-                    <div class="goal-icon-circle">
-                      <lucide-icon [name]="goal.iconName || 'piggy-bank'" [size]="19" [strokeWidth]="2" />
-                    </div>
-                    <div>
-                      <div class="goal-name">{{ goal.goalName }}</div>
-                      <div class="goal-amounts">
-                        <strong>{{ goal.currentAmount | number:'1.2-2' }}</strong> / {{ goal.targetAmount | number:'1.2-2' }} ฿
-                        ({{ getGoalPct(goal) | number:'1.0-0' }}%)
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="goal-card-btns">
-                    <button type="button" (click)="openDepositSheet(goal)" class="btn-goal-deposit inline-icon-row">
-                      <lucide-icon name="plus" [size]="14" [strokeWidth]="2" />
-                      <span>หยอดกระปุก</span>
-                    </button>
-                    <button type="button" (click)="deleteGoal(goal.goalId)" class="btn-goal-del" aria-label="ลบกระปุก">
-                      <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
-                    </button>
-                  </div>
-                </div>
-
-                <div class="budget-bar-track" style="margin-top: 10px;">
-                  <div
-                    class="budget-bar-fill safe"
-                    [style.width.%]="getGoalBarWidth(goal)">
-                    <span class="budget-bar-shimmer"></span>
-                  </div>
-                </div>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="budget-empty">
-            ยังไม่มีกระปุกเป้าหมาย — กด <strong>"สร้างกระปุกใหม่"</strong> เพื่อเริ่มเก็บเงินด้วยกัน
+            ยังไม่มีกระปุกออมสิน — กด <strong>"สร้างกระปุกออมสิน"</strong> เพื่อออมเงินและซิงก์ยอดกับแฟนแบบเรียลไทม์
           </div>
         }
       </section>
@@ -402,107 +337,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } 
       </div>
     }
 
-    <!-- Bottom Sheet: สร้างกระปุกเป้าหมายใหม่ -->
-    @if (showGoalSheet()) {
-      <div class="sheet-backdrop" (click)="showGoalSheet.set(false)">
-        <div class="sheet-dialog" (click)="$event.stopPropagation()">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h3 class="inline-icon-row">
-              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-              <span>สร้างกระปุกเป้าหมายใหม่</span>
-            </h3>
-            <button type="button" (click)="showGoalSheet.set(false)" class="sheet-close" aria-label="ปิด">
-              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
-            </button>
-          </div>
-
-          <div class="sheet-form">
-            <div class="sheet-field">
-              <label>ชื่อเป้าหมาย</label>
-              <input type="text" [(ngModel)]="goalName" placeholder="เช่น ทริปญี่ปุ่น, กองทุนฉุกเฉิน" class="form-control" />
-            </div>
-
-            <div class="sheet-field">
-              <label>จำนวนเงินเป้าหมาย (บาท)</label>
-              <input type="number" [(ngModel)]="goalTarget" placeholder="10000" class="form-control" />
-            </div>
-
-            <div class="sheet-field">
-              <label>เลือกไอคอน</label>
-              <div class="goal-icon-picker">
-                @for (ic of ['piggy-bank', 'plane', 'utensils', 'gift']; track ic) {
-                  <button
-                    type="button"
-                    (click)="goalIcon = ic"
-                    class="goal-pick-btn"
-                    [class.selected]="goalIcon === ic">
-                    <lucide-icon [name]="ic" [size]="20" [strokeWidth]="2" />
-                  </button>
-                }
-              </div>
-            </div>
-
-            @if (sheetError()) {
-              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
-                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
-                <span>{{ sheetError() }}</span>
-              </div>
-            }
-
-            <div class="sheet-actions">
-              <button type="button" (click)="showGoalSheet.set(false)" class="btn btn-secondary">ยกเลิก</button>
-              <button type="button" (click)="submitGoal()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
-                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
-                <span>{{ isSubmitting() ? 'กำลังสร้าง...' : 'สร้างกระปุก' }}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    }
-
-    <!-- Bottom Sheet: หยอดกระปุก -->
-    @if (depositingGoal()) {
-      <div class="sheet-backdrop" (click)="depositingGoal.set(null)">
-        <div class="sheet-dialog" (click)="$event.stopPropagation()">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h3 class="inline-icon-row">
-              <lucide-icon [name]="depositingGoal()!.iconName || 'piggy-bank'" [size]="18" [strokeWidth]="2" />
-              <span>หยอดกระปุก: {{ depositingGoal()!.goalName }}</span>
-            </h3>
-            <button type="button" (click)="depositingGoal.set(null)" class="sheet-close" aria-label="ปิด">
-              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
-            </button>
-          </div>
-
-          <div class="sheet-form">
-            <div class="sheet-field">
-              <label>จำนวนเงิน (ใส่ค่าติดลบหากต้องการถอนออก)</label>
-              <input type="number" [(ngModel)]="depositAmount" placeholder="500" class="form-control" />
-            </div>
-
-            @if (sheetError()) {
-              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
-                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
-                <span>{{ sheetError() }}</span>
-              </div>
-            }
-
-            <div class="sheet-actions">
-              <button type="button" (click)="depositingGoal.set(null)" class="btn btn-secondary">ยกเลิก</button>
-              <button type="button" (click)="submitDeposit()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
-                <lucide-icon name="coins" [size]="16" [strokeWidth]="2" />
-                <span>{{ isSubmitting() ? 'กำลังบันทึก...' : 'ยืนยัน' }}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    }
-
-    <!-- Bottom Sheet: สร้างกระปุก Live Sync -->
+    <!-- Bottom Sheet: สร้างกระปุกออมสิน Live Sync -->
     @if (showJarSheet()) {
       <div class="sheet-backdrop" (click)="showJarSheet.set(false)">
         <div class="sheet-dialog" (click)="$event.stopPropagation()">
@@ -728,7 +563,6 @@ export class CoupleComponent implements OnInit {
 
   status = signal<CoupleStatus | null>(null);
   iouSummary = signal<CoupleIouSummary>({ netBalance: 0, partnerUsername: null, items: [] });
-  goals = signal<SavingsGoal[]>([]);
   savingJars = signal<SavingJar[]>([]);
   jarFloats = signal<Record<number, { delta: number; key: number }>>({});
   jarAnimState = signal<Record<number, 'deposit' | 'withdraw'>>({});
@@ -762,8 +596,6 @@ export class CoupleComponent implements OnInit {
 
   // Sheet state
   showIouSheet = signal<boolean>(false);
-  showGoalSheet = signal<boolean>(false);
-  depositingGoal = signal<SavingsGoal | null>(null);
   isSubmitting = signal<boolean>(false);
   sheetError = signal<string | null>(null);
 
@@ -773,12 +605,6 @@ export class CoupleComponent implements OnInit {
   iouTotal = 0;
   iouSplit = 0;
   iouDate = new Date().toISOString().split('T')[0];
-
-  // Goal form
-  goalName = '';
-  goalTarget = 0;
-  goalIcon = 'piggy-bank';
-  depositAmount = 0;
 
   ngOnInit() {
     this.signalrService.start();
@@ -804,7 +630,6 @@ export class CoupleComponent implements OnInit {
         if (st.isLinked) {
           this.loadIous();
         }
-        this.loadGoals();
         this.loadSavingJars(false);
       }
     });
@@ -908,12 +733,6 @@ export class CoupleComponent implements OnInit {
     });
   }
 
-  loadGoals() {
-    this.transactionService.getSavingsGoals().subscribe({
-      next: (res) => this.goals.set(res)
-    });
-  }
-
   async copyInviteCode() {
     const code = this.status()?.inviteCode;
     if (!code) return;
@@ -939,7 +758,7 @@ export class CoupleComponent implements OnInit {
         this.status.set(st);
         this.statusChanged.emit(st);
         this.loadIous();
-        this.loadGoals();
+        this.loadSavingJars(false);
       },
       error: (err) => {
         this.isJoining.set(false);
@@ -1004,86 +823,6 @@ export class CoupleComponent implements OnInit {
           this.sheetError.set(err.error?.message || 'ไม่สามารถบันทึกรายการได้');
         }
       });
-  }
-
-  openGoalSheet() {
-    this.goalName = '';
-    this.goalTarget = 0;
-    this.goalIcon = 'piggy-bank';
-    this.sheetError.set(null);
-    this.showGoalSheet.set(true);
-  }
-
-  submitGoal() {
-    if (!this.goalName.trim() || this.goalTarget <= 0) {
-      this.sheetError.set('กรุณากรอกชื่อเป้าหมายและจำนวนเงินที่มากกว่า 0');
-      return;
-    }
-
-    this.isSubmitting.set(true);
-    this.sheetError.set(null);
-
-    this.transactionService
-      .createSavingsGoal({
-        goalName: this.goalName.trim(),
-        targetAmount: this.goalTarget,
-        iconName: this.goalIcon
-      })
-      .subscribe({
-        next: () => {
-          this.isSubmitting.set(false);
-          this.showGoalSheet.set(false);
-          this.loadGoals();
-        },
-        error: (err) => {
-          this.isSubmitting.set(false);
-          this.sheetError.set(err.error?.message || 'ไม่สามารถสร้างกระปุกได้');
-        }
-      });
-  }
-
-  openDepositSheet(goal: SavingsGoal) {
-    this.depositAmount = 0;
-    this.sheetError.set(null);
-    this.depositingGoal.set(goal);
-  }
-
-  submitDeposit() {
-    const goal = this.depositingGoal();
-    if (!goal || !this.depositAmount) {
-      this.sheetError.set('กรุณาระบุจำนวนเงิน');
-      return;
-    }
-
-    this.isSubmitting.set(true);
-    this.sheetError.set(null);
-
-    this.transactionService.depositSavingsGoal(goal.goalId, this.depositAmount).subscribe({
-      next: (updated) => {
-        this.isSubmitting.set(false);
-        this.depositingGoal.set(null);
-        this.goals.update(list => list.map(g => (g.goalId === updated.goalId ? updated : g)));
-      },
-      error: (err) => {
-        this.isSubmitting.set(false);
-        this.sheetError.set(err.error?.message || 'ไม่สามารถอัปเดตยอดกระปุกได้');
-      }
-    });
-  }
-
-  deleteGoal(goalId: number) {
-    this.transactionService.deleteSavingsGoal(goalId).subscribe({
-      next: () => this.goals.update(list => list.filter(g => g.goalId !== goalId))
-    });
-  }
-
-  getGoalPct(goal: SavingsGoal): number {
-    if (goal.targetAmount <= 0) return 0;
-    return (goal.currentAmount / goal.targetAmount) * 100;
-  }
-
-  getGoalBarWidth(goal: SavingsGoal): number {
-    return Math.min(100, Math.max(0, this.getGoalPct(goal)));
   }
 
   openJarSheet() {

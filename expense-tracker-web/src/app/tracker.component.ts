@@ -690,18 +690,24 @@ import { CoupleComponent } from './couple.component';
               }
 
               @if (!editingId() && isSelectedExpenseCategory()) {
-                <label class="btn-itemize-receipt inline-icon-row justify-center" [class.disabled]="isItemizing()">
+                <button
+                  type="button"
+                  (click)="triggerItemizeReceipt(itemizeInput)"
+                  [disabled]="isItemizing()"
+                  class="btn-itemize-receipt inline-icon-row justify-center">
                   <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
                   <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    (change)="onItemizeReceiptSelected($event)"
-                    [disabled]="isItemizing()"
-                    style="display: none;"
-                  />
-                </label>
+                </button>
               }
+
+              <input
+                #itemizeInput
+                type="file"
+                accept="image/*"
+                (change)="onItemizeReceiptSelected($event)"
+                [disabled]="isItemizing()"
+                style="display: none;"
+              />
 
               @if (isItemizing() && itemizePreviewUrl()) {
                 <div class="receipt-scan-card">
@@ -724,9 +730,12 @@ import { CoupleComponent } from './couple.component';
                       VAT/Service: {{ itemizedReceipt()!.vatAndService | number:'1.2-2' }} ฿ • รวม {{ itemizedReceipt()!.grandTotal | number:'1.2-2' }} ฿
                     </div>
                   </div>
-                  <button type="button" (click)="clearItemizedReceipt()" class="sheet-close" aria-label="ปิดรายการย่อย">
-                    <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
-                  </button>
+                  <div class="inline-icon-row" style="gap: 6px;">
+                    <button type="button" (click)="itemizeInput.click()" class="roast-skip-btn" style="padding: 0;">เปลี่ยนรูปบิล</button>
+                    <button type="button" (click)="clearItemizedReceipt()" class="sheet-close" aria-label="ปิดรายการย่อย">
+                      <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
+                    </button>
+                  </div>
                 </div>
 
                 <div class="receipt-items-list">
@@ -1092,6 +1101,7 @@ export class TrackerComponent implements OnInit {
   isUploadingImage = signal<boolean>(false);
   isItemizing = signal<boolean>(false);
   itemizePreviewUrl = signal<string | null>(null);
+  lastUploadedReceiptFile = signal<File | null>(null);
   displayedSummary = signal<TransactionSummary>({ totalIncome: 0, totalExpense: 0, netBalance: 0 });
   private summaryRafId: number | null = null;
   itemizedReceipt = signal<{ merchant: string; items: ReceiptItem[]; vatAndService: number; grandTotal: number } | null>(null);
@@ -1683,6 +1693,7 @@ export class TrackerComponent implements OnInit {
         this.editingOriginalItem.set(null);
         this.isCategoryManuallySet = false;
         this.aiCategoryStatus.set('done');
+        this.lastUploadedReceiptFile.set(null);
 
         const base = this.createEmptyForm();
         const resolvedCategoryId = this.resolveCategoryId(res.categoryId, res.type);
@@ -1735,6 +1746,7 @@ export class TrackerComponent implements OnInit {
         this.editingOriginalItem.set(null);
         this.isCategoryManuallySet = false;
         this.aiCategoryStatus.set('done');
+        this.lastUploadedReceiptFile.set(file);
 
         const base = this.createEmptyForm();
         const resolvedCategoryId = this.resolveCategoryId(res.categoryId, res.type);
@@ -1781,6 +1793,7 @@ export class TrackerComponent implements OnInit {
     this.transactionService.uploadImage(file).subscribe({
       next: (res) => {
         this.isUploadingImage.set(false);
+        this.lastUploadedReceiptFile.set(file);
         this.sheetItem = {
           ...this.sheetItem,
           imageUrl: res.imageUrl
@@ -1874,10 +1887,22 @@ export class TrackerComponent implements OnInit {
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
     this.itemizedReceipt.set(null);
+    this.lastUploadedReceiptFile.set(null);
+    this.clearItemizePreview();
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);
     this.amountError.set(false);
+  }
+
+  triggerItemizeReceipt(fileInput: HTMLInputElement) {
+    if (this.isItemizing()) return;
+    const existingFile = this.lastUploadedReceiptFile();
+    if (existingFile) {
+      this.itemizeReceiptFile(existingFile);
+    } else {
+      fileInput.click();
+    }
   }
 
   onItemizeReceiptSelected(event: Event) {
@@ -1885,7 +1910,11 @@ export class TrackerComponent implements OnInit {
     const file = input.files?.[0];
     input.value = '';
     if (!file || this.isItemizing()) return;
+    this.lastUploadedReceiptFile.set(file);
+    this.itemizeReceiptFile(file);
+  }
 
+  private itemizeReceiptFile(file: File) {
     this.clearItemizePreview();
     this.itemizePreviewUrl.set(URL.createObjectURL(file));
     this.isItemizing.set(true);

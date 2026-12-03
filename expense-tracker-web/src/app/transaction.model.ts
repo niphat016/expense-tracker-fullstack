@@ -168,6 +168,7 @@ export interface SavingJarLog {
     userId: number;
     username: string;
     amount: number;
+    linkedTransId?: number | null;
     createdAt: string;
 }
 
@@ -187,4 +188,11 @@ export interface CreateSavingJarRequest {
     targetAmount: number;
     icon: string;
     partnerUserID?: number | null;
+}
+
+export interface UpdateSavingJarRequest {
+    title: string;
+    targetAmount: number;
+    currentAmount: number;
+    icon: string;
 }

@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
 import { SignalrService } from './signalr.service';
-import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transaction.model';
+import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, SavingsGoal } from './transaction.model';
 
 @Component({
   selector: 'app-couple',
@@ -187,9 +187,14 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transa
                     </div>
                   </div>
 
-                  <button type="button" (click)="deleteJar(jar.jarId)" class="btn-goal-del" aria-label="ลบกระปุก Live">
-                    <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
-                  </button>
+                  <div class="goal-card-btns">
+                    <button type="button" (click)="openEditJarSheet(jar)" class="btn-goal-del" aria-label="แก้ไขกระปุก Live">
+                      <lucide-icon name="pencil" [size]="15" [strokeWidth]="2" />
+                    </button>
+                    <button type="button" (click)="deleteJar(jar.jarId)" class="btn-goal-del" aria-label="ลบกระปุก Live">
+                      <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                    </button>
+                  </div>
                 </div>
 
                 <div class="budget-bar-track" style="margin-top: 10px;">
@@ -207,10 +212,20 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transa
 
                 @if (jar.logs && jar.logs.length > 0) {
                   <div class="jar-logs-list">
-                    @for (log of jar.logs.slice(0, 3); track log.logId) {
+                    @for (log of jar.logs.slice(0, 5); track log.logId) {
                       <div class="jar-log-row">
-                        <span>{{ log.username }} หยอด +{{ log.amount | number:'1.0-2' }} ฿</span>
-                        <span class="jar-log-time">{{ formatLogTime(log.createdAt) }}</span>
+                        <div class="jar-log-main">
+                          <span>{{ log.username }} หยอด +{{ log.amount | number:'1.0-2' }} ฿</span>
+                          <span class="jar-log-time">{{ formatLogTime(log.createdAt) }}</span>
+                        </div>
+                        <div class="jar-log-actions">
+                          <button type="button" (click)="openEditLogSheet(log)" class="jar-log-btn" aria-label="แก้ไขรายการหยอด">
+                            <lucide-icon name="pencil" [size]="12" [strokeWidth]="2" />
+                          </button>
+                          <button type="button" (click)="deleteJarLog(log.logId)" [disabled]="jarBusyId() === jar.jarId" class="jar-log-btn del" aria-label="ลบรายการหยอด">
+                            <lucide-icon name="trash-2" [size]="12" [strokeWidth]="2" />
+                          </button>
+                        </div>
                       </div>
                     }
                   </div>
@@ -548,6 +563,16 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transa
               <input type="number" [(ngModel)]="jarCustomAmount" placeholder="500" class="form-control" />
             </div>
 
+            <label class="couple-split-checkbox" style="margin-bottom: 4px;">
+              <input
+                type="checkbox"
+                [ngModel]="jarDeductFromBalance()"
+                (ngModelChange)="jarDeductFromBalance.set($event)"
+              />
+              <lucide-icon name="wallet" [size]="15" [strokeWidth]="2" class="shrink-0" />
+              <span>หักจากยอดเงินคงเหลือหลักด้วย</span>
+            </label>
+
             @if (sheetError()) {
               <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
                 <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
@@ -566,6 +591,111 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingsGoal } from './transa
         </div>
       </div>
     }
+
+    <!-- Bottom Sheet: แก้ไขข้อมูลกระปุก Live Sync -->
+    @if (editingJar()) {
+      <div class="sheet-backdrop" (click)="editingJar.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="pencil" [size]="18" [strokeWidth]="2" />
+              <span>แก้ไขกระปุก: {{ editingJar()!.title }}</span>
+            </h3>
+            <button type="button" (click)="editingJar.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="sheet-form">
+            <div class="sheet-field">
+              <label>ชื่อเป้าหมาย</label>
+              <input type="text" [(ngModel)]="editJarTitle" class="form-control" />
+            </div>
+
+            <div class="sheet-field">
+              <label>ยอดเป้าหมาย (บาท)</label>
+              <input type="number" [(ngModel)]="editJarTarget" class="form-control" />
+            </div>
+
+            <div class="sheet-field">
+              <label>ยอดสะสมปัจจุบัน (บาท)</label>
+              <input type="number" [(ngModel)]="editJarCurrent" class="form-control" />
+            </div>
+
+            <div class="sheet-field">
+              <label>เลือกไอคอน</label>
+              <div class="goal-icon-picker">
+                @for (ic of ['piggy-bank', 'plane', 'utensils', 'gift']; track ic) {
+                  <button
+                    type="button"
+                    (click)="editJarIcon = ic"
+                    class="goal-icon-opt"
+                    [class.active]="editJarIcon === ic">
+                    <lucide-icon [name]="ic" [size]="18" [strokeWidth]="2" />
+                  </button>
+                }
+              </div>
+            </div>
+
+            @if (sheetError()) {
+              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
+                <span>{{ sheetError() }}</span>
+              </div>
+            }
+
+            <div class="sheet-actions">
+              <button type="button" (click)="editingJar.set(null)" class="btn btn-secondary">ยกเลิก</button>
+              <button type="button" (click)="submitEditJar()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                <span>{{ isSubmitting() ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Bottom Sheet: แก้ไขยอดประวัติการหยอดเงิน -->
+    @if (editingLog()) {
+      <div class="sheet-backdrop" (click)="editingLog.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="pencil" [size]="18" [strokeWidth]="2" />
+              <span>แก้ไขยอดหยอดกระปุก</span>
+            </h3>
+            <button type="button" (click)="editingLog.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="sheet-form">
+            <div class="sheet-field">
+              <label>จำนวนเงินใหม่ (บาท)</label>
+              <input type="number" [(ngModel)]="editLogAmount" class="form-control" />
+            </div>
+
+            @if (sheetError()) {
+              <div class="slip-status error inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" />
+                <span>{{ sheetError() }}</span>
+              </div>
+            }
+
+            <div class="sheet-actions">
+              <button type="button" (click)="editingLog.set(null)" class="btn btn-secondary">ยกเลิก</button>
+              <button type="button" (click)="submitEditLog()" [disabled]="isSubmitting()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                <span>{{ isSubmitting() ? 'กำลังบันทึก...' : 'บันทึก' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
   `
 })
 export class CoupleComponent implements OnInit {
@@ -574,6 +704,7 @@ export class CoupleComponent implements OnInit {
   signalrService = inject(SignalrService);
 
   statusChanged = output<CoupleStatus>();
+  balanceChanged = output<void>();
 
   status = signal<CoupleStatus | null>(null);
   iouSummary = signal<CoupleIouSummary>({ netBalance: 0, partnerUsername: null, items: [] });
@@ -585,10 +716,18 @@ export class CoupleComponent implements OnInit {
 
   showJarSheet = signal<boolean>(false);
   depositingJar = signal<SavingJar | null>(null);
+  editingJar = signal<SavingJar | null>(null);
+  editingLog = signal<SavingJarLog | null>(null);
+  jarDeductFromBalance = signal<boolean>(true);
   jarTitle = '';
   jarTarget = 0;
   jarIcon = 'piggy-bank';
   jarCustomAmount = 0;
+  editJarTitle = '';
+  editJarTarget = 0;
+  editJarCurrent = 0;
+  editJarIcon = 'piggy-bank';
+  editLogAmount = 0;
 
   joinCodeInput = signal<string>('');
   copiedCode = signal<boolean>(false);
@@ -880,10 +1019,11 @@ export class CoupleComponent implements OnInit {
 
   quickDepositJar(jarId: number, amount: number) {
     this.jarBusyId.set(jarId);
-    this.transactionService.depositSavingJar(jarId, amount).subscribe({
+    this.transactionService.depositSavingJar(jarId, amount, true).subscribe({
       next: (updated) => {
         this.jarBusyId.set(null);
         this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.balanceChanged.emit();
       },
       error: () => this.jarBusyId.set(null)
     });
@@ -891,6 +1031,7 @@ export class CoupleComponent implements OnInit {
 
   openJarDepositSheet(jar: SavingJar) {
     this.jarCustomAmount = 0;
+    this.jarDeductFromBalance.set(true);
     this.sheetError.set(null);
     this.depositingJar.set(jar);
   }
@@ -901,16 +1042,92 @@ export class CoupleComponent implements OnInit {
       this.sheetError.set('กรุณาระบุจำนวนเงิน');
       return;
     }
+    const deduct = this.jarDeductFromBalance();
     this.isSubmitting.set(true);
-    this.transactionService.depositSavingJar(jar.jarId, this.jarCustomAmount).subscribe({
+    this.transactionService.depositSavingJar(jar.jarId, this.jarCustomAmount, deduct).subscribe({
       next: (updated) => {
         this.isSubmitting.set(false);
         this.depositingJar.set(null);
         this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        if (deduct) {
+          this.balanceChanged.emit();
+        }
       },
       error: (err) => {
         this.isSubmitting.set(false);
         this.sheetError.set(err.error?.message || 'ไม่สามารถอัปเดตยอดกระปุกได้');
+      }
+    });
+  }
+
+  openEditJarSheet(jar: SavingJar) {
+    this.editJarTitle = jar.title;
+    this.editJarTarget = jar.targetAmount;
+    this.editJarCurrent = jar.currentAmount;
+    this.editJarIcon = jar.icon || 'piggy-bank';
+    this.sheetError.set(null);
+    this.editingJar.set(jar);
+  }
+
+  submitEditJar() {
+    const jar = this.editingJar();
+    if (!jar || !this.editJarTitle.trim() || this.editJarTarget <= 0) {
+      this.sheetError.set('กรุณากรอกชื่อเป้าหมายและยอดเป้าหมายที่มากกว่า 0');
+      return;
+    }
+    this.isSubmitting.set(true);
+    this.sheetError.set(null);
+    this.transactionService.updateSavingJar(jar.jarId, {
+      title: this.editJarTitle.trim(),
+      targetAmount: this.editJarTarget,
+      currentAmount: Math.max(0, this.editJarCurrent),
+      icon: this.editJarIcon
+    }).subscribe({
+      next: (updated) => {
+        this.isSubmitting.set(false);
+        this.editingJar.set(null);
+        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+      },
+      error: (err) => {
+        this.isSubmitting.set(false);
+        this.sheetError.set(err.error?.message || 'ไม่สามารถแก้ไขกระปุกได้');
+      }
+    });
+  }
+
+  openEditLogSheet(log: SavingJarLog) {
+    this.editLogAmount = log.amount;
+    this.sheetError.set(null);
+    this.editingLog.set(log);
+  }
+
+  submitEditLog() {
+    const log = this.editingLog();
+    if (!log || !this.editLogAmount) {
+      this.sheetError.set('กรุณาระบุจำนวนเงิน');
+      return;
+    }
+    this.isSubmitting.set(true);
+    this.sheetError.set(null);
+    this.transactionService.updateSavingJarLog(log.logId, this.editLogAmount).subscribe({
+      next: (updated) => {
+        this.isSubmitting.set(false);
+        this.editingLog.set(null);
+        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.balanceChanged.emit();
+      },
+      error: (err) => {
+        this.isSubmitting.set(false);
+        this.sheetError.set(err.error?.message || 'ไม่สามารถแก้ไขรายการหยอดได้');
+      }
+    });
+  }
+
+  deleteJarLog(logId: number) {
+    this.transactionService.deleteSavingJarLog(logId).subscribe({
+      next: (updated) => {
+        this.savingJars.update(list => list.map(j => (j.jarId === updated.jarId ? updated : j)));
+        this.balanceChanged.emit();
       }
     });
   }

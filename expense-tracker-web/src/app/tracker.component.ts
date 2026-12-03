@@ -449,7 +449,7 @@ import { CoupleComponent } from './couple.component';
 
       <!-- Tab 4: คู่รัก & ออมเงิน -->
       @if (activeTab() === 'couple') {
-        <app-couple (statusChanged)="coupleStatus.set($event)" />
+        <app-couple (statusChanged)="coupleStatus.set($event)" (balanceChanged)="loadData(); loadSummary()" />
       }
     </div>
 

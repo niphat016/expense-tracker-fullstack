@@ -47,7 +47,7 @@ namespace ExpenseTrackerAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
 
@@ -73,13 +73,36 @@ namespace ExpenseTrackerAPI.Controllers
 
                 return Ok(created);
             }
-            catch (ArgumentException ex)
+            catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
+            }
+        }
+
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> Update(int id, [FromBody] UpdateSavingJarRequest req)
+        {
+            try
+            {
+                var userId = GetCurrentUserId();
+                var (jar, otherUserId) = await _jarRepository.UpdateAsync(userId, id, req);
+
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, otherUserId, new
+                {
+                    type = "JAR_UPDATED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    jarId = jar.JarId,
+                    title = jar.Title,
+                    message = $"{actorName} แก้ไขข้อมูลกระปุก \"{jar.Title}\""
+                });
+
+                return Ok(jar);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
 
@@ -89,7 +112,7 @@ namespace ExpenseTrackerAPI.Controllers
             try
             {
                 var userId = GetCurrentUserId();
-                var (jar, otherUserId) = await _jarRepository.DepositAsync(userId, id, req.Amount);
+                var (jar, otherUserId) = await _jarRepository.DepositAsync(userId, id, req.Amount, req.DeductFromBalance);
 
                 var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
                 var sign = req.Amount >= 0 ? "+" : "";
@@ -106,13 +129,63 @@ namespace ExpenseTrackerAPI.Controllers
 
                 return Ok(jar);
             }
-            catch (ArgumentException ex)
+            catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
+            }
+        }
+
+        [HttpPut("logs/{logId:int}")]
+        public async Task<IActionResult> UpdateLog(int logId, [FromBody] UpdateSavingJarLogRequest req)
+        {
+            try
+            {
+                var userId = GetCurrentUserId();
+                var (jar, otherUserId) = await _jarRepository.UpdateLogAsync(userId, logId, req.Amount);
+
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, otherUserId, new
+                {
+                    type = "JAR_LOG_UPDATED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    jarId = jar.JarId,
+                    title = jar.Title,
+                    message = $"{actorName} แก้ไขยอดหยอดกระปุก \"{jar.Title}\""
+                });
+
+                return Ok(jar);
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
+            }
+        }
+
+        [HttpDelete("logs/{logId:int}")]
+        public async Task<IActionResult> DeleteLog(int logId)
+        {
+            try
+            {
+                var userId = GetCurrentUserId();
+                var (jar, otherUserId) = await _jarRepository.DeleteLogAsync(userId, logId);
+
+                var actorName = User.FindFirstValue(ClaimTypes.Name) ?? "คู่ของคุณ";
+                await CoupleSyncHub.BroadcastSyncEventAsync(_hubContext, userId, otherUserId, new
+                {
+                    type = "JAR_LOG_DELETED",
+                    actorUserId = userId,
+                    actorUsername = actorName,
+                    jarId = jar.JarId,
+                    title = jar.Title,
+                    message = $"{actorName} ยกเลิกรายการหยอดกระปุก \"{jar.Title}\""
+                });
+
+                return Ok(jar);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
 
@@ -142,7 +215,7 @@ namespace ExpenseTrackerAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
     }

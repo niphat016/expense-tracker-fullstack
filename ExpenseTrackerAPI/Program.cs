@@ -105,6 +105,22 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = 400;
+        context.Response.ContentType = "application/json";
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        var ex = feature?.Error;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = ex?.Message ?? "Unhandled server error",
+            detail = ex?.ToString()
+        });
+    });
+});
+
 // เปิดใช้งานตาข่ายดักจับ Error กลางเป็นด่านแรกสุด
 app.UseMiddleware<ExceptionMiddleware>();
 

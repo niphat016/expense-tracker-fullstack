@@ -22,7 +22,8 @@ import {
     ReceiptItemizeResult,
     SpendingRoast,
     SavingJar,
-    CreateSavingJarRequest
+    CreateSavingJarRequest,
+    UpdateSavingJarRequest
 } from './transaction.model';
 
 @Injectable({
@@ -113,8 +114,20 @@ export class TransactionService {
         return this.http.post<SavingJar>(`${this.baseUrl}/saving-jars`, data);
     }
 
-    depositSavingJar(jarId: number, amount: number): Observable<SavingJar> {
-        return this.http.post<SavingJar>(`${this.baseUrl}/saving-jars/${jarId}/deposit`, { amount });
+    updateSavingJar(jarId: number, data: UpdateSavingJarRequest): Observable<SavingJar> {
+        return this.http.put<SavingJar>(`${this.baseUrl}/saving-jars/${jarId}`, data);
+    }
+
+    depositSavingJar(jarId: number, amount: number, deductFromBalance = true): Observable<SavingJar> {
+        return this.http.post<SavingJar>(`${this.baseUrl}/saving-jars/${jarId}/deposit`, { amount, deductFromBalance });
+    }
+
+    updateSavingJarLog(logId: number, amount: number): Observable<SavingJar> {
+        return this.http.put<SavingJar>(`${this.baseUrl}/saving-jars/logs/${logId}`, { amount });
+    }
+
+    deleteSavingJarLog(logId: number): Observable<SavingJar> {
+        return this.http.delete<SavingJar>(`${this.baseUrl}/saving-jars/logs/${logId}`);
     }
 
     deleteSavingJar(jarId: number): Observable<any> {

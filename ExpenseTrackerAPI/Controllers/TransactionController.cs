@@ -3,6 +3,7 @@ using ExpenseTrackerAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace ExpenseTrackerAPI.Controllers
 {
@@ -135,18 +136,9 @@ namespace ExpenseTrackerAPI.Controllers
                 var result = await _slipParserService.ItemizeReceiptAsync(file, cancellationToken);
                 return Ok(result);
             }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (HttpRequestException ex)
-            {
-                var statusCode = (int)(ex.StatusCode ?? System.Net.HttpStatusCode.BadGateway);
-                return StatusCode(statusCode, new { message = ex.Message });
-            }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = ex.Message, inner = ex.InnerException?.Message });
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
 
@@ -202,6 +194,40 @@ namespace ExpenseTrackerAPI.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = $"เกิดข้อผิดพลาดในการวิเคราะห์สุขภาพการเงิน: {ex.Message}" });
+            }
+        }
+
+        [HttpPost("/api/ai/spending-roast")]
+        public async Task<IActionResult> SpendingRoast([FromBody] JsonElement? body, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var persona = "bestie";
+                if (body.HasValue && body.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (body.Value.TryGetProperty("persona", out var pEl) && pEl.ValueKind == JsonValueKind.String)
+                    {
+                        persona = pEl.GetString() ?? "bestie";
+                    }
+                    else if (body.Value.TryGetProperty("Persona", out var pUpperEl) && pUpperEl.ValueKind == JsonValueKind.String)
+                    {
+                        persona = pUpperEl.GetString() ?? "bestie";
+                    }
+                }
+
+                var result = await _slipParserService.GenerateSpendingRoastAsync(
+                    GetCurrentUserId(),
+                    persona,
+                    cancellationToken);
+                return Ok(result);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { message = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message, detail = ex.ToString() });
             }
         }
 

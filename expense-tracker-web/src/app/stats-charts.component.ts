@@ -707,7 +707,16 @@ export class StatsChartsComponent {
       },
       error: (err) => {
         this.isLoadingRoast.set(false);
-        this.roastError.set(err.error?.message || 'ไม่สามารถวิเคราะห์พฤติกรรมการใช้เงินได้');
+        const detail =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || err?.error?.title || err?.message;
+        const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
+        this.roastError.set(
+          detail
+            ? `วิเคราะห์ไม่สำเร็จ (${statusLabel}): ${detail}`
+            : `ไม่สามารถวิเคราะห์พฤติกรรมการใช้เงินได้ (${statusLabel})`
+        );
       }
     });
   }

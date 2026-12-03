@@ -1862,7 +1862,16 @@ export class TrackerComponent implements OnInit {
       },
       error: (err) => {
         this.isItemizing.set(false);
-        this.modalError.set(err.error?.message || 'ไม่สามารถแกะรายการย่อยจากใบเสร็จได้');
+        const detail =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || err?.error?.title || err?.message;
+        const statusLabel = err?.status ? `HTTP ${err.status}` : 'Error';
+        this.modalError.set(
+          detail
+            ? `แกะรายการย่อยไม่สำเร็จ (${statusLabel}): ${detail}`
+            : `ไม่สามารถแกะรายการย่อยจากใบเสร็จได้ (${statusLabel})`
+        );
       }
     });
   }

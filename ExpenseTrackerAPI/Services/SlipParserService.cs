@@ -515,8 +515,9 @@ Rules:
                 normalizedPersona = "bestie";
             }
 
-            var endDate = DateTime.Today;
-            var startDate = endDate.AddDays(-6);
+            var thaiToday = DateTime.UtcNow.AddHours(7).Date;
+            var endDate = thaiToday.AddDays(1);
+            var startDate = thaiToday.AddDays(-7);
             var transactions = await _transactionRepository.GetAllAsync(userId, null, null, null, startDate, endDate);
             var expenses = transactions.Where(t => t.TransType != "INCOME").ToList();
 

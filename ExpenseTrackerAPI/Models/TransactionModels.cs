@@ -83,4 +83,25 @@ namespace ExpenseTrackerAPI.Models
         public decimal TotalIncome { get; set; }
         public decimal TotalExpense { get; set; }
     }
+
+    public class TrashTransactionDto : TransactionDto
+    {
+        public DateTime DeletedAt { get; set; }
+        public int RemainingMinutes { get; set; }
+    }
+
+    public class WeeklyDigestDto
+    {
+        public string PeriodText { get; set; } = string.Empty;
+        public decimal TotalIncome { get; set; }
+        public decimal TotalExpense { get; set; }
+        public decimal NetBalance { get; set; }
+        public string TopCategory { get; set; } = string.Empty;
+        public decimal TopCategoryAmount { get; set; }
+        public int StreakDays { get; set; }
+        public decimal? CoupleNetBalance { get; set; }
+        public string? PartnerUsername { get; set; }
+        public string SummaryText { get; set; } = string.Empty;
+        public string HtmlBody { get; set; } = string.Empty;
+    }
 }

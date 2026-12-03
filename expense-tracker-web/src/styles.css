@@ -3711,3 +3711,266 @@ html.dark-theme .couple-split-checkbox {
     display: none;
   }
 }
+
+/* Settings Menu Item, Undo Toast, Trash Modal & Weekly Digest */
+.settings-menu-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.settings-menu-btn:hover {
+  background: #F1F5F9;
+}
+
+.undo-toast-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: calc(100% - 28px);
+  max-width: 492px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #0F172A;
+  color: #F8FAFC;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.undo-toast-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 6px 12px;
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.undo-toast-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.trash-modal-card {
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 60vh;
+}
+
+.trash-item-card {
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.trash-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trash-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.trash-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-item-meta {
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.trash-remaining-badge {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  color: #B45309;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.trash-item-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn-trash-restore,
+.btn-trash-perm {
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-trash-restore {
+  border: 1px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.btn-trash-perm {
+  border: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #DC2626;
+}
+
+.btn-weekly-digest {
+  width: 100%;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-weekly-digest:hover {
+  background: #F8FAFC;
+}
+
+.weekly-digest-period {
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748B;
+  margin-bottom: 10px;
+}
+
+.weekly-digest-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.weekly-digest-stat {
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.weekly-digest-stat strong {
+  font-size: 14px;
+  color: #0F172A;
+}
+
+.weekly-digest-preview {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #334155;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+html.dark-theme .settings-menu-btn {
+  color: #E2E8F0;
+}
+
+html.dark-theme .settings-menu-btn:hover {
+  background: #334155;
+}
+
+html.dark-theme .undo-toast-bar {
+  background: #1E293B;
+  border: 1px solid #334155;
+}
+
+html.dark-theme .trash-item-card,
+html.dark-theme .weekly-digest-stat,
+html.dark-theme .weekly-digest-preview {
+  background: #0F172A;
+  border-color: #334155;
+}
+
+html.dark-theme .trash-item-title,
+html.dark-theme .weekly-digest-stat strong {
+  color: #F8FAFC;
+}
+
+html.dark-theme .trash-item-meta,
+html.dark-theme .weekly-digest-period,
+html.dark-theme .weekly-digest-stat,
+html.dark-theme .weekly-digest-preview {
+  color: #CBD5E1;
+}
+
+html.dark-theme .trash-remaining-badge {
+  background: rgba(245, 158, 11, 0.18);
+  color: #FCD34D;
+}
+
+html.dark-theme .btn-trash-restore {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #93C5FD;
+}
+
+html.dark-theme .btn-trash-perm {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #FCA5A5;
+}
+
+html.dark-theme .btn-weekly-digest {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}

@@ -16,7 +16,9 @@ import {
     CoupleIouSummary,
     CreateIouRequest,
     SavingsGoal,
-    CreateSavingsGoalRequest
+    CreateSavingsGoalRequest,
+    TrashTransaction,
+    WeeklyDigest
 } from './transaction.model';
 
 @Injectable({
@@ -71,6 +73,22 @@ export class TransactionService {
 
     deleteTransaction(id: number): Observable<any> {
         return this.http.delete(`${this.apiUrl}/${id}`);
+    }
+
+    getTrash(): Observable<TrashTransaction[]> {
+        return this.http.get<TrashTransaction[]>(`${this.apiUrl}/trash`);
+    }
+
+    restoreTransaction(id: number): Observable<any> {
+        return this.http.post(`${this.apiUrl}/${id}/restore`, {});
+    }
+
+    permanentDeleteTransaction(id: number): Observable<any> {
+        return this.http.delete(`${this.apiUrl}/${id}/permanent`);
+    }
+
+    getWeeklyDigest(): Observable<WeeklyDigest> {
+        return this.http.get<WeeklyDigest>(`${this.baseUrl}/reports/weekly-digest`);
     }
 
     parseSlip(file: File): Observable<SlipParseResult> {

@@ -9,5 +9,8 @@ namespace ExpenseTrackerAPI.Services
         Task UpdateTransactionAsync(int userId, int id, TransactionRequest req);
         Task DeleteTransactionAsync(int userId, int id);
         Task<TransactionSummaryDto> GetSummaryAsync(int userId);
+        Task<List<TrashTransactionDto>> GetTrashAsync(int userId);
+        Task<bool> RestoreTransactionAsync(int userId, int id);
+        Task<(bool Deleted, string? ImageUrl, string? SlipUrl)> PermanentDeleteTransactionAsync(int userId, int id);
     }
 }

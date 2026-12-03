@@ -23,7 +23,7 @@ import {
   LinearScale,
   Tooltip
 } from 'chart.js';
-import { Transaction } from './transaction.model';
+import { Transaction, WeeklyDigest } from './transaction.model';
 import { TransactionService } from './transaction.service';
 import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
 
@@ -72,6 +72,14 @@ const THAI_MONTHS_SHORT = [
           </div>
 
           <div class="stats-action-row">
+            <button
+              type="button"
+              (click)="openWeeklyDigestModal()"
+              class="btn-weekly-digest inline-icon-row">
+              <lucide-icon name="calendar" [size]="15" [strokeWidth]="2" />
+              <span>ดูสรุปรอบ 7 วันล่าสุด</span>
+            </button>
+
             <button
               type="button"
               (click)="showStoryModal.set(true)"
@@ -198,6 +206,63 @@ const THAI_MONTHS_SHORT = [
         [data]="storyCardData()"
         (close)="showStoryModal.set(false)" />
     }
+
+    @if (showWeeklyDigestModal()) {
+      <div class="sheet-backdrop" (click)="showWeeklyDigestModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="calendar" [size]="18" [strokeWidth]="2" />
+              <span>สรุปรอบ 7 วันล่าสุด</span>
+            </h3>
+            <button type="button" (click)="showWeeklyDigestModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          @if (isLoadingDigest()) {
+            <div class="budget-empty">กำลังสรุปข้อมูลรอบสัปดาห์...</div>
+          } @else if (digestError()) {
+            <div class="slip-status error inline-icon-row">
+              <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ digestError() }}</span>
+            </div>
+          } @else if (weeklyDigest()) {
+            <div class="weekly-digest-period">{{ weeklyDigest()!.periodText }}</div>
+
+            <div class="weekly-digest-grid">
+              <div class="weekly-digest-stat">
+                <span>รายรับรวม</span>
+                <strong class="fs-income">+{{ weeklyDigest()!.totalIncome | number:'1.2-2' }} ฿</strong>
+              </div>
+              <div class="weekly-digest-stat">
+                <span>รายจ่ายรวม</span>
+                <strong class="fs-expense">-{{ weeklyDigest()!.totalExpense | number:'1.2-2' }} ฿</strong>
+              </div>
+              <div class="weekly-digest-stat">
+                <span>หมวดใช้เยอะสุด</span>
+                <strong>{{ weeklyDigest()!.topCategory }}</strong>
+              </div>
+              <div class="weekly-digest-stat">
+                <span>Streak ต่อเนื่อง</span>
+                <strong>{{ weeklyDigest()!.streakDays }} วัน</strong>
+              </div>
+            </div>
+
+            <pre class="weekly-digest-preview">{{ weeklyDigest()!.summaryText }}</pre>
+
+            <div class="sheet-actions" style="margin-top: 12px;">
+              <button type="button" (click)="showWeeklyDigestModal.set(false)" class="btn btn-secondary">ปิด</button>
+              <button type="button" (click)="copyWeeklyDigest()" class="btn btn-primary inline-icon-row justify-center">
+                <lucide-icon [name]="copiedDigest() ? 'check' : 'copy'" [size]="15" [strokeWidth]="2" />
+                <span>{{ copiedDigest() ? 'คัดลอกแล้ว' : 'คัดลอกข้อความสรุป' }}</span>
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    }
   `
 })
 export class StatsChartsComponent {
@@ -209,6 +274,11 @@ export class StatsChartsComponent {
   selectedMonth = signal<string>(this.getCurrentYearMonth());
 
   showStoryModal = signal<boolean>(false);
+  showWeeklyDigestModal = signal<boolean>(false);
+  isLoadingDigest = signal<boolean>(false);
+  digestError = signal<string | null>(null);
+  weeklyDigest = signal<WeeklyDigest | null>(null);
+  copiedDigest = signal<boolean>(false);
   isLoadingInsights = signal<boolean>(false);
   aiInsights = signal<string | null>(null);
   aiError = signal<string | null>(null);
@@ -506,5 +576,35 @@ export class StatsChartsComponent {
       return yearMonth;
     }
     return `${THAI_MONTHS_SHORT[monthIdx]} ${year + 543}`;
+  }
+
+  openWeeklyDigestModal() {
+    this.showWeeklyDigestModal.set(true);
+    this.isLoadingDigest.set(true);
+    this.digestError.set(null);
+    this.copiedDigest.set(false);
+
+    this.transactionService.getWeeklyDigest().subscribe({
+      next: (res) => {
+        this.weeklyDigest.set(res);
+        this.isLoadingDigest.set(false);
+      },
+      error: (err) => {
+        this.isLoadingDigest.set(false);
+        this.digestError.set(err.error?.message || 'ไม่สามารถโหลดสรุปรอบสัปดาห์ได้');
+      }
+    });
+  }
+
+  async copyWeeklyDigest() {
+    const text = this.weeklyDigest()?.summaryText;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedDigest.set(true);
+      setTimeout(() => this.copiedDigest.set(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
   }
 }

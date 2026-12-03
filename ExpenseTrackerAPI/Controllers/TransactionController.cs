@@ -42,6 +42,7 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpGet]
+        [HttpGet("/api/transactions")]
         public async Task<IActionResult> GetAll(
             [FromQuery] int? categoryId,
             [FromQuery] string? search,
@@ -68,10 +69,46 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpDelete("{id}")]
+        [HttpDelete("/api/transactions/{id}")]
         public async Task<IActionResult> Delete(int id)
         {
             await _service.DeleteTransactionAsync(GetCurrentUserId(), id);
-            return Ok(new { message = "ลบข้อมูลสำเร็จ!" });
+            return Ok(new { message = "ย้ายรายการไปยังถังขยะแล้ว (เก็บไว้ 1 ชั่วโมง)" });
+        }
+
+        [HttpGet("trash")]
+        [HttpGet("/api/transactions/trash")]
+        public async Task<IActionResult> GetTrash()
+        {
+            var items = await _service.GetTrashAsync(GetCurrentUserId());
+            return Ok(items);
+        }
+
+        [HttpPost("{id:int}/restore")]
+        [HttpPost("/api/transactions/{id:int}/restore")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var restored = await _service.RestoreTransactionAsync(GetCurrentUserId(), id);
+            if (!restored)
+            {
+                return NotFound(new { message = "ไม่พบรายการที่ต้องการกู้คืนในถังขยะ" });
+            }
+            return Ok(new { message = "กู้คืนรายการกลับหน้าหลักเรียบร้อยแล้ว" });
+        }
+
+        [HttpDelete("{id:int}/permanent")]
+        [HttpDelete("/api/transactions/{id:int}/permanent")]
+        public async Task<IActionResult> PermanentDelete(int id)
+        {
+            var (deleted, imageUrl, slipUrl) = await _service.PermanentDeleteTransactionAsync(GetCurrentUserId(), id);
+            if (!deleted)
+            {
+                return NotFound(new { message = "ไม่พบรายการที่ต้องการลบถาวร" });
+            }
+
+            TrashCleanupService.DeleteUploadFileIfLocal(_env, imageUrl);
+            TrashCleanupService.DeleteUploadFileIfLocal(_env, slipUrl);
+            return Ok(new { message = "ลบรายการและไฟล์แนบถาวรเรียบร้อยแล้ว" });
         }
 
         [HttpGet("summary")]

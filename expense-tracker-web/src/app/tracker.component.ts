@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
-import { Category, CoupleStatus, Transaction, TransactionRequest, TransactionSummary } from './transaction.model';
+import { Category, CoupleStatus, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
@@ -88,6 +88,11 @@ import { CoupleComponent } from './couple.component';
                   <lucide-icon name="user" [size]="15" [strokeWidth]="2" />
                   <span class="settings-username">{{ authService.currentUsername() }}</span>
                 </div>
+                <div class="settings-divider"></div>
+                <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
+                  <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                  <span>ถังขยะ (เก็บไว้ 1 ชม.)</span>
+                </button>
                 <div class="settings-divider"></div>
                 <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
                   <lucide-icon name="log-out" [size]="15" [strokeWidth]="2" />
@@ -797,6 +802,84 @@ import { CoupleComponent } from './couple.component';
         (close)="showSplitBillModal.set(false)"
         (saveMyShare)="openExpenseFromSplitBill($event)" />
     }
+
+    <!-- Undo Toast Bar (5 วินาทีหลังลบรายการ) -->
+    @if (undoToast()) {
+      <div class="undo-toast-bar" role="status">
+        <div class="undo-toast-text inline-icon-row">
+          <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" class="shrink-0" />
+          <span>ย้ายไปถังขยะแล้ว —</span>
+        </div>
+        <button
+          type="button"
+          (click)="undoDelete()"
+          [disabled]="isRestoring()"
+          class="undo-toast-btn inline-icon-row">
+          <lucide-icon name="rotate-ccw" [size]="14" [strokeWidth]="2" />
+          <span>{{ isRestoring() ? 'กำลังกู้คืน...' : 'กู้คืนทันที' }}</span>
+        </button>
+      </div>
+    }
+
+    <!-- Modal ถังขยะ (กู้คืนรายการภายใน 1 ชั่วโมง) -->
+    @if (showTrashModal()) {
+      <div class="sheet-backdrop" (click)="showTrashModal.set(false)">
+        <div class="sheet-dialog trash-modal-card" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="trash-2" [size]="18" [strokeWidth]="2" />
+              <span>ถังขยะ (กู้คืนภายใน 1 ชม.)</span>
+            </h3>
+            <button type="button" (click)="showTrashModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          @if (isLoadingTrash()) {
+            <div class="budget-empty">กำลังโหลดรายการในถังขยะ...</div>
+          } @else if (trashItems().length === 0) {
+            <div class="budget-empty">
+              ไม่มีรายการในถังขยะ — รายการที่ถูกลบจะถูกเก็บไว้ชั่วคราว 1 ชั่วโมงก่อนลบทิ้งถาวร
+            </div>
+          } @else {
+            <div class="trash-list">
+              @for (item of trashItems(); track item.transID) {
+                <div class="trash-item-card">
+                  <div class="trash-item-top">
+                    <div class="trash-item-info">
+                      <div class="trash-item-title">{{ item.description || item.categoryName }}</div>
+                      <div class="trash-item-meta">
+                        {{ item.categoryName }} • {{ item.transType === 'INCOME' ? '+' : '-' }}{{ item.amount | number:'1.2-2' }} ฿
+                      </div>
+                    </div>
+                    <span class="trash-remaining-badge">เหลือเวลาอีก {{ item.remainingMinutes }} นาที</span>
+                  </div>
+                  <div class="trash-item-actions">
+                    <button
+                      type="button"
+                      (click)="restoreFromTrash(item.transID)"
+                      [disabled]="trashActionId() === item.transID"
+                      class="btn-trash-restore inline-icon-row justify-center">
+                      <lucide-icon name="rotate-ccw" [size]="14" [strokeWidth]="2" />
+                      <span>กู้คืน</span>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="permanentDeleteFromTrash(item.transID)"
+                      [disabled]="trashActionId() === item.transID"
+                      class="btn-trash-perm inline-icon-row justify-center">
+                      <lucide-icon name="trash-2" [size]="14" [strokeWidth]="2" />
+                      <span>ลบถาวร</span>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
   `
 })
 export class TrackerComponent implements OnInit {
@@ -942,6 +1025,13 @@ export class TrackerComponent implements OnInit {
   slipStatus = signal<{ isError: boolean; message: string } | null>(null);
   viewingSlipUrl = signal<string | null>(null);
   aiCategoryStatus = signal<'idle' | 'analyzing' | 'done'>('idle');
+  undoToast = signal<{ transID: number; label: string } | null>(null);
+  isRestoring = signal<boolean>(false);
+  showTrashModal = signal<boolean>(false);
+  isLoadingTrash = signal<boolean>(false);
+  trashItems = signal<TrashTransaction[]>([]);
+  trashActionId = signal<number | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyRef = inject(DestroyRef);
   private descriptionInput$ = new Subject<string>();
   private isCategoryManuallySet = false;
@@ -1774,6 +1864,7 @@ export class TrackerComponent implements OnInit {
           this.transactions.update(list => list.filter(t => t.transID !== item.transID));
           this.exitingItemId.set(null);
           this.loadSummary();
+          this.showUndoToast(item.transID, item.description || item.categoryName);
         }, 320);
       },
       error: (err) => {
@@ -1781,6 +1872,79 @@ export class TrackerComponent implements OnInit {
         const detail = err.error?.message || (typeof err.error === 'string' ? err.error : '') || err.message || err.statusText;
         this.deleteError.set(`ลบไม่สำเร็จ (Status: ${err.status}): ${detail}`);
       }
+    });
+  }
+
+  private showUndoToast(transID: number, label: string) {
+    if (this.undoTimer) {
+      clearTimeout(this.undoTimer);
+    }
+    this.undoToast.set({ transID, label });
+    this.undoTimer = setTimeout(() => {
+      this.undoToast.set(null);
+      this.undoTimer = null;
+    }, 5000);
+  }
+
+  undoDelete() {
+    const toast = this.undoToast();
+    if (!toast || this.isRestoring()) return;
+
+    this.isRestoring.set(true);
+    this.transactionService.restoreTransaction(toast.transID).subscribe({
+      next: () => {
+        this.isRestoring.set(false);
+        if (this.undoTimer) {
+          clearTimeout(this.undoTimer);
+          this.undoTimer = null;
+        }
+        this.undoToast.set(null);
+        this.loadData();
+        this.loadSummary();
+      },
+      error: () => {
+        this.isRestoring.set(false);
+        this.undoToast.set(null);
+      }
+    });
+  }
+
+  openTrashModal() {
+    this.showTrashModal.set(true);
+    this.isLoadingTrash.set(true);
+    this.transactionService.getTrash().subscribe({
+      next: (items) => {
+        this.trashItems.set(items);
+        this.isLoadingTrash.set(false);
+      },
+      error: () => {
+        this.trashItems.set([]);
+        this.isLoadingTrash.set(false);
+      }
+    });
+  }
+
+  restoreFromTrash(id: number) {
+    this.trashActionId.set(id);
+    this.transactionService.restoreTransaction(id).subscribe({
+      next: () => {
+        this.trashActionId.set(null);
+        this.trashItems.update(list => list.filter(t => t.transID !== id));
+        this.loadData();
+        this.loadSummary();
+      },
+      error: () => this.trashActionId.set(null)
+    });
+  }
+
+  permanentDeleteFromTrash(id: number) {
+    this.trashActionId.set(id);
+    this.transactionService.permanentDeleteTransaction(id).subscribe({
+      next: () => {
+        this.trashActionId.set(null);
+        this.trashItems.update(list => list.filter(t => t.transID !== id));
+      },
+      error: () => this.trashActionId.set(null)
     });
   }
 }

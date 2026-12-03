@@ -120,3 +120,22 @@ export interface CreateSavingsGoalRequest {
     targetAmount: number;
     iconName: string;
 }
+
+export interface TrashTransaction extends Transaction {
+    deletedAt: string;
+    remainingMinutes: number;
+}
+
+export interface WeeklyDigest {
+    periodText: string;
+    totalIncome: number;
+    totalExpense: number;
+    netBalance: number;
+    topCategory: string;
+    topCategoryAmount: number;
+    streakDays: number;
+    coupleNetBalance: number | null;
+    partnerUsername: string | null;
+    summaryText: string;
+    htmlBody: string;
+}

@@ -54,5 +54,26 @@ namespace ExpenseTrackerAPI.Services
         {
             return await _repository.GetSummaryAsync(userId);
         }
+
+        public async Task<List<TrashTransactionDto>> GetTrashAsync(int userId)
+        {
+            return await _repository.GetTrashAsync(userId);
+        }
+
+        public async Task<bool> RestoreTransactionAsync(int userId, int id)
+        {
+            if (id <= 0)
+                throw new ArgumentException("รหัสรายการไม่ถูกต้อง");
+
+            return await _repository.RestoreAsync(userId, id);
+        }
+
+        public async Task<(bool Deleted, string? ImageUrl, string? SlipUrl)> PermanentDeleteTransactionAsync(int userId, int id)
+        {
+            if (id <= 0)
+                throw new ArgumentException("รหัสรายการไม่ถูกต้อง");
+
+            return await _repository.PermanentDeleteAsync(userId, id);
+        }
     }
 }

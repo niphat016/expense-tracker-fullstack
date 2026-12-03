@@ -19,6 +19,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
+builder.Services.AddHostedService<TrashCleanupService>();
 
 // จับคู่ใบสัญญา (Interface) กับคลาสทำงานจริงในระบบ Dependency Injection
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();

@@ -5148,38 +5148,8 @@ html.dark-theme .voice-live-text {
   margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.physics-jar-toolbar {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
-}
-
-.physics-jar-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748B;
-}
-
-.physics-gyro-btn {
-  border: 1px solid #BFDBFE;
-  background: #EFF6FF;
-  color: #1D4ED8;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
 }
 
 .physics-jar-stage {
@@ -5191,10 +5161,96 @@ html.dark-theme .voice-live-text {
   user-select: none;
 }
 
+.physics-gyro-corner-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #E2E8F0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.physics-gyro-corner-btn:active {
+  transform: scale(0.94);
+}
+
 .physics-jar-canvas {
   width: 100%;
   height: auto;
   display: block;
+}
+
+.physics-jar-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.physics-jar-amounts {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.physics-jar-amounts .current {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.physics-jar-amounts .sep,
+.physics-jar-amounts .target {
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.physics-jar-amounts .pct-pill {
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+}
+
+.physics-jar-subhint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+html.dark-theme .physics-jar-amounts .current {
+  color: #F8FAFC;
+}
+
+html.dark-theme .physics-jar-amounts .sep,
+html.dark-theme .physics-jar-amounts .target,
+html.dark-theme .physics-jar-subhint {
+  color: #94A3B8;
+}
+
+html.dark-theme .physics-jar-amounts .pct-pill {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6EE7B7;
 }
 
 /* 4. Interactive Wealth Simulator */

@@ -5143,7 +5143,7 @@ html.dark-theme .voice-live-text {
   color: #BFDBFE;
 }
 
-/* 3. Bank Vault & Briefcase Cash Drop */
+/* 3. Unified SVG Bank Vault & Briefcase Cash Drop */
 .bank-vault-shell {
   margin-top: 12px;
   display: flex;
@@ -5154,14 +5154,9 @@ html.dark-theme .voice-live-text {
 .bank-vault-stage {
   position: relative;
   width: 100%;
-  min-height: 190px;
-  padding: 8px 10px;
   border-radius: 16px;
-  background: radial-gradient(circle at 30% 50%, rgba(30, 41, 59, 0.45) 0%, rgba(15, 23, 42, 0.25) 100%);
+  background: radial-gradient(circle at 28% 50%, rgba(30, 41, 59, 0.5) 0%, rgba(15, 23, 42, 0.28) 100%);
   border: 1px solid rgba(148, 163, 184, 0.16);
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
   overflow: hidden;
 }
 
@@ -5169,7 +5164,7 @@ html.dark-theme .voice-live-text {
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 8;
+  z-index: 4;
   border: 1px solid rgba(148, 163, 184, 0.35);
   background: rgba(15, 23, 42, 0.75);
   color: #E2E8F0;
@@ -5183,355 +5178,186 @@ html.dark-theme .voice-live-text {
   cursor: pointer;
 }
 
-.vault-safe-box {
-  position: relative;
-  width: 212px;
-  max-width: 66%;
-  background: linear-gradient(145deg, #1E293B 0%, #0F172A 100%);
-  border: 3px solid #334155;
-  border-radius: 14px;
-  padding: 8px 10px 10px;
-  box-shadow:
-    inset 0 2px 6px rgba(255, 255, 255, 0.08),
-    inset 0 -4px 10px rgba(0, 0, 0, 0.55),
-    0 12px 24px rgba(15, 23, 42, 0.35);
+.vault-unified-svg {
+  width: 100%;
+  height: auto;
+  display: block;
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.3s ease;
 }
 
-.vault-safe-box.unlocked {
-  border-color: #10B981;
+/* Hinged Steel Door inside SVG */
+.svg-vault-door {
+  transform-origin: 25px 110px;
+  transform: scaleX(1) skewY(0deg);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.vault-hinge {
-  position: absolute;
-  left: -4px;
-  width: 7px;
-  height: 22px;
-  background: linear-gradient(90deg, #475569, #94A3B8);
-  border-radius: 3px 0 0 3px;
-  z-index: 4;
+.svg-vault-door.open {
+  transform: scaleX(-0.22) skewY(-8deg);
 }
 
-.vault-hinge.top {
-  top: 32px;
+.svg-vault-bolts {
+  transition: transform 0.22s ease;
 }
 
-.vault-hinge.bottom {
-  bottom: 24px;
-}
-
-.vault-frame-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-
-.vault-led-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.vault-led {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #EF4444;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.vault-led.green {
-  background: #10B981;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.95);
-}
-
-.vault-serial {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #94A3B8;
-}
-
-.vault-status-tag {
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #CBD5E1;
-  background: rgba(15, 23, 42, 0.7);
-  padding: 2px 6px;
-  border-radius: 999px;
-}
-
-.vault-door-perspective {
-  position: relative;
-  width: 100%;
-  height: 142px;
-  perspective: 900px;
-}
-
-.vault-chamber {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #090D16 0%, #0F172A 100%);
-  border: 2px solid #334155;
-  overflow: hidden;
-  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.75);
-}
-
-.vault-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.vault-glass-glare {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(125deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 42%);
-}
-
-/* Outer Solid Steel Hinged Door */
-.vault-front-door {
-  position: absolute;
-  inset: 0;
-  border-radius: 8px;
-  background: linear-gradient(145deg, #334155 0%, #1E293B 52%, #0F172A 100%);
-  border: 2px solid #475569;
-  box-shadow:
-    inset 0 2px 5px rgba(255, 255, 255, 0.12),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.5),
-    4px 0 14px rgba(0, 0, 0, 0.45);
-  transform-origin: left center;
-  transform: rotateY(0deg);
-  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
-  backface-visibility: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 3;
-}
-
-.vault-front-door.open {
-  transform: rotateY(-115deg);
-}
-
-.vault-door-rivets span {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #64748B;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35);
-}
-
-.vault-door-rivets span:nth-child(1) { top: 8px; left: 8px; }
-.vault-door-rivets span:nth-child(2) { top: 8px; right: 8px; }
-.vault-door-rivets span:nth-child(3) { bottom: 8px; left: 8px; }
-.vault-door-rivets span:nth-child(4) { bottom: 8px; right: 8px; }
-
-.vault-bolts {
-  position: absolute;
-  right: -4px;
-  top: 22px;
-  bottom: 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  transition: transform 0.25s ease;
-}
-
-.vault-bolts.retracted {
+.svg-vault-bolts.retracted {
   transform: translateX(-8px);
 }
 
-.vault-bolts .bolt {
-  width: 8px;
-  height: 14px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #94A3B8, #E2E8F0);
-}
-
-.vault-wheel-mount {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-
-.vault-wheel-svg {
-  width: 46px;
-  height: 46px;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
+.svg-vault-wheel {
+  transform-origin: 92px 106px;
   transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.vault-wheel-svg.spin-open {
+.svg-vault-wheel.spin-open {
   transform: rotate(360deg);
 }
 
-.vault-wheel-svg.spin-close {
+.svg-vault-wheel.spin-close {
   transform: rotate(-360deg);
 }
 
-.vault-door-pct {
-  font-size: 11px;
-  font-weight: 800;
-  color: #E2E8F0;
-  background: rgba(15, 23, 42, 0.72);
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
+/* Secret Agent inside Unified SVG (x=440 -> x=175) */
+.svg-agent-pos {
+  transform: translate(175px, 0px);
 }
 
-.vault-float-badge {
-  position: absolute;
-  top: 28px;
-  left: 44%;
-  transform: translateX(-50%);
-  z-index: 7;
-  background: rgba(16, 185, 129, 0.95);
-  color: #FFFFFF;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.45);
-  animation: vaultBadgePop 0.9s ease-out forwards;
-  pointer-events: none;
+.svg-agent-pos.entering {
+  animation: svgAgentWalkIn 0.95s linear forwards;
 }
 
-@keyframes vaultBadgePop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 10px) scale(0.8);
-  }
-  25% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1.05);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -18px) scale(1);
-  }
+.svg-agent-pos.exiting {
+  animation: svgAgentWalkOut 0.85s linear forwards;
 }
 
-/* Secret Agent Walking Character */
-.vault-agent-wrap {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  width: 98px;
-  height: 98px;
-  z-index: 6;
-  pointer-events: none;
-}
-
-.vault-agent-wrap.entering {
-  animation: agentWalkIn 0.95s linear forwards;
-}
-
-.vault-agent-wrap.exiting {
-  animation: agentWalkOut 0.85s linear forwards;
-}
-
-.vault-agent-wrap.exiting .vault-agent-flip {
+.svg-agent-pos.exiting .svg-agent-flip {
   transform: scaleX(-1);
 }
 
-.vault-agent-wrap.entering .vault-agent-bob,
-.vault-agent-wrap.exiting .vault-agent-bob {
-  animation: agentBodyBob 0.34s ease-in-out infinite;
+.svg-agent-pos.entering .svg-agent-bob,
+.svg-agent-pos.exiting .svg-agent-bob {
+  animation: svgAgentBodyBob 0.32s ease-in-out infinite;
 }
 
-.vault-agent-wrap.entering .agent-leg.left,
-.vault-agent-wrap.exiting .agent-leg.left {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: agentLegSwingA 0.34s ease-in-out infinite;
+.svg-agent-pos.entering .svg-leg.left,
+.svg-agent-pos.exiting .svg-leg.left {
+  transform-origin: 0px 150px;
+  animation: svgLegSwingA 0.32s ease-in-out infinite;
 }
 
-.vault-agent-wrap.entering .agent-leg.right,
-.vault-agent-wrap.exiting .agent-leg.right {
-  transform-box: fill-box;
-  transform-origin: 50% 0%;
-  animation: agentLegSwingB 0.34s ease-in-out infinite;
+.svg-agent-pos.entering .svg-leg.right,
+.svg-agent-pos.exiting .svg-leg.right {
+  transform-origin: 0px 150px;
+  animation: svgLegSwingB 0.32s ease-in-out infinite;
 }
 
-.vault-agent-wrap.pouring .agent-arm-case {
+/* Arm + Briefcase Pouring Pose */
+.arm-and-briefcase {
+  transform-origin: 0px 112px;
+  transform: rotate(0deg);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.svg-agent-pos.pouring .arm-and-briefcase {
+  transform: rotate(65deg);
+}
+
+.svg-agent-pos.pouring .svg-agent-bob {
+  animation: svgPourShake 0.3s ease-in-out 3;
+}
+
+.briefcase-body {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.svg-agent-pos.pouring .briefcase-body {
+  transform: translate(-26px, 152px) rotate(55deg);
+}
+
+.briefcase-lid {
   transform-box: fill-box;
-  transform-origin: 90% 25%;
-  transform: rotate(16deg) translateY(-6px);
+  transform-origin: right top;
+  transform: rotate(0deg);
   transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.vault-agent-wrap.pouring .briefcase-lid {
-  transform-box: fill-box;
-  transform-origin: right top;
+.svg-agent-pos.pouring .briefcase-lid {
   transform: rotate(-110deg);
-  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@keyframes agentWalkIn {
+.svg-float-badge {
+  animation: svgBadgeFloat 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes svgAgentWalkIn {
   from {
-    transform: translateX(125px);
+    transform: translate(440px, 0px);
   }
   to {
-    transform: translateX(0);
+    transform: translate(175px, 0px);
   }
 }
 
-@keyframes agentWalkOut {
+@keyframes svgAgentWalkOut {
   from {
-    transform: translateX(0);
+    transform: translate(175px, 0px);
   }
   to {
-    transform: translateX(130px);
+    transform: translate(440px, 0px);
   }
 }
 
-@keyframes agentBodyBob {
+@keyframes svgAgentBodyBob {
   0%, 100% {
-    transform: translateY(0);
+    transform: translateY(0px);
   }
   50% {
     transform: translateY(-2.5px);
   }
 }
 
-@keyframes agentLegSwingA {
+@keyframes svgPourShake {
   0%, 100% {
-    transform: rotate(-22deg);
+    transform: translateY(0px);
   }
   50% {
-    transform: rotate(22deg);
+    transform: translateY(-3px);
   }
 }
 
-@keyframes agentLegSwingB {
+@keyframes svgLegSwingA {
   0%, 100% {
-    transform: rotate(22deg);
+    transform: rotate(-25deg);
   }
   50% {
-    transform: rotate(-22deg);
+    transform: rotate(25deg);
   }
 }
 
-.vault-agent-flip,
-.vault-agent-bob,
-.vault-agent-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+@keyframes svgLegSwingB {
+  0%, 100% {
+    transform: rotate(25deg);
+  }
+  50% {
+    transform: rotate(-25deg);
+  }
+}
+
+@keyframes svgBadgeFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
 }
 
 .bank-vault-footer {

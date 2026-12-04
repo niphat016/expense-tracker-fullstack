@@ -16,7 +16,7 @@ import { SavingJarLog } from './transaction.model';
 type VaultPhase = 'idle' | 'unlocking' | 'entering' | 'pouring' | 'exiting' | 'locking';
 
 interface VaultAssetMeta {
-  kind: 'note' | 'gold';
+  kind: 'coin' | 'note' | 'gold';
   isPartner: boolean;
   w: number;
   h: number;
@@ -27,7 +27,7 @@ interface RenderedVaultAsset {
   x: number;
   y: number;
   angleDeg: number;
-  kind: 'note' | 'gold';
+  kind: 'coin' | 'note' | 'gold';
   isPartner: boolean;
   w: number;
   h: number;
@@ -71,6 +71,11 @@ interface RenderedVaultAsset {
               <stop offset="50%" stop-color="#F59E0B" />
               <stop offset="100%" stop-color="#B45309" />
             </linearGradient>
+            <radialGradient id="vaultCoinGrad" cx="35%" cy="35%" r="65%">
+              <stop offset="0%" stop-color="#FEF08A" />
+              <stop offset="65%" stop-color="#F59E0B" />
+              <stop offset="100%" stop-color="#D97706" />
+            </radialGradient>
             <linearGradient id="vaultInnerShadow" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="rgba(2, 6, 23, 0.88)" />
               <stop offset="35%" stop-color="rgba(2, 6, 23, 0.35)" />
@@ -123,7 +128,15 @@ interface RenderedVaultAsset {
             <g clip-path="url(#vaultChamberClip)">
               @for (a of renderedAssets(); track a.id) {
                 <g [attr.transform]="'translate(' + a.x + ',' + a.y + ') rotate(' + a.angleDeg + ')'">
-                  @if (a.kind === 'gold') {
+                  @if (a.kind === 'coin') {
+                    <circle
+                      cx="0"
+                      cy="0"
+                      [attr.r]="a.w / 2"
+                      fill="url(#vaultCoinGrad)"
+                      stroke="#92400E"
+                      stroke-width="0.9" />
+                  } @else if (a.kind === 'gold') {
                     <rect
                       [attr.x]="-a.w / 2"
                       [attr.y]="-a.h / 2"
@@ -370,7 +383,7 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
   triggerVaultDepositAnimation(amount: number, depositorName: string, isReplay = false): void {
     this.clearAnimTimers();
     const isPartner = Boolean(this.partnerUsername() && depositorName === this.partnerUsername());
-    const dropCount = amount >= 1000 ? 6 : amount >= 500 ? 5 : 4;
+    const tier = amount >= 10000 ? 4 : amount >= 1000 ? 3 : amount >= 100 ? 2 : 1;
 
     // 1. (0.0s - 0.8s) Unlock wheel, green LED, retract bolts, swing door open
     this.vaultPhase.set('unlocking');
@@ -388,15 +401,15 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
       }, 700)
     );
 
-    // 3. (1.7s - 2.6s) Lift arm, tilt briefcase, open lid, pour cash from (125, 90)
+    // 3. (1.7s - 2.6s) Lift arm, tilt briefcase, open lid, pour dynamic cash/gold by tier
     this.animTimers.push(
       setTimeout(() => {
         this.vaultPhase.set('pouring');
         this.depositBanner.set({ amount, name: depositorName });
-        this.dropVaultAssets(dropCount, isPartner, isReplay);
-        this.playCashDropSound();
+        this.dropVaultAssetsByTier(tier, isPartner, isReplay);
+        this.playCashDropSound(tier);
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          navigator.vibrate(30);
+          navigator.vibrate(tier >= 3 ? 45 : 30);
         }
       }, 1700)
     );
@@ -498,45 +511,83 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     }
     if (amount <= 0) return;
 
-    const pct = Math.min(100, Math.max(0, (amount / target) * 100));
-    const count = Math.max(2, Math.min(20, Math.round((pct / 100) * 18) + 2));
+    const percent = Math.min(100, Math.max(0, (amount / Math.max(1, target)) * 100));
+    const byPercent = Math.round((percent / 100) * 45);
+    const byAmountFloor = Math.max(1, Math.ceil(amount / 500));
+    const count = Math.min(45, Math.max(byPercent, byAmountFloor));
 
     for (let i = 0; i < count; i++) {
       const logEntry = logs[i % Math.max(1, logs.length)];
       const isPartner = Boolean(this.partnerUsername() && logEntry?.username === this.partnerUsername());
-      const kind: 'note' | 'gold' = i % 3 === 0 ? 'gold' : 'note';
-      this.spawnAsset(56 + Math.random() * 74, 80 + Math.random() * 70, kind, isPartner);
+      const kind: 'coin' | 'note' | 'gold' = i % 5 === 0 ? 'gold' : i % 4 === 1 ? 'coin' : 'note';
+      this.spawnAsset(54 + Math.random() * 78, 72 + Math.random() * 88, kind, isPartner);
     }
   }
 
-  private dropVaultAssets(count: number, isPartner: boolean, isReplay: boolean): void {
+  private dropVaultAssetsByTier(tier: 1 | 2 | 3 | 4, isPartner: boolean, isReplay: boolean): void {
     if (!this.engine) return;
+    const randInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    const itemsToSpawn: ('coin' | 'note' | 'gold')[] = [];
+    if (tier === 1) {
+      const coins = randInt(3, 6);
+      for (let i = 0; i < coins; i++) itemsToSpawn.push('coin');
+    } else if (tier === 2) {
+      const total = randInt(5, 8);
+      for (let i = 0; i < total; i++) itemsToSpawn.push(i % 2 === 0 ? 'note' : 'coin');
+    } else if (tier === 3) {
+      const notes = randInt(10, 15);
+      for (let i = 0; i < notes; i++) itemsToSpawn.push('note');
+    } else {
+      const notes = randInt(18, 25);
+      const golds = randInt(2, 4);
+      for (let i = 0; i < notes; i++) itemsToSpawn.push('note');
+      for (let i = 0; i < golds; i++) itemsToSpawn.push('gold');
+    }
+
     const existing = Matter.Composite.allBodies(this.engine.world).filter(b => !b.isStatic);
-    const maxCap = isReplay ? 22 : 26;
-    if (existing.length > maxCap) {
-      const toRemove = existing.slice(0, existing.length - (maxCap - count));
-      for (const b of toRemove) {
-        Matter.Composite.remove(this.engine.world, b);
-        this.assetMap.delete(b.id);
+    const maxCap = 45;
+    if (existing.length + itemsToSpawn.length > maxCap) {
+      const removeCount = Math.min(existing.length, existing.length + itemsToSpawn.length - maxCap);
+      for (let i = 0; i < removeCount; i++) {
+        Matter.Composite.remove(this.engine.world, existing[i]);
+        this.assetMap.delete(existing[i].id);
       }
     }
 
-    // Drop directly from briefcase mouth (x≈125, y≈90) into vault chamber (x=50..135)
-    for (let i = 0; i < count; i++) {
-      const x = 112 + (Math.random() - 0.5) * 24;
-      const y = 84 - i * 10;
-      const kind: 'note' | 'gold' = i % 2 === 0 ? 'note' : 'gold';
-      const body = this.spawnAsset(x, y, kind, isPartner);
-      if (body) {
-        Matter.Body.setVelocity(body, { x: -1.4 - Math.random() * 1.4, y: 0.6 });
-      }
-    }
+    // Spawn from briefcase mouth (x≈112..126, y≈84) into vault chamber
+    itemsToSpawn.forEach((kind, idx) => {
+      const delayMs = tier >= 3 ? idx * 24 : idx * 35;
+      this.animTimers.push(
+        setTimeout(() => {
+          if (!this.engine) return;
+          const x = 112 + (Math.random() - 0.5) * 22;
+          const y = 84 - (idx % 3) * 6;
+          const body = this.spawnAsset(x, y, kind, isPartner && !isReplay ? true : isPartner);
+          if (body) {
+            Matter.Body.setVelocity(body, { x: -1.5 - Math.random() * 1.5, y: 0.7 });
+          }
+        }, delayMs)
+      );
+    });
   }
 
-  private spawnAsset(x: number, y: number, kind: 'note' | 'gold', isPartner: boolean): Matter.Body | null {
+  private spawnAsset(x: number, y: number, kind: 'coin' | 'note' | 'gold', isPartner: boolean): Matter.Body | null {
     if (!this.engine) return null;
-    const w = kind === 'gold' ? 20 : 26;
-    const h = kind === 'gold' ? 10 : 11;
+    if (kind === 'coin') {
+      const r = 4.6;
+      const body = Matter.Bodies.circle(x, y, r, {
+        restitution: 0.45,
+        friction: 0.35,
+        density: 0.0022
+      });
+      this.assetMap.set(body.id, { kind, isPartner, w: r * 2, h: r * 2 });
+      Matter.Composite.add(this.engine.world, body);
+      return body;
+    }
+
+    const w = kind === 'gold' ? 19 : 24;
+    const h = kind === 'gold' ? 9 : 10;
     const body = Matter.Bodies.rectangle(x, y, w, h, {
       restitution: 0.25,
       friction: 0.55,
@@ -632,22 +683,32 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     osc.stop(now + 0.1);
   }
 
-  private playCashDropSound(): void {
+  private playCashDropSound(tier: 1 | 2 | 3 | 4): void {
     const ctx = this.ensureAudioCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    [1318, 1760, 2093].forEach((freq, idx) => {
-      const t = now + idx * 0.07;
+    const freqs =
+      tier === 4
+        ? [1046, 1318, 1568, 2093, 2637]
+        : tier === 3
+          ? [1174, 1480, 1760, 2217]
+          : tier === 2
+            ? [1318, 1760, 2093]
+            : [1568, 2093];
+    const peakGain = tier === 4 ? 0.095 : tier === 3 ? 0.075 : tier === 2 ? 0.055 : 0.04;
+
+    freqs.forEach((freq, idx) => {
+      const t = now + idx * 0.065;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
+      osc.type = tier >= 3 ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.05, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      gain.gain.setValueAtTime(peakGain, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.17);
+      osc.stop(t + 0.19);
     });
   }
 }

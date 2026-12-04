@@ -20,7 +20,6 @@
     "@microsoft/signalr": "^11.0.0",
     "chart.js": "^4.6.2",
     "lucide-angular": "^1.0.0",
-    "matter-js": "^0.20.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -28,7 +27,6 @@
     "@angular/build": "^22.2.7",
     "@angular/cli": "^22.2.7",
     "@angular/compiler-cli": "^22.2.0",
-    "@types/matter-js": "^0.20.2",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",

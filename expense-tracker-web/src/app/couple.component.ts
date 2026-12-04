@@ -7,13 +7,13 @@ import { TransactionService } from './transaction.service';
 import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
-import { LiquidJarComponent } from './liquid-jar.component';
+import { BankVaultComponent } from './bank-vault.component';
 import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
 
 @Component({
   selector: 'app-couple',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, LiquidJarComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent],
   template: `
     <div class="couple-stack">
       @if (liveSyncToast()) {
@@ -226,10 +226,12 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
                   </div>
                 </div>
 
-                <app-liquid-jar
+                <app-bank-vault
                   [jarId]="jar.jarId"
                   [currentAmount]="jar.currentAmount"
-                  [targetAmount]="jar.targetAmount" />
+                  [targetAmount]="jar.targetAmount"
+                  [logs]="jar.logs"
+                  [partnerUsername]="status()?.partnerUsername || ''" />
 
                 <div class="budget-bar-track" style="margin-top: 10px;">
                   <div class="budget-bar-fill safe" [style.width.%]="getJarBarWidth(jar)">

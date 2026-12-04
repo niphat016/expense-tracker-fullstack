@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal, computed, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal, computed, viewChild, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -366,6 +366,18 @@ import { CoupleComponent } from './couple.component';
               class="swipe-row-wrap transaction-item-wrapper"
               [style.--index]="$index"
               [class.exiting]="exitingItemId() === item.transID">
+              @if (canSwipeRight(item)) {
+                <div class="swipe-left-action" [class.visible]="isSwipeRightVisible(item.transID)">
+                  <button
+                    type="button"
+                    (click)="closeSwipe(); quickSplitFromSwipe(item)"
+                    class="swipe-action-btn split">
+                    <lucide-icon name="users" [size]="16" [strokeWidth]="2" />
+                    <span>หาร 2 กับแฟน</span>
+                  </button>
+                </div>
+              }
+
               <div class="swipe-actions-behind" [class.visible]="isSwipeActionsVisible(item.transID)">
                 <button
                   type="button"
@@ -390,9 +402,9 @@ import { CoupleComponent } from './couple.component';
                 [class.income]="item.transType === 'INCOME'"
                 [class.expense]="item.transType !== 'INCOME'"
                 [class.new-highlight]="$first && newestHighlightType() !== null"
-                (touchstart)="onRowTouchStart($event, item.transID)"
-                (touchmove)="onRowTouchMove($event, item.transID)"
-                (touchend)="onRowTouchEnd(item.transID)"
+                (touchstart)="onRowTouchStart($event, item)"
+                (touchmove)="onRowTouchMove($event, item)"
+                (touchend)="onRowTouchEnd(item)"
                 (click)="onRowClick(item)">
                 <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
                   <lucide-icon [name]="item.categoryName | categoryIcon:item.transType" [size]="20" [strokeWidth]="2" />
@@ -786,9 +798,9 @@ import { CoupleComponent } from './couple.component';
                 </button>
 
                 <div class="receipt-itemizer-summary">
-                  <div><span>ยอดจ่ายรวม</span><strong>{{ itemizerSummary().grandTotal | number:'1.2-2' }} ฿</strong></div>
-                  <div><span>ส่วนของฉัน</span><strong>{{ itemizerSummary().myTotal | number:'1.2-2' }} ฿</strong></div>
-                  <div><span>แฟนต้องจ่ายคืน (IOU)</span><strong class="fs-income">+{{ itemizerSummary().partnerOwed | number:'1.2-2' }} ฿</strong></div>
+                  <div><span>ยอดจ่ายรวม</span><strong>{{ displayedItemizerSummary().grandTotal | number:'1.2-2' }} ฿</strong></div>
+                  <div><span>ส่วนของฉัน</span><strong>{{ displayedItemizerSummary().myTotal | number:'1.2-2' }} ฿</strong></div>
+                  <div><span>แฟนต้องจ่ายคืน (IOU)</span><strong class="fs-income">+{{ displayedItemizerSummary().partnerOwed | number:'1.2-2' }} ฿</strong></div>
                 </div>
               </div>
             }
@@ -823,9 +835,19 @@ import { CoupleComponent } from './couple.component';
 
             <div class="sheet-actions">
               <button (click)="closeFormSheet()" class="btn btn-secondary">ยกเลิก</button>
-              <button (click)="submitFormSheet()" [disabled]="isSaving() || isUploadingImage()" class="btn btn-primary inline-icon-row justify-center">
-                <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
-                <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingId() ? 'บันทึกการแก้ไข' : 'บันทึกรายการ') }}</span>
+              <button
+                (click)="submitFormSheet()"
+                [disabled]="isSaving() || isUploadingImage() || saveSuccess()"
+                class="btn btn-primary inline-icon-row justify-center btn-save-morph"
+                [class.success]="saveSuccess()">
+                @if (saveSuccess()) {
+                  <svg class="save-check-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                } @else {
+                  <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                  <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingId() ? 'บันทึกการแก้ไข' : 'บันทึกรายการ') }}</span>
+                }
               </button>
             </div>
 
@@ -1024,6 +1046,7 @@ export class TrackerComponent implements OnInit {
 
   // Swipe-to-action state
   swipedItemId = signal<number | null>(null);
+  swipedDirection = signal<'left' | 'right' | null>(null);
   swipingItemId = signal<number | null>(null);
   swipeDragOffset = signal<number>(0);
   private swipeStartX = 0;
@@ -1129,6 +1152,7 @@ export class TrackerComponent implements OnInit {
   editingOriginalItem = signal<Transaction | null>(null);
   sheetItem: TransactionRequest = this.createEmptyForm();
   isSaving = signal<boolean>(false);
+  saveSuccess = signal<boolean>(false);
   isUploadingImage = signal<boolean>(false);
   isItemizing = signal<boolean>(false);
   itemizePreviewUrl = signal<string | null>(null);
@@ -1164,6 +1188,16 @@ export class TrackerComponent implements OnInit {
       myTotal,
       partnerOwed
     };
+  });
+  displayedItemizerSummary = signal<{ grandTotal: number; myTotal: number; partnerOwed: number }>({
+    grandTotal: 0,
+    myTotal: 0,
+    partnerOwed: 0
+  });
+  private itemizerRafId: number | null = null;
+  private itemizerSummaryEffect = effect(() => {
+    const target = this.itemizerSummary();
+    untracked(() => this.animateItemizerSummary(target));
   });
   modalError = signal<string | null>(null);
   descError = signal<boolean>(false);
@@ -1502,18 +1536,26 @@ export class TrackerComponent implements OnInit {
   }
 
   // Touch Swipe-to-Action handlers
-  onRowTouchStart(event: TouchEvent, itemId: number) {
+  canSwipeRight(item: Transaction): boolean {
+    return Boolean(this.coupleStatus()?.isLinked && item.transType !== 'INCOME');
+  }
+
+  onRowTouchStart(event: TouchEvent, item: Transaction) {
     if (event.touches.length !== 1) return;
     this.swipeStartX = event.touches[0].clientX;
     this.swipeStartY = event.touches[0].clientY;
     this.swipeMode = 'none';
-    this.swipeBaseOffset = this.swipedItemId() === itemId ? -140 : 0;
-    this.swipingItemId.set(itemId);
+    if (this.swipedItemId() === item.transID) {
+      this.swipeBaseOffset = this.swipedDirection() === 'right' ? 124 : -140;
+    } else {
+      this.swipeBaseOffset = 0;
+    }
+    this.swipingItemId.set(item.transID);
     this.swipeDragOffset.set(this.swipeBaseOffset);
   }
 
-  onRowTouchMove(event: TouchEvent, itemId: number) {
-    if (this.swipingItemId() !== itemId) return;
+  onRowTouchMove(event: TouchEvent, item: Transaction) {
+    if (this.swipingItemId() !== item.transID) return;
     const dx = event.touches[0].clientX - this.swipeStartX;
     const dy = event.touches[0].clientY - this.swipeStartY;
 
@@ -1523,29 +1565,40 @@ export class TrackerComponent implements OnInit {
     }
 
     if (this.swipeMode === 'horizontal') {
-      const next = Math.max(-144, Math.min(0, this.swipeBaseOffset + dx));
+      const maxRight = this.canSwipeRight(item) ? 128 : 0;
+      const next = Math.max(-144, Math.min(maxRight, this.swipeBaseOffset + dx));
       this.swipeDragOffset.set(next);
     }
   }
 
-  onRowTouchEnd(itemId: number) {
-    if (this.swipingItemId() !== itemId) return;
+  onRowTouchEnd(item: Transaction) {
+    if (this.swipingItemId() !== item.transID) return;
     const finalOffset = this.swipeDragOffset();
     this.swipingItemId.set(null);
 
     if (this.swipeMode === 'horizontal') {
       if (finalOffset < -52) {
-        this.swipedItemId.set(itemId);
+        this.swipedItemId.set(item.transID);
+        this.swipedDirection.set('left');
+      } else if (finalOffset > 52 && this.canSwipeRight(item)) {
+        this.swipedItemId.set(item.transID);
+        this.swipedDirection.set('right');
       } else {
         this.swipedItemId.set(null);
+        this.swipedDirection.set(null);
       }
     }
     this.swipeMode = 'none';
   }
 
   isSwipeActionsVisible(itemId: number): boolean {
-    if (this.swipedItemId() === itemId) return true;
+    if (this.swipedItemId() === itemId && this.swipedDirection() === 'left') return true;
     return this.swipingItemId() === itemId && this.swipeDragOffset() < 0;
+  }
+
+  isSwipeRightVisible(itemId: number): boolean {
+    if (this.swipedItemId() === itemId && this.swipedDirection() === 'right') return true;
+    return this.swipingItemId() === itemId && this.swipeDragOffset() > 0;
   }
 
   getSwipeTransform(itemId: number): string {
@@ -1553,14 +1606,63 @@ export class TrackerComponent implements OnInit {
       return `translateX(${this.swipeDragOffset()}px)`;
     }
     if (this.swipedItemId() === itemId) {
-      return 'translateX(-140px)';
+      return this.swipedDirection() === 'right' ? 'translateX(124px)' : 'translateX(-140px)';
     }
     return 'translateX(0px)';
   }
 
   closeSwipe() {
     this.swipedItemId.set(null);
+    this.swipedDirection.set(null);
     this.swipingItemId.set(null);
+  }
+
+  quickSplitFromSwipe(item: Transaction) {
+    if (!this.canSwipeRight(item)) return;
+    this.transactionService.createCoupleIou({
+      description: item.description || item.categoryName || 'รายการหาร 2',
+      totalAmount: Number(item.amount),
+      splitAmount: Number((Number(item.amount) / 2).toFixed(2)),
+      iouDate: item.transDate
+    }).subscribe({
+      next: () => {
+        this.loadCoupleStatus();
+      }
+    });
+  }
+
+  private animateItemizerSummary(target: { grandTotal: number; myTotal: number; partnerOwed: number }) {
+    if (this.itemizerRafId !== null) {
+      cancelAnimationFrame(this.itemizerRafId);
+    }
+    const start = this.displayedItemizerSummary();
+    if (
+      start.grandTotal === target.grandTotal &&
+      start.myTotal === target.myTotal &&
+      start.partnerOwed === target.partnerOwed
+    ) {
+      this.itemizerRafId = null;
+      return;
+    }
+    const startTime = performance.now();
+    const duration = 250;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      this.displayedItemizerSummary.set({
+        grandTotal: Number((start.grandTotal + (target.grandTotal - start.grandTotal) * eased).toFixed(2)),
+        myTotal: Number((start.myTotal + (target.myTotal - start.myTotal) * eased).toFixed(2)),
+        partnerOwed: Number((start.partnerOwed + (target.partnerOwed - start.partnerOwed) * eased).toFixed(2))
+      });
+      if (t < 1) {
+        this.itemizerRafId = requestAnimationFrame(tick);
+      } else {
+        this.displayedItemizerSummary.set(target);
+        this.itemizerRafId = null;
+      }
+    };
+    this.itemizerRafId = requestAnimationFrame(tick);
   }
 
   onRowClick(item: Transaction) {
@@ -1928,8 +2030,9 @@ export class TrackerComponent implements OnInit {
   }
 
   closeFormSheet() {
-    if (this.isSaving() || this.isUploadingImage() || this.isItemizing()) return;
+    if (this.isSaving() || this.isUploadingImage() || this.isItemizing() || this.saveSuccess()) return;
     this.showFormSheet.set(false);
+    this.saveSuccess.set(false);
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
     this.itemizedReceipt.set(null);
@@ -2132,26 +2235,30 @@ export class TrackerComponent implements OnInit {
           }).subscribe();
         }
         this.isSaving.set(false);
+        this.saveSuccess.set(true);
         this.splitWithPartner.set(false);
-        this.closeFormSheet();
         this.loadData();
         this.loadSummary();
-        if (currentId === null) {
-          this.lastWalletAnim = { type: animType, amount: savedAmount };
-          this.walletAnim()?.trigger(animType, savedAmount);
+        setTimeout(() => {
+          this.saveSuccess.set(false);
+          this.closeFormSheet();
+          if (currentId === null) {
+            this.lastWalletAnim = { type: animType, amount: savedAmount };
+            this.walletAnim()?.trigger(animType, savedAmount);
 
-          if (!wasLoggedTodayBeforeSave && (payload.transDate || '').startsWith(todayKey)) {
-            this.triggerStreakIgnite();
-            this.streakTip.set(null);
+            if (!wasLoggedTodayBeforeSave && (payload.transDate || '').startsWith(todayKey)) {
+              this.triggerStreakIgnite();
+              this.streakTip.set(null);
+            }
+
+            if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
+            this.newestHighlightType.set(matchedCat?.transType === 'INCOME' ? 'INCOME' : 'EXPENSE');
+            this.highlightTimer = setTimeout(() => {
+              this.newestHighlightType.set(null);
+              this.highlightTimer = null;
+            }, 1600);
           }
-
-          if (this.highlightTimer !== null) clearTimeout(this.highlightTimer);
-          this.newestHighlightType.set(matchedCat?.transType === 'INCOME' ? 'INCOME' : 'EXPENSE');
-          this.highlightTimer = setTimeout(() => {
-            this.newestHighlightType.set(null);
-            this.highlightTimer = null;
-          }, 1600);
-        }
+        }, 550);
       },
       error: (err) => {
         this.isSaving.set(false);

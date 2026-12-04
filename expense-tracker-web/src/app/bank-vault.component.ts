@@ -71,6 +71,11 @@ interface RenderedVaultAsset {
               <stop offset="50%" stop-color="#F59E0B" />
               <stop offset="100%" stop-color="#B45309" />
             </linearGradient>
+            <linearGradient id="vaultInnerShadow" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="rgba(2, 6, 23, 0.88)" />
+              <stop offset="35%" stop-color="rgba(2, 6, 23, 0.35)" />
+              <stop offset="100%" stop-color="rgba(2, 6, 23, 0.1)" />
+            </linearGradient>
             <clipPath id="vaultChamberClip">
               <rect x="42" y="54" width="102" height="124" rx="6" />
             </clipPath>
@@ -108,6 +113,7 @@ interface RenderedVaultAsset {
 
             <!-- Inner Vault Chamber (x=42..144, y=54..178) -->
             <rect x="42" y="54" width="102" height="124" rx="6" fill="#090D16" stroke="#334155" stroke-width="2" />
+            <rect x="42" y="54" width="102" height="124" rx="6" fill="url(#vaultInnerShadow)" pointer-events="none" />
 
             <!-- Shelf Lines -->
             <line x1="46" y1="95" x2="140" y2="95" stroke="rgba(148, 163, 184, 0.1)" stroke-width="1" />
@@ -149,8 +155,8 @@ interface RenderedVaultAsset {
             </g>
           </g>
 
-          <!-- 2. Hinged Steel Vault Door (pivot at x=25) -->
-          <g class="svg-vault-door" [class.open]="isDoorOpen()">
+          <!-- 2. Hinged Steel Vault Door (pivot at x=25, y=110) -->
+          <g class="svg-vault-door vault-door" [class.open]="isDoorOpen()">
             <rect x="25" y="30" width="135" height="160" rx="10" fill="url(#vaultDoorGrad)" stroke="#475569" stroke-width="2.5" />
             <!-- Door Rivets -->
             <circle cx="35" cy="40" r="2.5" fill="#64748B" />

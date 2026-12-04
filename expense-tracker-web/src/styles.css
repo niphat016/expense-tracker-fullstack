@@ -5187,14 +5187,17 @@ html.dark-theme .voice-live-text {
 }
 
 /* Hinged Steel Door inside SVG */
-.svg-vault-door {
+.svg-vault-door,
+.vault-door {
+  transform-box: view-box;
   transform-origin: 25px 110px;
   transform: scaleX(1) skewY(0deg);
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.svg-vault-door.open {
-  transform: scaleX(-0.22) skewY(-8deg);
+.svg-vault-door.open,
+.vault-door.open {
+  transform: scaleX(0.22) skewY(12deg);
 }
 
 .svg-vault-bolts {
@@ -5206,6 +5209,7 @@ html.dark-theme .voice-live-text {
 }
 
 .svg-vault-wheel {
+  transform-box: view-box;
   transform-origin: 92px 106px;
   transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }

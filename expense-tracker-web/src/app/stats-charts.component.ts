@@ -13,6 +13,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from './toast.service';
+import { WealthSimulatorComponent } from './wealth-simulator.component';
 import {
   ArcElement,
   BarController,
@@ -58,7 +59,7 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-stats-charts',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent],
   template: `
     <div class="charts-stack">
       <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
@@ -288,6 +289,9 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+
+      <!-- 3. ไทม์แมชชีนจำลองเงินเก็บ -->
+      <app-wealth-simulator />
     </div>
 
     @if (showStoryModal()) {

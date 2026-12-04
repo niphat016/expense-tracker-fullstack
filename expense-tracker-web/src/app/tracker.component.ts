@@ -164,8 +164,28 @@ import { CoupleComponent } from './couple.component';
             }
           </div>
         } @else {
-          <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์แอปธนาคาร) -->
-          <section class="balance-card staggered-item" [style.--index]="0">
+          <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์บัตรโลหะ 3D) -->
+          <section
+            class="balance-card balance-card-3d staggered-item"
+            [class.theme-platinum]="balanceCardTheme() === 'platinum'"
+            [class.theme-midnight]="balanceCardTheme() === 'midnight'"
+            [class.theme-crimson]="balanceCardTheme() === 'crimson'"
+            [style.--index]="0"
+            [style.transform]="'perspective(1000px) rotateX(' + cardTiltX() + 'deg) rotateY(' + cardTiltY() + 'deg)'"
+            (mousemove)="onBalanceCardMouseMove($event)"
+            (mouseleave)="resetBalanceCardTilt()">
+            <div
+              class="balance-holo-glare"
+              [style.--glare-x]="cardGlareX() + '%'"
+              [style.--glare-y]="cardGlareY() + '%'"
+              aria-hidden="true"></div>
+            @if (balanceCardTheme() === 'crimson') {
+              <svg class="balance-crimson-cracks" viewBox="0 0 320 140" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M245 0 L228 28 L242 52 L214 82 L226 112 L198 140" fill="none" stroke="rgba(254, 202, 202, 0.35)" stroke-width="1.5" />
+                <path d="M228 28 L202 36 L186 58" fill="none" stroke="rgba(254, 202, 202, 0.24)" stroke-width="1.2" />
+                <path d="M40 140 L58 108 L46 86 L68 62" fill="none" stroke="rgba(254, 202, 202, 0.25)" stroke-width="1.2" />
+              </svg>
+            }
             <div class="balance-header-row">
               <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
               <button
@@ -213,6 +233,16 @@ import { CoupleComponent } from './couple.component';
               </div>
               <button
                 type="button"
+                (click)="toggleVoiceInput()"
+                [disabled]="isParsingText()"
+                class="ai-voice-btn"
+                [class.listening]="isListeningVoice()"
+                [title]="isListeningVoice() ? 'แตะเพื่อหยุดพูดและวิเคราะห์' : 'พูดใส่ไมค์เพื่อจดด้วย AI'"
+                aria-label="พูดใส่ไมโครโฟน">
+                <lucide-icon name="mic" [size]="17" [strokeWidth]="2.2" />
+              </button>
+              <button
+                type="button"
                 (click)="submitQuickAiText()"
                 [disabled]="isParsingText() || !quickAiText().trim()"
                 class="ai-quick-btn inline-icon-row">
@@ -220,6 +250,18 @@ import { CoupleComponent } from './couple.component';
                 <span>{{ isParsingText() ? 'กำลังวิเคราะห์...' : 'วิเคราะห์' }}</span>
               </button>
             </div>
+            @if (isListeningVoice()) {
+              <div class="voice-waveform-panel">
+                <div class="voice-bars" aria-hidden="true">
+                  @for (lvl of voiceLevels(); track $index) {
+                    <span class="voice-bar" [style.height.%]="lvl"></span>
+                  }
+                </div>
+                <div class="voice-live-text">
+                  {{ voiceTranscript() || 'กำลังฟัง... ลองพูด เช่น "กินชาบู 690 บาท หาร 2"' }}
+                </div>
+              </div>
+            }
             @if (isParsingText()) {
               <div class="ai-thinking-status inline-icon-row">
                 <lucide-icon name="sparkles" [size]="13" [strokeWidth]="2" />
@@ -1239,6 +1281,32 @@ export class TrackerComponent implements OnInit {
   isParsingSlip = signal<boolean>(false);
   isParsingText = signal<boolean>(false);
   quickAiText = signal<string>('');
+  isListeningVoice = signal<boolean>(false);
+  voiceTranscript = signal<string>('');
+  voiceLevels = signal<number[]>([22, 34, 26, 44, 30, 38, 24, 32, 20, 28]);
+  private pendingVoiceSplit = false;
+  private speechRecognition: unknown = null;
+  private voiceStream: MediaStream | null = null;
+  private voiceAudioCtx: AudioContext | null = null;
+  private voiceRafId: number | null = null;
+
+  cardTiltX = signal<number>(0);
+  cardTiltY = signal<number>(0);
+  cardGlareX = signal<number>(50);
+  cardGlareY = signal<number>(50);
+  balanceCardTheme = computed<'platinum' | 'midnight' | 'crimson'>(() => {
+    const s = this.summary();
+    const inc = Number(s.totalIncome || 0);
+    const exp = Number(s.totalExpense || 0);
+    const net = Number(s.netBalance || 0);
+    if (net < 0 || (inc > 0 && exp / inc > 0.95) || (inc === 0 && exp > 0)) {
+      return 'crimson';
+    }
+    if (inc > 0 && exp / inc > 0.6) {
+      return 'midnight';
+    }
+    return 'platinum';
+  });
   slipStatus = signal<{ isError: boolean; message: string } | null>(null);
   viewingSlipUrl = signal<string | null>(null);
   aiCategoryStatus = signal<'idle' | 'analyzing' | 'done'>('idle');
@@ -1322,6 +1390,8 @@ export class TrackerComponent implements OnInit {
     this.loadSummary();
     this.loadCoupleStatus();
     this.signalrService.start();
+    this.initCardOrientationListener();
+    this.destroyRef.onDestroy(() => this.stopVoiceCapture(false));
     this.signalrService.syncEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(ev => {
@@ -1887,6 +1957,171 @@ export class TrackerComponent implements OnInit {
     this.summaryRafId = requestAnimationFrame(tick);
   }
 
+  onBalanceCardMouseMove(event: MouseEvent) {
+    const el = event.currentTarget as HTMLElement | null;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const py = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    this.cardTiltY.set(Number(((px - 0.5) * 12).toFixed(2)));
+    this.cardTiltX.set(Number(((0.5 - py) * 10).toFixed(2)));
+    this.cardGlareX.set(Math.round(px * 100));
+    this.cardGlareY.set(Math.round(py * 100));
+  }
+
+  resetBalanceCardTilt() {
+    this.cardTiltX.set(0);
+    this.cardTiltY.set(0);
+    this.cardGlareX.set(50);
+    this.cardGlareY.set(50);
+  }
+
+  private initCardOrientationListener() {
+    if (typeof window === 'undefined' || typeof DeviceOrientationEvent === 'undefined') return;
+    const handler = (e: DeviceOrientationEvent) => {
+      if (this.activeTab() !== 'home') return;
+      const gamma = typeof e.gamma === 'number' ? e.gamma : 0;
+      const beta = typeof e.beta === 'number' ? e.beta : 45;
+      const tiltY = Math.max(-9, Math.min(9, gamma * 0.25));
+      const tiltX = Math.max(-7, Math.min(7, (beta - 45) * 0.2));
+      this.cardTiltY.set(Number(tiltY.toFixed(2)));
+      this.cardTiltX.set(Number(tiltX.toFixed(2)));
+      this.cardGlareX.set(Math.round(50 + tiltY * 4));
+      this.cardGlareY.set(Math.round(50 + tiltX * 4));
+    };
+    window.addEventListener('deviceorientation', handler);
+    this.destroyRef.onDestroy(() => window.removeEventListener('deviceorientation', handler));
+  }
+
+  async toggleVoiceInput() {
+    if (this.isListeningVoice()) {
+      this.stopVoiceCapture(true);
+      return;
+    }
+
+    if (typeof window === 'undefined') return;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        continuous: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+
+    const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechCtor) {
+      this.toastService.show('เบราว์เซอร์นี้ไม่รองรับการสั่งงานด้วยเสียง', 'info');
+      return;
+    }
+
+    this.voiceTranscript.set('');
+    this.isListeningVoice.set(true);
+
+    // Start Web Audio AnalyserNode for live waveform bars
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        this.voiceStream = stream;
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          this.voiceAudioCtx = ctx;
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 32;
+          src.connect(analyser);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const updateBars = () => {
+            if (!this.isListeningVoice()) return;
+            analyser.getByteFrequencyData(data);
+            const bars: number[] = [];
+            for (let i = 0; i < 10; i++) {
+              const v = data[i % data.length] || 0;
+              bars.push(Math.max(18, Math.min(100, Math.round((v / 255) * 100))));
+            }
+            this.voiceLevels.set(bars);
+            this.voiceRafId = requestAnimationFrame(updateBars);
+          };
+          this.voiceRafId = requestAnimationFrame(updateBars);
+        }
+      }
+    } catch {
+      // Mic visualizer optional if blocked; SpeechRecognition still runs
+    }
+
+    try {
+      const rec = new SpeechCtor();
+      rec.lang = 'th-TH';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.onresult = (e) => {
+        let combined = '';
+        for (let i = 0; i < e.results.length; i++) {
+          combined += e.results[i][0]?.transcript || '';
+        }
+        this.voiceTranscript.set(combined.trim());
+      };
+      rec.onerror = () => {
+        this.stopVoiceCapture(false);
+      };
+      rec.onend = () => {
+        if (this.isListeningVoice()) {
+          this.stopVoiceCapture(true);
+        }
+      };
+      this.speechRecognition = rec;
+      rec.start();
+    } catch {
+      this.stopVoiceCapture(false);
+    }
+  }
+
+  private stopVoiceCapture(submitResult: boolean) {
+    this.isListeningVoice.set(false);
+    if (this.voiceRafId !== null) {
+      cancelAnimationFrame(this.voiceRafId);
+      this.voiceRafId = null;
+    }
+    if (this.speechRecognition) {
+      try {
+        (this.speechRecognition as { stop: () => void }).stop();
+      } catch {
+        // Ignore
+      }
+      this.speechRecognition = null;
+    }
+    if (this.voiceStream) {
+      this.voiceStream.getTracks().forEach(t => t.stop());
+      this.voiceStream = null;
+    }
+    if (this.voiceAudioCtx) {
+      this.voiceAudioCtx.close().catch(() => {});
+      this.voiceAudioCtx = null;
+    }
+
+    const spoken = this.voiceTranscript().trim();
+    if (submitResult && spoken) {
+      this.pendingVoiceSplit = /หาร\s*2|หารครึ่ง|หารกับ/.test(spoken);
+      this.quickAiText.set(spoken);
+      this.submitQuickAiText();
+    }
+  }
+
   submitQuickAiText() {
     const text = this.quickAiText().trim();
     if (!text || this.isParsingText()) return;
@@ -1926,9 +2161,14 @@ export class TrackerComponent implements OnInit {
           message: `AI วิเคราะห์สำเร็จ (${res.type}): ยอด ${amountText}${catText} — ตรวจสอบแล้วกด "บันทึกรายการ" ได้เลย`
         });
         this.quickAiText.set('');
+        if (this.pendingVoiceSplit && this.coupleStatus()?.isLinked && res.type !== 'INCOME') {
+          this.splitWithPartner.set(true);
+        }
+        this.pendingVoiceSplit = false;
         this.showFormSheet.set(true);
       },
       error: (err) => {
+        this.pendingVoiceSplit = false;
         this.isParsingText.set(false);
         const detail = err.error?.message || err.message || 'ไม่สามารถวิเคราะห์ข้อความได้';
         this.slipStatus.set({

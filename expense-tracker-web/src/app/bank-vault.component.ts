@@ -15,7 +15,7 @@ import { LucideAngularModule } from 'lucide-angular';
 import Matter from 'matter-js';
 import { SavingJarLog } from './transaction.model';
 
-type VaultPhase = 'idle' | 'unlocking' | 'entering' | 'pouring' | 'locking';
+type VaultPhase = 'idle' | 'unlocking' | 'entering' | 'pouring' | 'exiting' | 'locking';
 
 interface VaultAssetMeta {
   kind: 'note' | 'gold';
@@ -31,125 +31,148 @@ interface VaultAssetMeta {
   template: `
     <div class="bank-vault-shell">
       <div class="bank-vault-stage">
-        <!-- Steel Vault Body -->
+        <!-- Top-Right Corner Controls (Tilt Mode on iOS) -->
+        @if (needsIosPermission() && !motionActive()) {
+          <button
+            type="button"
+            (click)="enableIosMotion()"
+            class="vault-corner-btn"
+            title="เปิดโหมดเอียงเซฟ">
+            <lucide-icon name="compass" [size]="12" [strokeWidth]="2.2" />
+            <span>เอียงเซฟ</span>
+          </button>
+        }
+
+        <!-- Left/Center: 2-Layer Bank Vault -->
         <div
           class="vault-safe-box"
-          [class.unlocked]="vaultPhase() !== 'idle'"
+          [class.unlocked]="isDoorOpen() || vaultPhase() === 'unlocking'"
           (click)="shakeVault()">
           <!-- Side Hinges -->
           <span class="vault-hinge top" aria-hidden="true"></span>
           <span class="vault-hinge bottom" aria-hidden="true"></span>
 
-          <!-- Top Header Bar: Status LED + Combination Wheel + iOS Tilt Button -->
-          <div class="vault-top-bar">
+          <div class="vault-frame-header">
             <div class="vault-led-wrap">
               <span
                 class="vault-led"
                 [class.green]="vaultPhase() === 'unlocking' || vaultPhase() === 'entering' || vaultPhase() === 'pouring'"></span>
               <span class="vault-serial">VAULT-0{{ jarId() % 9 + 1 }}</span>
             </div>
-
-            <div class="vault-top-actions">
-              @if (needsIosPermission() && !motionActive()) {
-                <button
-                  type="button"
-                  (click)="$event.stopPropagation(); enableIosMotion()"
-                  class="vault-corner-btn"
-                  title="เปิดโหมดเอียงเซฟ">
-                  <lucide-icon name="compass" [size]="12" [strokeWidth]="2.2" />
-                  <span>เอียงเซฟ</span>
-                </button>
-              }
-
-              <!-- Combination Wheel -->
-              <svg
-                viewBox="0 0 36 36"
-                class="vault-wheel-svg"
-                [class.spin-open]="vaultPhase() === 'unlocking'"
-                [class.spin-close]="vaultPhase() === 'locking'"
-                aria-hidden="true">
-                <circle cx="18" cy="18" r="15" fill="#0F172A" stroke="#64748B" stroke-width="2.5" />
-                <circle cx="18" cy="18" r="6" fill="#334155" stroke="#94A3B8" stroke-width="1.5" />
-                <line x1="18" y1="3" x2="18" y2="12" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
-                <line x1="18" y1="24" x2="18" y2="33" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
-                <line x1="3" y1="18" x2="12" y2="18" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
-                <line x1="24" y1="18" x2="33" y2="18" stroke="#CBD5E1" stroke-width="2.2" stroke-linecap="round" />
-              </svg>
-            </div>
+            <span class="vault-status-tag">
+              {{ isDoorOpen() ? 'UNLOCKED' : 'LOCKED' }}
+            </span>
           </div>
 
-          <!-- Center Armored Glass Chamber (Matter.js Physics) -->
-          <div class="vault-chamber">
-            <canvas #vaultCanvas class="vault-canvas"></canvas>
-            <div class="vault-glass-glare" aria-hidden="true"></div>
+          <!-- 3D Door Perspective Container -->
+          <div class="vault-door-perspective">
+            <!-- Inner Layer: Vault Chamber (Matter.js Cash & Gold) -->
+            <div class="vault-chamber">
+              <canvas #vaultCanvas class="vault-canvas"></canvas>
+              <div class="vault-glass-glare" aria-hidden="true"></div>
+            </div>
 
-            <!-- Vault Door Steel Shutter (slides/hinges open during deposit) -->
+            <!-- Outer Layer: Solid Steel Hinged Door -->
             <div
-              class="vault-door-shutter"
-              [class.open]="vaultPhase() === 'entering' || vaultPhase() === 'pouring'"
+              class="vault-front-door"
+              [class.open]="isDoorOpen()"
               aria-hidden="true">
-              <div class="vault-door-bolt b1"></div>
-              <div class="vault-door-bolt b2"></div>
+              <div class="vault-door-rivets">
+                <span></span><span></span><span></span><span></span>
+              </div>
+
+              <!-- Steel Locking Bolts -->
+              <div class="vault-bolts" [class.retracted]="vaultPhase() !== 'idle' && vaultPhase() !== 'locking'">
+                <span class="bolt"></span>
+                <span class="bolt"></span>
+                <span class="bolt"></span>
+              </div>
+
+              <!-- Combination Wheel on Door -->
+              <div class="vault-wheel-mount">
+                <svg
+                  viewBox="0 0 48 48"
+                  class="vault-wheel-svg"
+                  [class.spin-open]="vaultPhase() === 'unlocking'"
+                  [class.spin-close]="vaultPhase() === 'locking'">
+                  <circle cx="24" cy="24" r="20" fill="#0F172A" stroke="#64748B" stroke-width="3" />
+                  <circle cx="24" cy="24" r="8" fill="#334155" stroke="#94A3B8" stroke-width="1.8" />
+                  <line x1="24" y1="4" x2="24" y2="16" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round" />
+                  <line x1="24" y1="32" x2="24" y2="44" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round" />
+                  <line x1="4" y1="24" x2="16" y2="24" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round" />
+                  <line x1="32" y1="24" x2="44" y2="24" stroke="#CBD5E1" stroke-width="2.6" stroke-linecap="round" />
+                </svg>
+                <div class="vault-door-pct">{{ progressPct() | number:'1.0-0' }}%</div>
+              </div>
             </div>
           </div>
-
-          <!-- Floating Deposit Amount Badge -->
-          @if (depositBanner(); as banner) {
-            <div class="vault-float-badge">
-              <span>{{ banner.name }}</span>
-              <strong>+{{ banner.amount | number:'1.0-0' }} ฿</strong>
-            </div>
-          }
-
-          <!-- Secret Agent + Black Briefcase SVG Animation -->
-          @if (vaultPhase() === 'entering' || vaultPhase() === 'pouring' || vaultPhase() === 'locking') {
-            <div
-              class="vault-agent-wrap"
-              [class.entering]="vaultPhase() === 'entering'"
-              [class.pouring]="vaultPhase() === 'pouring'"
-              [class.exiting]="vaultPhase() === 'locking'"
-              aria-hidden="true">
-              <svg viewBox="0 0 110 92" class="vault-agent-svg">
-                <!-- Minimalist Secret Agent Silhouette in Black Suit -->
-                <circle cx="76" cy="22" r="9.5" fill="#0F172A" stroke="#334155" stroke-width="1.2" />
-                <!-- Sunglasses glint -->
-                <rect x="68" y="19" width="11" height="3.5" rx="1.5" fill="#38BDF8" opacity="0.85" />
-                <!-- Suit Torso & Tie -->
-                <path d="M 61 35 Q 76 31 91 35 L 95 66 L 57 66 Z" fill="#0F172A" stroke="#334155" stroke-width="1.2" />
-                <polygon points="76,34 73,40 76,52 79,40" fill="#E2E8F0" />
-                <!-- Legs -->
-                <rect x="64" y="66" width="8" height="22" rx="3" fill="#0F172A" />
-                <rect x="80" y="66" width="8" height="22" rx="3" fill="#0F172A" />
-                <!-- Arm holding briefcase -->
-                <path d="M 63 38 L 44 46" stroke="#0F172A" stroke-width="6.5" stroke-linecap="round" />
-
-                <!-- Black Briefcase -->
-                <g class="vault-briefcase" transform="translate(12, 38)">
-                  <!-- Briefcase Handle -->
-                  <path d="M 11 0 L 11 -4 L 23 -4 L 23 0" fill="none" stroke="#94A3B8" stroke-width="2" />
-                  <!-- Briefcase Base -->
-                  <rect x="2" y="0" width="30" height="19" rx="3" fill="#090D16" stroke="#475569" stroke-width="1.4" />
-                  <!-- Briefcase Lid (flips open when pouring) -->
-                  <rect
-                    class="briefcase-lid"
-                    x="2"
-                    y="0"
-                    width="30"
-                    height="8"
-                    rx="2.5"
-                    fill="#1E293B"
-                    stroke="#64748B"
-                    stroke-width="1.2" />
-                  <!-- Gold clasp -->
-                  <rect x="14" y="6" width="6" height="3" rx="1" fill="#FBBF24" />
-                </g>
-              </svg>
-            </div>
-          }
         </div>
+
+        <!-- Floating Deposit Amount Badge -->
+        @if (depositBanner(); as banner) {
+          <div class="vault-float-badge">
+            <span>{{ banner.name }}</span>
+            <strong>+{{ banner.amount | number:'1.0-0' }} ฿</strong>
+          </div>
+        }
+
+        <!-- Right Walkway: Secret Agent SVG with Walking Legs & Briefcase -->
+        @if (vaultPhase() === 'entering' || vaultPhase() === 'pouring' || vaultPhase() === 'exiting') {
+          <div
+            class="vault-agent-wrap"
+            [class.entering]="vaultPhase() === 'entering'"
+            [class.pouring]="vaultPhase() === 'pouring'"
+            [class.exiting]="vaultPhase() === 'exiting'"
+            aria-hidden="true">
+            <div class="vault-agent-flip">
+              <div class="vault-agent-bob">
+                <svg viewBox="0 0 110 110" class="vault-agent-svg">
+                  <!-- Left Leg (hip pivot at x=69, y=68) -->
+                  <g class="agent-leg left">
+                    <rect x="65" y="68" width="8" height="27" rx="3.5" fill="#0F172A" stroke="#334155" stroke-width="1" />
+                    <rect x="61" y="92" width="12" height="5" rx="2.5" fill="#020617" />
+                  </g>
+                  <!-- Right Leg (hip pivot at x=79, y=68) -->
+                  <g class="agent-leg right">
+                    <rect x="75" y="68" width="8" height="27" rx="3.5" fill="#1E293B" stroke="#475569" stroke-width="1" />
+                    <rect x="71" y="92" width="12" height="5" rx="2.5" fill="#020617" />
+                  </g>
+
+                  <!-- Head & Sunglasses -->
+                  <circle cx="74" cy="21" r="10" fill="#0F172A" stroke="#334155" stroke-width="1.2" />
+                  <rect x="65" y="18" width="12" height="4" rx="1.5" fill="#38BDF8" opacity="0.9" />
+
+                  <!-- Suit Torso & Tie -->
+                  <path d="M 59 34 Q 74 30 89 34 L 92 70 L 56 70 Z" fill="#0F172A" stroke="#334155" stroke-width="1.2" />
+                  <polygon points="74,33 70.5,41 74,55 77.5,41" fill="#E2E8F0" />
+
+                  <!-- Arm + Black Briefcase Group (rotates up when pouring) -->
+                  <g class="agent-arm-case">
+                    <path d="M 61 38 L 41 48" stroke="#0F172A" stroke-width="6.5" stroke-linecap="round" />
+                    <g transform="translate(8, 41)">
+                      <path d="M 11 0 L 11 -4.5 L 23 -4.5 L 23 0" fill="none" stroke="#94A3B8" stroke-width="2" />
+                      <rect x="2" y="0" width="30" height="20" rx="3" fill="#090D16" stroke="#475569" stroke-width="1.4" />
+                      <rect
+                        class="briefcase-lid"
+                        x="2"
+                        y="0"
+                        width="30"
+                        height="8"
+                        rx="2.5"
+                        fill="#1E293B"
+                        stroke="#64748B"
+                        stroke-width="1.2" />
+                      <rect x="14" y="6" width="6" height="3" rx="1" fill="#FBBF24" />
+                    </g>
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </div>
+        }
       </div>
 
-      <!-- Footer: Amounts & Replay Button -->
+      <!-- Footer: Amounts & Test/Replay Button -->
       <div class="bank-vault-footer">
         <div class="bank-vault-amounts">
           <span class="current">{{ currentAmount() | number:'1.0-0' }}</span>
@@ -164,7 +187,7 @@ interface VaultAssetMeta {
           [disabled]="vaultPhase() !== 'idle'"
           class="vault-replay-btn">
           <lucide-icon name="rotate-ccw" [size]="12" [strokeWidth]="2.2" />
-          <span>เล่นฉากเทเงินซ้ำ</span>
+          <span>เล่นฉากฝากเงินเข้าเซฟ</span>
         </button>
       </div>
     </div>
@@ -180,6 +203,7 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
   private canvasRef = viewChild<ElementRef<HTMLCanvasElement>>('vaultCanvas');
 
   vaultPhase = signal<VaultPhase>('idle');
+  isDoorOpen = signal<boolean>(false);
   depositBanner = signal<{ amount: number; name: string } | null>(null);
   needsIosPermission = signal<boolean>(false);
   motionActive = signal<boolean>(false);
@@ -198,8 +222,8 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
   private audioCtx: AudioContext | null = null;
   private animTimers: ReturnType<typeof setTimeout>[] = [];
 
-  private readonly width = 260;
-  private readonly height = 148;
+  private readonly width = 188;
+  private readonly height = 142;
 
   private orientationHandler = (e: DeviceOrientationEvent) => {
     if (!this.engine) return;
@@ -275,18 +299,23 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     const isPartner = Boolean(this.partnerUsername() && depositorName === this.partnerUsername());
     const dropCount = amount >= 1000 ? 5 : amount >= 500 ? 4 : 3;
 
-    // 0.0s - 0.5s: Unlock safe wheel & green LED
+    // Step 1 (0.0s - 0.8s): Spin wheel, green LED, retract bolts, swing 3D door open
     this.vaultPhase.set('unlocking');
     this.playVaultLockSound();
+    this.animTimers.push(
+      setTimeout(() => {
+        this.isDoorOpen.set(true);
+      }, 220)
+    );
 
-    // 0.5s - 1.3s: Agent walks in holding black briefcase
+    // Step 2 (0.7s - 1.7s): Agent walks in from right with swinging legs
     this.animTimers.push(
       setTimeout(() => {
         this.vaultPhase.set('entering');
-      }, 500)
+      }, 700)
     );
 
-    // 1.3s - 2.2s: Briefcase opens & pours cash + gold bars into vault
+    // Step 3 (1.7s - 2.6s): Open briefcase & pour banknotes + gold bars into open vault
     this.animTimers.push(
       setTimeout(() => {
         this.vaultPhase.set('pouring');
@@ -296,22 +325,30 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate(30);
         }
-      }, 1300)
+      }, 1700)
     );
 
-    // 2.2s - 3.0s: Agent exits & vault door locks
+    // Step 4 (2.6s - 3.5s): Close briefcase, flip around & walk back out right
+    this.animTimers.push(
+      setTimeout(() => {
+        this.vaultPhase.set('exiting');
+        this.depositBanner.set(null);
+      }, 2600)
+    );
+
+    // Step 5 (3.5s - 4.2s): Swing steel door shut & spin wheel to lock
     this.animTimers.push(
       setTimeout(() => {
         this.vaultPhase.set('locking');
-        this.depositBanner.set(null);
-      }, 2200)
+        this.isDoorOpen.set(false);
+        this.playVaultLockSound();
+      }, 3500)
     );
 
     this.animTimers.push(
       setTimeout(() => {
         this.vaultPhase.set('idle');
-        this.playVaultLockSound();
-      }, 3000)
+      }, 4200)
     );
   }
 
@@ -363,10 +400,9 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, this.width, this.height);
 
-      // Subtle steel vault interior shelves/grid
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
       ctx.lineWidth = 1;
-      for (let y = 40; y < this.height; y += 36) {
+      for (let y = 38; y < this.height; y += 34) {
         ctx.beginPath();
         ctx.moveTo(8, y);
         ctx.lineTo(this.width - 8, y);
@@ -400,7 +436,6 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
 
     const { w, h } = meta;
     if (meta.kind === 'gold') {
-      // Beveled Gold Bar
       const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
       grad.addColorStop(0, '#FEF08A');
       grad.addColorStop(0.5, '#F59E0B');
@@ -413,11 +448,9 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
       ctx.strokeStyle = '#78350F';
       ctx.stroke();
 
-      // Inner bevel highlight
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.strokeRect(-w / 2 + 2.5, -h / 2 + 2.5, w - 5, h - 5);
     } else {
-      // Emerald / Slate Banknote Bundle
       const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
       if (meta.isPartner) {
         grad.addColorStop(0, '#64748B');
@@ -434,9 +467,8 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
       ctx.strokeStyle = meta.isPartner ? '#1E293B' : '#065F46';
       ctx.stroke();
 
-      // Currency strap band in center
       ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
-      ctx.fillRect(-3.5, -h / 2 + 0.5, 7, h - 1);
+      ctx.fillRect(-3, -h / 2 + 0.5, 6, h - 1);
     }
 
     ctx.restore();
@@ -452,20 +484,20 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     if (amount <= 0) return;
 
     const pct = Math.min(100, Math.max(0, (amount / target) * 100));
-    const count = Math.max(2, Math.min(26, Math.round((pct / 100) * 24) + 2));
+    const count = Math.max(2, Math.min(24, Math.round((pct / 100) * 22) + 2));
 
     for (let i = 0; i < count; i++) {
       const logEntry = logs[i % Math.max(1, logs.length)];
       const isPartner = Boolean(this.partnerUsername() && logEntry?.username === this.partnerUsername());
       const kind: 'note' | 'gold' = i % 3 === 0 ? 'gold' : 'note';
-      this.spawnAsset(40 + Math.random() * 180, 25 + Math.random() * 75, kind, isPartner);
+      this.spawnAsset(34 + Math.random() * 120, 22 + Math.random() * 75, kind, isPartner);
     }
   }
 
   private dropVaultAssets(count: number, isPartner: boolean, isReplay: boolean): void {
     if (!this.engine) return;
     const existing = Matter.Composite.allBodies(this.engine.world).filter(b => !b.isStatic);
-    const maxCap = isReplay ? 26 : 30;
+    const maxCap = isReplay ? 24 : 28;
     if (existing.length > maxCap) {
       const toRemove = existing.slice(0, existing.length - (maxCap - count));
       for (const b of toRemove) {
@@ -475,7 +507,7 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     }
 
     for (let i = 0; i < count; i++) {
-      const x = 60 + Math.random() * 140;
+      const x = 44 + Math.random() * 100;
       const y = -8 - i * 18;
       const kind: 'note' | 'gold' = i % 2 === 0 ? 'note' : 'gold';
       this.spawnAsset(x, y, kind, isPartner);
@@ -484,8 +516,8 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
 
   private spawnAsset(x: number, y: number, kind: 'note' | 'gold', isPartner: boolean): void {
     if (!this.engine) return;
-    const w = kind === 'gold' ? 28 : 34;
-    const h = kind === 'gold' ? 13 : 14;
+    const w = kind === 'gold' ? 24 : 30;
+    const h = kind === 'gold' ? 12 : 13;
     const body = Matter.Bodies.rectangle(x, y, w, h, {
       restitution: 0.25,
       friction: 0.55,
@@ -502,8 +534,8 @@ export class BankVaultComponent implements AfterViewInit, OnDestroy {
     for (const b of bodies) {
       if (b.isStatic) continue;
       Matter.Body.applyForce(b, b.position, {
-        x: (Math.random() - 0.5) * 0.014,
-        y: -0.018 - Math.random() * 0.012
+        x: (Math.random() - 0.5) * 0.012,
+        y: -0.016 - Math.random() * 0.012
       });
     }
   }

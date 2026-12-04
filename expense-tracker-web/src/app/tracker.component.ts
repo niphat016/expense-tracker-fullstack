@@ -696,26 +696,16 @@ import { CoupleComponent } from './couple.component';
                       <lucide-icon name="file-text" [size]="13" [strokeWidth]="2" />
                       <span>ตรวจพบสลิปโอนเงิน</span>
                     </span>
-                    <button
-                      type="button"
-                      (click)="itemizeInput.click()"
-                      [disabled]="isItemizing()"
-                      class="roast-skip-btn inline-icon-row"
-                      style="padding: 0;">
-                      <lucide-icon name="receipt" [size]="13" [strokeWidth]="2" />
-                      <span>แนบใบเสร็จร้านค้าเพื่อแยกรายการ</span>
-                    </button>
                   </div>
-                } @else {
-                  <button
-                    type="button"
-                    (click)="triggerItemizeReceipt(itemizeInput)"
-                    [disabled]="isItemizing()"
-                    class="btn-itemize-receipt inline-icon-row justify-center">
-                    <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
-                    <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
-                  </button>
                 }
+                <button
+                  type="button"
+                  (click)="triggerItemizeReceipt(itemizeInput)"
+                  [disabled]="isItemizing()"
+                  class="btn-itemize-receipt inline-icon-row justify-center">
+                  <lucide-icon [name]="isItemizing() ? 'refresh-cw' : 'receipt'" [size]="15" [strokeWidth]="2" [class.spinning]="isItemizing()" />
+                  <span>{{ isItemizing() ? 'AI กำลังแกะรายการ...' : 'แยกทีละรายการเพื่อหารบิล (AI)' }}</span>
+                </button>
               }
 
               <input
@@ -748,8 +738,8 @@ import { CoupleComponent } from './couple.component';
                       VAT/Service: {{ itemizedReceipt()!.vatAndService | number:'1.2-2' }} ฿ • รวม {{ itemizedReceipt()!.grandTotal | number:'1.2-2' }} ฿
                     </div>
                   </div>
-                  <div class="inline-icon-row" style="gap: 6px;">
-                    <button type="button" (click)="itemizeInput.click()" class="roast-skip-btn" style="padding: 0;">เปลี่ยนรูปบิล</button>
+                  <div class="inline-icon-row" style="gap: 8px;">
+                    <button type="button" (click)="itemizeInput.click()" class="roast-skip-btn" style="padding: 0;">สแกนบิลใหม่</button>
                     <button type="button" (click)="clearItemizedReceipt()" class="sheet-close" aria-label="ปิดรายการย่อย">
                       <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
                     </button>
@@ -759,9 +749,23 @@ import { CoupleComponent } from './couple.component';
                 <div class="receipt-items-list">
                   @for (ri of itemizedReceipt()!.items; track $index) {
                     <div class="receipt-item-row">
-                      <div class="receipt-item-main">
-                        <span class="receipt-item-name">{{ ri.name }} <small>x{{ ri.qty }}</small></span>
-                        <strong class="receipt-item-price">{{ ri.price | number:'1.2-2' }} ฿</strong>
+                      <div class="receipt-item-main" style="gap: 6px;">
+                        <input
+                          type="text"
+                          [ngModel]="ri.name"
+                          (ngModelChange)="updateItemName($index, $event)"
+                          placeholder="ชื่อรายการ..."
+                          class="form-control"
+                          style="height: 30px; padding: 4px 8px; font-size: 12px; flex: 1; min-width: 0;"
+                        />
+                        <input
+                          type="number"
+                          [ngModel]="ri.price"
+                          (ngModelChange)="updateItemPrice($index, $event)"
+                          placeholder="0"
+                          class="form-control"
+                          style="height: 30px; padding: 4px 8px; font-size: 12px; width: 78px; text-align: right;"
+                        />
                       </div>
                       <div class="receipt-split-pills">
                         <button type="button" (click)="setItemSplitMode($index, 'ME')" [class.active]="ri.splitMode === 'ME'">ของฉัน</button>
@@ -769,8 +773,17 @@ import { CoupleComponent } from './couple.component';
                         <button type="button" (click)="setItemSplitMode($index, 'SPLIT')" [class.active]="ri.splitMode === 'SPLIT'">หารครึ่ง</button>
                       </div>
                     </div>
+                  } @empty {
+                    <div class="budget-empty" style="padding: 12px;">
+                      ยังไม่มีรายการย่อย — กด <strong>"+ เพิ่มรายการเอง"</strong> หรือ <strong>"สแกนบิลใหม่"</strong>
+                    </div>
                   }
                 </div>
+
+                <button type="button" (click)="addManualReceiptItem()" class="btn-export-csv inline-icon-row" style="width: 100%; margin-top: 8px; height: 34px; font-size: 12px;">
+                  <lucide-icon name="plus" [size]="14" [strokeWidth]="2" />
+                  <span>เพิ่มรายการเอง</span>
+                </button>
 
                 <div class="receipt-itemizer-summary">
                   <div><span>ยอดจ่ายรวม</span><strong>{{ itemizerSummary().grandTotal | number:'1.2-2' }} ฿</strong></div>
@@ -1940,12 +1953,37 @@ export class TrackerComponent implements OnInit {
       });
       return;
     }
-    const existingFile = this.lastUploadedReceiptFile();
-    if (existingFile && this.lastDocumentType() !== 'transfer_slip') {
-      this.itemizeReceiptFile(existingFile);
-    } else {
-      fileInput.click();
-    }
+    this.itemizedReceipt.set({
+      merchant: this.sheetItem.description?.trim() || 'หารบิลรายชิ้น',
+      items: [{ name: '', qty: 1, price: Number(this.sheetItem.amount) || 0, splitMode: 'SPLIT' }],
+      vatAndService: 0,
+      grandTotal: Number(this.sheetItem.amount) || 0
+    });
+  }
+
+  addManualReceiptItem() {
+    const current = this.itemizedReceipt();
+    if (!current) return;
+    this.itemizedReceipt.set({
+      ...current,
+      items: [...current.items, { name: '', qty: 1, price: 0, splitMode: 'SPLIT' }]
+    });
+  }
+
+  updateItemName(index: number, name: string) {
+    const current = this.itemizedReceipt();
+    if (!current) return;
+    const updated = current.items.map((item, idx) => (idx === index ? { ...item, name } : item));
+    this.itemizedReceipt.set({ ...current, items: updated });
+  }
+
+  updateItemPrice(index: number, price: number) {
+    const current = this.itemizedReceipt();
+    if (!current) return;
+    const num = Math.max(0, Number(price) || 0);
+    const updated = current.items.map((item, idx) => (idx === index ? { ...item, price: num } : item));
+    const newTotal = updated.reduce((sum, i) => sum + i.price, 0) + (current.vatAndService || 0);
+    this.itemizedReceipt.set({ ...current, items: updated, grandTotal: newTotal });
   }
 
   onItemizeReceiptSelected(event: Event) {
@@ -1968,12 +2006,7 @@ export class TrackerComponent implements OnInit {
         this.isItemizing.set(false);
         this.clearItemizePreview();
 
-        if (res.documentType !== 'receipt' || !res.items || res.items.length === 0) {
-          this.modalError.set('รูปนี้เป็นสลิปโอนเงิน ไม่มีรายการสินค้าย่อย กรุณาเลือกรูปใบเสร็จร้านค้า');
-          return;
-        }
-
-        const itemsWithMode: ReceiptItem[] = res.items.map(i => ({
+        const itemsWithMode: ReceiptItem[] = (res.items || []).map(i => ({
           ...i,
           qty: i.qty || 1,
           splitMode: 'SPLIT'
@@ -1984,7 +2017,7 @@ export class TrackerComponent implements OnInit {
           vatAndService: res.vatAndService || 0,
           grandTotal: res.amount || 0
         };
-        this.lastDocumentType.set('receipt');
+        this.lastDocumentType.set(itemsWithMode.length > 0 || res.documentType === 'receipt' ? 'receipt' : 'transfer_slip');
         this.parsedReceiptItems.set(parsedPayload);
         this.itemizedReceipt.set(parsedPayload);
 

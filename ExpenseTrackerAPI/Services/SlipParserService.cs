@@ -800,16 +800,25 @@ Data:
                 : "- categoryId: 2, name: \"ค่าอาหารและเครื่องดื่ม\", type: \"EXPENSE\"";
 
             var prompt = $@"You are an expert Thai bank transfer slip AND store/restaurant receipt reader.
-Analyze the image and return strict JSON with these exact keys:
-- ""documentType"": string (""transfer_slip"" if it is a bank transfer / PromptPay / TrueMoney slip with only transfer info and NO itemized products; OR ""receipt"" if it is a store/restaurant receipt showing itemized products/food items)
+Analyze the image carefully and classify ""documentType"" using these STRICT rules:
+1. ""receipt"" (Store / Restaurant / Convenience Store Receipt):
+   - ANY document containing itemized products, food, drinks, quantities, or per-item prices (e.g. 7-Eleven, Lotus's, Big C, supermarkets, restaurants, cafes, delivery receipts).
+   - IMPORTANT: EVEN IF the bottom of the receipt shows a QR Code, PromptPay logo, barcode, or payment summary, it MUST STILL be classified as ""receipt""!
+   - Extract EVERY product/food line item with its net line price into ""items"" as [{{ ""name"": ""item name"", ""qty"": 1, ""price"": 120.00 }}].
+2. ""transfer_slip"" (Bank / E-Wallet Money Transfer Slip ONLY):
+   - ONLY bank/e-wallet money transfer confirmations (e.g. K PLUS, SCB EASY, Krungthai NEXT, Bangkok Bank, TrueMoney) showing sender-recipient names, transaction reference, and a SINGLE transfer amount with NO itemized products.
+   - Return empty array [] for ""items"".
+
+Return strict JSON with these exact lowercase camelCase keys:
+- ""documentType"": ""receipt"" or ""transfer_slip""
 - ""type"": string (""รายรับ"" if incoming/received money, or ""รายจ่าย"" if outgoing payment/transfer/purchase)
 - ""amount"": number (total transfer or grand total receipt amount in THB, e.g. 150.00; null if unreadable)
 - ""transDate"": string (date in YYYY-MM-DD Gregorian format; if Thai Buddhist Era year like 2569 or 69 is shown, convert to Gregorian by subtracting 543, e.g. 2569 -> 2026; use today ""{DateTime.Today:yyyy-MM-dd}"" only if unreadable)
-- ""description"": string (concise readable payee/merchant/store name or memo in Thai/English, e.g. ""โอนให้ นายสมชาย"" or ""Starbucks"" or ""Shabu"" or memo text)
+- ""description"": string (concise readable payee/merchant/store name or memo in Thai/English, e.g. ""7-Eleven"", ""โอนให้ นายสมชาย"", ""Starbucks"")
 - ""paymentMethod"": ""โอนจ่าย""
 - ""categoryId"": integer (choose the best matching categoryId from the list below based on payee, merchant, memo, and type)
-- ""items"": array of objects (if documentType == ""receipt"", extract every line item as {{ ""name"": ""item name"", ""qty"": 1, ""price"": 120.00 }}; if documentType == ""transfer_slip"", return empty array [])
-- ""vatAndService"": number (if documentType == ""receipt"", sum of VAT and Service Charge, or 0 if none)
+- ""items"": array of {{ ""name"": string, ""qty"": number, ""price"": number }}
+- ""vatAndService"": number (sum of VAT and Service Charge if receipt, or 0)
 - ""rawText"": string (visible text extracted from the image)
 
 Available categories:
@@ -894,9 +903,9 @@ Available categories:
                 ? Math.Max(0m, vatEl.GetDecimal())
                 : 0m;
 
-            var normalizedDocType = docTypeRaw == "receipt" && items.Count > 0
+            var normalizedDocType = items.Count > 0 || docTypeRaw == "receipt"
                 ? "receipt"
-                : (docTypeRaw == "receipt" ? "receipt" : "transfer_slip");
+                : "transfer_slip";
 
             return new SlipParseResultDto
             {

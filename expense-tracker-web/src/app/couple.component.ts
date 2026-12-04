@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
 import { SignalrService } from './signalr.service';
+import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
 import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
 
@@ -562,6 +563,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
 })
 export class CoupleComponent implements OnInit {
   private transactionService = inject(TransactionService);
+  private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
   signalrService = inject(SignalrService);
 
@@ -752,6 +754,7 @@ export class CoupleComponent implements OnInit {
     try {
       await navigator.clipboard.writeText(code);
       this.copiedCode.set(true);
+      this.toastService.show('คัดลอกรหัสเชิญสำเร็จ', 'success');
       setTimeout(() => this.copiedCode.set(false), 2000);
     } catch {
       // Ignore clipboard failure

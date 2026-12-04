@@ -11,6 +11,27 @@ html, body {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Thai', sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  overscroll-behavior-y: contain;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: circularThemeReveal 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes circularThemeReveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 90%) var(--theme-y, 28px));
+  }
+  to {
+    clip-path: circle(150vmax at var(--theme-x, 90%) var(--theme-y, 28px));
+  }
 }
 
 .bank-shell {
@@ -1653,12 +1674,45 @@ html.dark-theme .auth-subtitle {
 }
 
 /* AI Natural Language Quick Input */
+@property --ai-glow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 .ai-quick-card {
+  position: relative;
   background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%);
   border: 1px solid #BFDBFE;
   border-radius: 16px;
   padding: 12px 14px;
   margin-bottom: 14px;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.ai-quick-card.ai-thinking {
+  border-color: transparent;
+  box-shadow: 0 8px 24px rgba(59, 130, 246, 0.22);
+}
+
+.ai-quick-card.ai-thinking::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 18px;
+  padding: 2px;
+  background: conic-gradient(from var(--ai-glow-angle), #3B82F6, #8B5CF6, #EC4899, #38BDF8, #3B82F6);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: aiGlowRotate 1.6s linear infinite;
+}
+
+@keyframes aiGlowRotate {
+  to {
+    --ai-glow-angle: 360deg;
+  }
 }
 
 .ai-quick-label {
@@ -1674,9 +1728,19 @@ html.dark-theme .auth-subtitle {
   align-items: center;
 }
 
+.ai-quick-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
 .ai-quick-input {
   flex: 1;
   min-width: 0;
+  width: 100%;
   height: 42px;
   padding: 0 12px;
   border-radius: 10px;
@@ -1686,6 +1750,37 @@ html.dark-theme .auth-subtitle {
   color: #0F172A;
   outline: none;
   transition: border-color 0.15s ease;
+}
+
+.ai-shimmer-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  transform: translateX(-100%);
+  animation: aiShimmerSweep 1.2s ease-in-out infinite;
+}
+
+@keyframes aiShimmerSweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.ai-thinking-status {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4F46E5;
+}
+
+html.dark-theme .ai-thinking-status {
+  color: #A5B4FC;
 }
 
 .ai-quick-input:focus {
@@ -2873,26 +2968,119 @@ html.dark-theme .streak-badge.dimmed {
   transition: background-color 0.15s ease;
 }
 
+/* Dynamic Island Style Toast */
+.dynamic-toast-wrap {
+  position: fixed;
+  top: max(env(safe-area-inset-top, 16px), 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+}
+
+.dynamic-toast-pill {
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #F8FAFC;
+  padding: 9px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transform-origin: top center;
+  animation: dynamicToastIn 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.dynamic-toast-pill.leaving {
+  animation: dynamicToastOut 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.dynamic-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10B981;
+  flex-shrink: 0;
+}
+
+.dynamic-toast-pill.couple .dynamic-toast-dot {
+  background: #EC4899;
+}
+
+.dynamic-toast-pill.info .dynamic-toast-dot {
+  background: #38BDF8;
+}
+
+.dynamic-toast-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes dynamicToastIn {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.4) scaleY(0.6) translateY(-20px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes dynamicToastOut {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.4) scaleY(0.6) translateY(-20px);
+  }
+}
+
 /* Pull-to-Refresh Bar */
 .pull-refresh-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   overflow: hidden;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: #475569;
-  transition: height 0.18s ease;
+  transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pull-refresh-bar.ready .pull-refresh-text {
+  color: #D97706;
+}
+
+.pull-coin-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #FDE047 0%, #F59E0B 100%);
+  color: #78350F;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+  transition: transform 0.12s ease-out;
+}
+
+.pull-coin-badge.spinning {
+  animation: spinRefresh 0.65s linear infinite;
 }
 
 .pull-refresh-icon {
-  display: inline-block;
-  font-size: 18px;
-}
-
-.pull-refresh-icon.spinning {
-  animation: spinRefresh 0.75s linear infinite;
+  display: inline-flex;
 }
 
 @keyframes spinRefresh {

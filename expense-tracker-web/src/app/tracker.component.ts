@@ -7,6 +7,7 @@ import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
 import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
 import { SignalrService } from './signalr.service';
+import { ToastService } from './toast.service';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
@@ -28,18 +29,38 @@ import { CoupleComponent } from './couple.component';
       (touchmove)="onPullMove($event)"
       (touchend)="onPullEnd()">
 
+      <!-- Dynamic Island Style Toast -->
+      @if (toastService.toast(); as t) {
+        <div class="dynamic-toast-wrap" aria-live="polite">
+          <div
+            class="dynamic-toast-pill"
+            [class.leaving]="t.leaving"
+            [class.couple]="t.type === 'couple'"
+            [class.info]="t.type === 'info'"
+            role="status">
+            <span class="dynamic-toast-dot" aria-hidden="true"></span>
+            <lucide-icon
+              [name]="t.type === 'couple' ? 'heart' : (t.type === 'info' ? 'sparkles' : 'check')"
+              [size]="15"
+              [strokeWidth]="2.4" />
+            <span class="dynamic-toast-text">{{ t.message }}</span>
+          </div>
+        </div>
+      }
+
       <!-- Pull-to-Refresh Indicator -->
       @if (pullDistance() > 0 || isRefreshing()) {
-        <div class="pull-refresh-bar" [style.height.px]="isRefreshing() ? 46 : pullDistance()">
-          <lucide-icon
-            name="refresh-cw"
-            [size]="16"
-            [strokeWidth]="2"
-            class="pull-refresh-icon"
+        <div class="pull-refresh-bar" [class.ready]="pullDistance() >= 70" [style.height.px]="isRefreshing() ? 54 : pullDistance()">
+          <div
+            class="pull-coin-badge"
             [class.spinning]="isRefreshing()"
-            [style.transform]="isRefreshing() ? '' : 'rotate(' + (pullDistance() * 4) + 'deg)'" />
+            [style.transform]="isRefreshing()
+              ? ''
+              : 'translateY(' + (pullDistance() * 0.1) + 'px) rotate(' + (pullDistance() * 4.2) + 'deg) scale(' + (0.82 + (pullDistance() / 220)) + ')'">
+            <lucide-icon name="piggy-bank" [size]="17" [strokeWidth]="2.2" class="pull-refresh-icon" />
+          </div>
           <span class="pull-refresh-text">
-            {{ isRefreshing() ? 'กำลังอัปเดตข้อมูล...' : (pullDistance() >= 56 ? 'ปล่อยเพื่อรีเฟรช' : 'ดึงลงเพื่อรีเฟรช') }}
+            {{ isRefreshing() ? 'กำลังอัปเดตข้อมูลล่าสุด...' : (pullDistance() >= 70 ? 'ปล่อยเพื่อรีเฟรช' : 'ดึงลงเพื่อรีเฟรช') }}
           </span>
         </div>
       }
@@ -69,7 +90,7 @@ import { CoupleComponent } from './couple.component';
 
           <button
             type="button"
-            (click)="toggleDarkMode()"
+            (click)="toggleDarkMode($event)"
             class="theme-toggle-btn"
             [title]="isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'"
             aria-label="สลับโหมดสี">
@@ -170,21 +191,26 @@ import { CoupleComponent } from './couple.component';
           </section>
 
           <!-- 3. พิมพ์จดด่วนด้วย AI -->
-          <section class="ai-quick-card">
+          <section class="ai-quick-card" [class.ai-thinking]="isParsingText()">
             <div class="ai-quick-label inline-icon-row">
               <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
               <span>พิมพ์จดด่วนด้วย AI</span>
             </div>
             <div class="ai-quick-row">
-              <input
-                type="text"
-                [ngModel]="quickAiText()"
-                (ngModelChange)="quickAiText.set($event)"
-                (keydown.enter)="submitQuickAiText()"
-                [disabled]="isParsingText()"
-                placeholder="เช่น ข้าวมันไก่ 50 เงินสด..."
-                class="ai-quick-input"
-              />
+              <div class="ai-quick-input-wrap">
+                <input
+                  type="text"
+                  [ngModel]="quickAiText()"
+                  (ngModelChange)="quickAiText.set($event)"
+                  (keydown.enter)="submitQuickAiText()"
+                  [disabled]="isParsingText()"
+                  placeholder="เช่น ข้าวมันไก่ 50 เงินสด..."
+                  class="ai-quick-input"
+                />
+                @if (isParsingText()) {
+                  <span class="ai-shimmer-overlay" aria-hidden="true"></span>
+                }
+              </div>
               <button
                 type="button"
                 (click)="submitQuickAiText()"
@@ -194,6 +220,12 @@ import { CoupleComponent } from './couple.component';
                 <span>{{ isParsingText() ? 'กำลังวิเคราะห์...' : 'วิเคราะห์' }}</span>
               </button>
             </div>
+            @if (isParsingText()) {
+              <div class="ai-thinking-status inline-icon-row">
+                <lucide-icon name="sparkles" [size]="13" [strokeWidth]="2" />
+                <span>AI กำลังแยกหมวดหมู่และยอดเงิน...</span>
+              </div>
+            }
           </section>
 
           @if (slipStatus() && !showFormSheet()) {
@@ -1021,6 +1053,7 @@ import { CoupleComponent } from './couple.component';
 export class TrackerComponent implements OnInit {
   private transactionService = inject(TransactionService);
   private signalrService = inject(SignalrService);
+  toastService = inject(ToastService);
   authService = inject(AuthService);
 
   transactions = signal<Transaction[]>([]);
@@ -1289,6 +1322,14 @@ export class TrackerComponent implements OnInit {
     this.loadSummary();
     this.loadCoupleStatus();
     this.signalrService.start();
+    this.signalrService.syncEvents$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(ev => {
+        this.toastService.show(ev.message || 'แฟนอัปเดตข้อมูลคู่รักแล้ว', 'couple');
+        this.loadData();
+        this.loadSummary();
+        this.loadCoupleStatus();
+      });
 
     this.descriptionInput$
       .pipe(
@@ -1364,10 +1405,43 @@ export class TrackerComponent implements OnInit {
     this.applyTheme(useDark);
   }
 
-  toggleDarkMode() {
+  toggleDarkMode(event?: MouseEvent) {
     const next = !this.isDarkMode();
     localStorage.setItem('et_theme', next ? 'dark' : 'light');
-    this.applyTheme(next);
+
+    if (typeof document === 'undefined') {
+      this.applyTheme(next);
+      return;
+    }
+
+    let x = typeof window !== 'undefined' ? window.innerWidth - 52 : 320;
+    let y = 28;
+    if (event) {
+      const targetEl = event.currentTarget as HTMLElement | null;
+      if (targetEl) {
+        const rect = targetEl.getBoundingClientRect();
+        x = Math.round(rect.left + rect.width / 2);
+        y = Math.round(rect.top + rect.height / 2);
+      } else if (event.clientX || event.clientY) {
+        x = event.clientX;
+        y = event.clientY;
+      }
+    }
+    document.documentElement.style.setProperty('--theme-x', `${x}px`);
+    document.documentElement.style.setProperty('--theme-y', `${y}px`);
+
+    const docWithTransition = document as Document & {
+      startViewTransition?: (callback: () => void) => { finished: Promise<void> };
+    };
+    const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof docWithTransition.startViewTransition === 'function' && !reduceMotion) {
+      docWithTransition.startViewTransition(() => {
+        this.applyTheme(next);
+      });
+    } else {
+      this.applyTheme(next);
+    }
   }
 
   private applyTheme(dark: boolean) {
@@ -1494,7 +1568,7 @@ export class TrackerComponent implements OnInit {
 
   // Pull-to-Refresh handlers
   onPullStart(event: TouchEvent) {
-    if (this.isRefreshing() || this.showFormSheet() || this.showDeleteModal() || this.showFabSheet() || this.showSplitBillModal()) {
+    if (this.activeTab() !== 'home' || this.isRefreshing() || this.showFormSheet() || this.showDeleteModal() || this.showFabSheet() || this.showSplitBillModal()) {
       return;
     }
     if (typeof window !== 'undefined' && window.scrollY <= 0 && event.touches.length === 1) {
@@ -1512,7 +1586,7 @@ export class TrackerComponent implements OnInit {
     }
     const dy = event.touches[0].clientY - this.pullStartY;
     if (dy > 0) {
-      const damped = Math.min(72, Math.round(dy * 0.45));
+      const damped = Math.min(92, Math.round(dy * 0.5));
       this.pullDistance.set(damped);
     } else {
       this.pullDistance.set(0);
@@ -1523,13 +1597,14 @@ export class TrackerComponent implements OnInit {
     if (!this.isPulling) return;
     this.isPulling = false;
 
-    if (this.pullDistance() >= 56 && !this.isRefreshing()) {
+    if (this.pullDistance() >= 70 && !this.isRefreshing()) {
       this.isRefreshing.set(true);
       this.pullDistance.set(0);
       this.loadData();
       this.loadSummary();
+      this.loadCoupleStatus();
       this.budgetTracker()?.loadBudgets();
-      setTimeout(() => this.isRefreshing.set(false), 700);
+      setTimeout(() => this.isRefreshing.set(false), 750);
     } else {
       this.pullDistance.set(0);
     }
@@ -1627,6 +1702,7 @@ export class TrackerComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.loadCoupleStatus();
+        this.toastService.show('ส่งเข้ายอดหาร 2 กับแฟนแล้ว', 'couple');
       }
     });
   }
@@ -2243,6 +2319,12 @@ export class TrackerComponent implements OnInit {
           this.saveSuccess.set(false);
           this.closeFormSheet();
           if (currentId === null) {
+            this.toastService.show(
+              shouldCreateItemizedIou || shouldSplitWithPartner
+                ? 'บันทึกและส่งเข้ายอดหารกับแฟนแล้ว'
+                : 'บันทึกรายการเรียบร้อย',
+              shouldCreateItemizedIou || shouldSplitWithPartner ? 'couple' : 'success'
+            );
             this.lastWalletAnim = { type: animType, amount: savedAmount };
             this.walletAnim()?.trigger(animType, savedAmount);
 

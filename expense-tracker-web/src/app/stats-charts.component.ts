@@ -12,6 +12,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
+import { ToastService } from './toast.service';
 import {
   ArcElement,
   BarController,
@@ -356,6 +357,7 @@ const THAI_MONTHS_SHORT = [
 export class StatsChartsComponent {
   private destroyRef = inject(DestroyRef);
   private transactionService = inject(TransactionService);
+  private toastService = inject(ToastService);
 
   transactions = input<Transaction[]>([]);
   streakCount = input<number>(0);
@@ -501,6 +503,12 @@ export class StatsChartsComponent {
           responsive: true,
           maintainAspectRatio: false,
           cutout: '68%',
+          animation: {
+            animateRotate: true,
+            animateScale: false,
+            duration: 800,
+            easing: 'easeOutCubic'
+          },
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -552,6 +560,11 @@ export class StatsChartsComponent {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: {
+            duration: 650,
+            easing: 'easeOutCubic',
+            delay: (ctx) => (ctx.type === 'data' && ctx.mode === 'default' ? ctx.dataIndex * 35 + ctx.datasetIndex * 18 : 0)
+          },
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: {
@@ -778,6 +791,7 @@ export class StatsChartsComponent {
     try {
       await navigator.clipboard.writeText(text);
       this.copiedRoast.set(true);
+      this.toastService.show('คัดลอกข้อความสำเร็จ', 'success');
       setTimeout(() => this.copiedRoast.set(false), 2000);
     } catch {
       // Ignore clipboard failure

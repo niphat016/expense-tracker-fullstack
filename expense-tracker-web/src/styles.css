@@ -6,7 +6,7 @@
 html, body {
   margin: 0;
   padding: 0;
-  background-color: #F4F6F9;
+  background-color: #F4F6FA;
   color: #0F172A;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Thai', sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -2709,30 +2709,31 @@ html.dark-theme .streak-badge.dimmed {
 /* iOS Fixed Bottom Navigation Bar & Center FAB */
 .bottom-nav {
   position: fixed;
-  bottom: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: 100%;
-  max-width: 520px;
+  width: calc(100% - 24px);
+  max-width: 496px;
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid rgba(226, 232, 240, 0.9);
-  padding: 6px 6px calc(8px + env(safe-area-inset-bottom));
-  box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 9999px;
+  padding: 6px 8px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
 }
 
 .bottom-nav-pill {
   position: absolute;
   top: 6px;
-  left: 6px;
-  width: calc((100% - 12px) / 5);
+  left: 8px;
+  width: calc((100% - 16px) / 5);
   height: 44px;
-  border-radius: 14px;
+  border-radius: 9999px;
   background: rgba(59, 130, 246, 0.22);
   border: 1px solid rgba(96, 165, 250, 0.42);
   box-shadow: 0 0 14px rgba(59, 130, 246, 0.2);
@@ -6975,4 +6976,433 @@ html.dark-theme .live-search-totals .inc {
 
 html.dark-theme .live-search-totals .exp {
   color: #FB7185;
+}
+
+
+/* ============================================================
+   Spendly Modern Fintech Dashboard Redesign
+   ============================================================ */
+.spendly-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 2px 10px;
+}
+
+.spendly-profile-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.spendly-level-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563EB 0%, #3B82F6 100%);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+
+.spendly-profile-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.spendly-greeting {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spendly-level-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748B;
+  margin-top: 1px;
+}
+
+.spendly-level-title {
+  color: #2563EB;
+}
+
+.spendly-xp-track {
+  margin-top: 4px;
+  width: 100%;
+  max-width: 150px;
+  height: 5px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+
+.spendly-xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563EB, #10B981);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Story-Style Notification Pills */
+.story-pills-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.story-pill-item {
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  transition: transform 0.14s ease;
+}
+
+.story-pill-item:active {
+  transform: scale(0.94);
+}
+
+.story-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+
+.story-pill-item.active .story-circle {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 5px #2563EB;
+}
+
+.story-circle.orange { background: linear-gradient(135deg, #F97316, #F59E0B); }
+.story-circle.blue { background: linear-gradient(135deg, #2563EB, #38BDF8); }
+.story-circle.green { background: linear-gradient(135deg, #10B981, #34D399); }
+.story-circle.pink { background: linear-gradient(135deg, #EC4899, #8B5CF6); }
+
+.ios-story-banner {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  border-left: 4px solid #2563EB;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  animation: aiToolSlideDown 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ios-story-banner.orange { border-left-color: #F97316; }
+.ios-story-banner.blue { border-left-color: #2563EB; }
+.ios-story-banner.green { border-left-color: #10B981; }
+.ios-story-banner.pink { border-left-color: #EC4899; }
+
+.ios-story-content strong {
+  font-size: 12.5px;
+  color: #0F172A;
+}
+
+.ios-story-content p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.ios-story-close {
+  border: none;
+  background: #F1F5F9;
+  color: #64748B;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Spendly Clean Light Mode Balance Card */
+html:not(.dark-theme) .spendly-balance-card {
+  background: #FFFFFF !important;
+  border: none !important;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+  border-radius: 20px;
+}
+
+html:not(.dark-theme) .spendly-balance-card .balance-caption,
+html:not(.dark-theme) .spendly-balance-card .balance-sub-label {
+  color: #64748B !important;
+}
+
+html:not(.dark-theme) .spendly-balance-card .spendly-total-num {
+  color: #10B981 !important;
+  text-shadow: none !important;
+}
+
+html:not(.dark-theme) .spendly-balance-card .balance-wallet-btn {
+  background: #EFF6FF;
+  color: #2563EB;
+}
+
+html:not(.dark-theme) .spendly-balance-card .balance-sub-val.income {
+  color: #10B981 !important;
+}
+
+html:not(.dark-theme) .spendly-balance-card .balance-sub-val.expense {
+  color: #EF4444 !important;
+}
+
+/* Bento 2-Column Mini Cards */
+.bento-pair-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bento-mini-card {
+  background: #FFFFFF;
+  border: none;
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bento-mini-card.clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.bento-mini-card.clickable:active {
+  transform: scale(0.97);
+}
+
+.bento-mini-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.bento-mini-val {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-mini-val.blue { color: #2563EB; }
+.bento-mini-val.green { color: #10B981; }
+
+/* Segmented Period Pill */
+.period-segmented-pill {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #E2E8F0;
+  border-radius: 9999px;
+  padding: 3px;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.period-segmented-pill button {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 10px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.period-segmented-pill button.active {
+  background: #2563EB;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+}
+
+/* Spending Limit Semi-Circle Gauge */
+.spending-gauge-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+  margin-bottom: 12px;
+}
+
+.spending-gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.spending-gauge-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.spending-gauge-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.spending-gauge-badge.safe { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.spending-gauge-badge.warning { background: rgba(245, 158, 11, 0.16); color: #D97706; }
+.spending-gauge-badge.danger { background: rgba(239, 68, 68, 0.14); color: #DC2626; }
+
+.spending-gauge-wrap {
+  position: relative;
+  width: 210px;
+  margin: 4px auto 0;
+}
+
+.spending-gauge-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.gauge-track-arc {
+  stroke: #E2E8F0;
+}
+
+.gauge-fill-arc {
+  transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.35s ease;
+}
+
+.spending-gauge-center {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
+.spending-gauge-center strong {
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.spending-gauge-center span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.spending-gauge-footer {
+  text-align: center;
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.spending-gauge-footer strong {
+  color: #0F172A;
+}
+
+/* Compact AI + Scan Slip Capsule */
+.ai-capsule-card {
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+
+.ai-capsule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ai-slip-capsule-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #2563EB;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Dark Theme Overrides for Spendly */
+html.dark-theme .spendly-greeting,
+html.dark-theme .ios-story-content strong,
+html.dark-theme .spending-gauge-title,
+html.dark-theme .spending-gauge-footer strong {
+  color: #F8FAFC;
+}
+
+html.dark-theme .spendly-level-row,
+html.dark-theme .story-pill-item,
+html.dark-theme .ios-story-content p,
+html.dark-theme .bento-mini-label,
+html.dark-theme .spending-gauge-center span,
+html.dark-theme .spending-gauge-footer {
+  color: #94A3B8;
+}
+
+html.dark-theme .spendly-xp-track,
+html.dark-theme .period-segmented-pill {
+  background: #1E293B;
+}
+
+html.dark-theme .ios-story-banner,
+html.dark-theme .bento-mini-card,
+html.dark-theme .spending-gauge-card {
+  background: #1E293B;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+html.dark-theme .gauge-track-arc {
+  stroke: #334155;
+}
+
+html.dark-theme .ai-slip-capsule-btn {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #93C5FD;
 }

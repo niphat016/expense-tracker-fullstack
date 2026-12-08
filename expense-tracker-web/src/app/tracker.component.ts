@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
-import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction, TripLedger } from './transaction.model';
+import { Budget, Category, CoupleStatus, ReceiptItem, SavingJar, Transaction, TransactionRequest, TransactionSummary, TrashTransaction, TripLedger } from './transaction.model';
 import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
 import { AutoBackupService } from './auto-backup.service';
@@ -67,13 +67,34 @@ import { CoupleComponent } from './couple.component';
           </span>
         </div>
       }
-      <!-- 1. Top Bar กะทัดรัด -->
-      <header class="bank-topbar">
-        <div class="bank-brand">
-          <lucide-icon name="wallet" [size]="20" [strokeWidth]="2" class="brand-icon" />
-          <span>Expense Tracker</span>
+      <!-- 1. Spendly Gamification Top Bar (Profile, Level, XP & Quick Actions) -->
+      <header class="spendly-topbar">
+        <div class="spendly-profile-group">
+          <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
+            <span>L{{ userLevel().level }}</span>
+          </div>
+          <div class="spendly-profile-meta">
+            <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
+            <div class="spendly-level-row">
+              <span class="spendly-level-title">Level {{ userLevel().level }} • {{ userLevel().title }}</span>
+              <span class="spendly-xp-text">{{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
+            </div>
+            <div class="spendly-xp-track" aria-hidden="true">
+              <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
+            </div>
+          </div>
         </div>
+
         <div class="bank-user-group">
+          <button
+            type="button"
+            (click)="focusQuickSearch()"
+            class="theme-toggle-btn"
+            title="ค้นหารายการด่วน & #แท็ก"
+            aria-label="ค้นหารายการด่วน">
+            <lucide-icon name="search" [size]="17" [strokeWidth]="2" />
+          </button>
+
           <button
             type="button"
             (click)="onStreakBadgeClick()"
@@ -184,10 +205,66 @@ import { CoupleComponent } from './couple.component';
             }
           </div>
         } @else {
-          <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์บัตรโลหะ 3D) -->
+          <!-- 1.5 Story-Style Notification Pills (Alert, Tip, Success, Couple) -->
+          <div class="story-pills-row">
+            <button
+              type="button"
+              (click)="toggleStoryAlert('alert')"
+              class="story-pill-item"
+              [class.active]="activeStoryKey() === 'alert'">
+              <span class="story-circle orange">
+                <lucide-icon name="alert-triangle" [size]="17" [strokeWidth]="2.2" />
+              </span>
+              <span>Alert!</span>
+            </button>
+            <button
+              type="button"
+              (click)="toggleStoryAlert('tip')"
+              class="story-pill-item"
+              [class.active]="activeStoryKey() === 'tip'">
+              <span class="story-circle blue">
+                <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2.2" />
+              </span>
+              <span>Tip</span>
+            </button>
+            <button
+              type="button"
+              (click)="toggleStoryAlert('success')"
+              class="story-pill-item"
+              [class.active]="activeStoryKey() === 'success'">
+              <span class="story-circle green">
+                <lucide-icon name="circle-check" [size]="17" [strokeWidth]="2.2" />
+              </span>
+              <span>Success</span>
+            </button>
+            <button
+              type="button"
+              (click)="toggleStoryAlert('couple')"
+              class="story-pill-item"
+              [class.active]="activeStoryKey() === 'couple'">
+              <span class="story-circle pink">
+                <lucide-icon name="heart" [size]="17" [strokeWidth]="2.2" />
+              </span>
+              <span>Couple</span>
+            </button>
+          </div>
+
+          @if (activeStoryBanner(); as sb) {
+            <div class="ios-story-banner" [ngClass]="sb.tone">
+              <div class="ios-story-content">
+                <strong>{{ sb.title }}</strong>
+                <p>{{ sb.message }}</p>
+              </div>
+              <button type="button" (click)="activeStoryKey.set(null)" class="ios-story-close" aria-label="ปิดการแจ้งเตือน">
+                <lucide-icon name="x" [size]="14" [strokeWidth]="2.2" />
+              </button>
+            </div>
+          }
+
+          <!-- 2. Spendly Bento Balance Card (คงเอียง 3D & เหรียญพุ่งเข้า-ออก) -->
           <section
             #balanceCard
-            class="balance-card balance-card-3d staggered-item"
+            class="balance-card balance-card-3d spendly-balance-card staggered-item"
             [class.theme-platinum]="balanceCardTheme() === 'platinum'"
             [class.theme-midnight]="balanceCardTheme() === 'midnight'"
             [class.theme-crimson]="balanceCardTheme() === 'crimson'"
@@ -202,15 +279,8 @@ import { CoupleComponent } from './couple.component';
               [style.--glare-x]="cardGlareX() + '%'"
               [style.--glare-y]="cardGlareY() + '%'"
               aria-hidden="true"></div>
-            @if (balanceCardTheme() === 'crimson') {
-              <svg class="balance-crimson-cracks" viewBox="0 0 320 140" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M245 0 L228 28 L242 52 L214 82 L226 112 L198 140" fill="none" stroke="rgba(254, 202, 202, 0.35)" stroke-width="1.5" />
-                <path d="M228 28 L202 36 L186 58" fill="none" stroke="rgba(254, 202, 202, 0.24)" stroke-width="1.2" />
-                <path d="M40 140 L58 108 L46 86 L68 62" fill="none" stroke="rgba(254, 202, 202, 0.25)" stroke-width="1.2" />
-              </svg>
-            }
             <div class="balance-header-row">
-              <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
+              <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Total Balance)</div>
               <button
                 type="button"
                 (click)="replayLastWalletAnimation()"
@@ -219,7 +289,7 @@ import { CoupleComponent } from './couple.component';
                 <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
               </button>
             </div>
-            <div class="balance-main">{{ displayedSummary().netBalance | number:'1.2-2' }} ฿</div>
+            <div class="balance-main spendly-total-num">{{ displayedSummary().netBalance | number:'1.2-2' }} ฿</div>
 
             <div class="balance-split">
               <div>
@@ -233,6 +303,76 @@ import { CoupleComponent } from './couple.component';
             </div>
           </section>
 
+          <!-- 2.1 Bento 2-Column Cards: Current Spending & Vault Savings -->
+          <div class="bento-pair-grid">
+            <div class="bento-mini-card">
+              <div class="bento-mini-label">
+                รายจ่าย{{ homePeriod() === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้' }} (Current)
+              </div>
+              <div class="bento-mini-val blue">{{ periodSpending().spent | number:'1.2-2' }} ฿</div>
+            </div>
+
+            <button type="button" (click)="switchTab('couple')" class="bento-mini-card clickable">
+              <div class="bento-mini-label">เงินออมตู้เซฟ (Savings)</div>
+              <div class="bento-mini-val green">{{ totalJarSavings() | number:'1.2-2' }} ฿</div>
+            </button>
+          </div>
+
+          <!-- 2.2 Segmented Period Switch: This Week / This Month -->
+          <div class="period-segmented-pill" role="group" aria-label="ช่วงเวลา">
+            <button
+              type="button"
+              (click)="homePeriod.set('week')"
+              [class.active]="homePeriod() === 'week'">
+              สัปดาห์นี้ (This Week)
+            </button>
+            <button
+              type="button"
+              (click)="homePeriod.set('month')"
+              [class.active]="homePeriod() === 'month'">
+              เดือนนี้ (This Month)
+            </button>
+          </div>
+
+          <!-- 2.3 Spending Limit Semi-Circle Gauge -->
+          <section class="spending-gauge-card">
+            <div class="spending-gauge-head">
+              <span class="spending-gauge-title">Spending Limit ({{ homePeriod() === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้' }})</span>
+              <span class="spending-gauge-badge" [ngClass]="spendingGauge().tone">
+                {{ spendingGauge().hasBudget ? 'อ้างอิงงบที่ตั้ง' : 'เทียบรายรับ' }}
+              </span>
+            </div>
+
+            <div class="spending-gauge-wrap">
+              <svg viewBox="0 0 220 124" class="spending-gauge-svg" aria-hidden="true">
+                <path
+                  d="M 24 108 A 86 86 0 0 1 196 108"
+                  fill="none"
+                  class="gauge-track-arc"
+                  stroke-width="16"
+                  stroke-linecap="round" />
+                <path
+                  d="M 24 108 A 86 86 0 0 1 196 108"
+                  fill="none"
+                  [attr.stroke]="spendingGauge().color"
+                  stroke-width="16"
+                  stroke-linecap="round"
+                  [attr.stroke-dasharray]="spendingGauge().arcLen"
+                  [attr.stroke-dashoffset]="spendingGauge().dashOffset"
+                  class="gauge-fill-arc" />
+              </svg>
+              <div class="spending-gauge-center">
+                <strong [style.color]="spendingGauge().color">{{ spendingGauge().pct | number:'1.0-0' }}%</strong>
+                <span>ใช้ไปแล้ว</span>
+              </div>
+            </div>
+
+            <div class="spending-gauge-footer">
+              ใช้ไป <strong>{{ spendingGauge().spent | number:'1.0-0' }} ฿</strong> /
+              {{ spendingGauge().limit | number:'1.0-0' }} ฿
+            </div>
+          </section>
+
           @if (activeTrips().length > 0) {
             <button type="button" (click)="openActiveTripLedger()" class="home-trip-shortcut">
               <div class="home-trip-left">
@@ -243,11 +383,24 @@ import { CoupleComponent } from './couple.component';
             </button>
           }
 
-          <!-- 3. พิมพ์จดด่วนด้วย AI -->
-          <section class="ai-quick-card" [class.ai-thinking]="isParsingText()">
-            <div class="ai-quick-label inline-icon-row">
-              <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
-              <span>พิมพ์จดด่วนด้วย AI</span>
+          <!-- 3. แถบแคปซูลจดด่วนด้วย AI + สแกนสลิป -->
+          <section class="ai-quick-card ai-capsule-card" [class.ai-thinking]="isParsingText()">
+            <div class="ai-capsule-head">
+              <div class="ai-quick-label inline-icon-row" style="margin-bottom: 0;">
+                <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2" />
+                <span>พิมพ์จดด่วนด้วย AI</span>
+              </div>
+              <label class="ai-slip-capsule-btn inline-icon-row" [class.disabled]="isParsingSlip()">
+                <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'scan-line'" [size]="13" [strokeWidth]="2.2" [class.spinning]="isParsingSlip()" />
+                <span>{{ isParsingSlip() ? 'กำลังอ่าน...' : 'สแกนสลิป' }}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  (change)="onSlipSelected($event)"
+                  [disabled]="isParsingSlip()"
+                  style="display: none;"
+                />
+              </label>
             </div>
             <div class="ai-quick-row">
               <div class="ai-quick-input-wrap">
@@ -343,6 +496,7 @@ import { CoupleComponent } from './couple.component';
           <div class="search-input-box">
             <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
             <input
+              #homeSearchInput
               type="text"
               [ngModel]="searchKeyword()"
               (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
@@ -1517,6 +1671,11 @@ export class TrackerComponent implements OnInit {
   private walletAnim = viewChild<WalletAnimationComponent>('walletAnim');
   private cashFlight = viewChild<CashFlightOverlayComponent>('cashFlight');
   private balanceCardRef = viewChild<ElementRef<HTMLElement>>('balanceCard');
+  private homeSearchInputRef = viewChild<ElementRef<HTMLInputElement>>('homeSearchInput');
+  homePeriod = signal<'week' | 'month'>('month');
+  activeStoryKey = signal<'alert' | 'tip' | 'success' | 'couple' | null>(null);
+  budgetsList = signal<Budget[]>([]);
+  savingJarsList = signal<SavingJar[]>([]);
   balanceCardImpact = signal<'INCOME' | 'EXPENSE' | null>(null);
   slipAiScanned = signal<boolean>(false);
   fabRippling = signal<boolean>(false);
@@ -1594,6 +1753,7 @@ export class TrackerComponent implements OnInit {
     this.loadSummary();
     this.loadCoupleStatus();
     this.loadActiveTrips();
+    this.loadHomeBudgetsAndJars();
     this.signalrService.start();
     this.initCardOrientationListener();
     this.destroyRef.onDestroy(() => this.stopVoiceCapture(false));
@@ -1605,6 +1765,7 @@ export class TrackerComponent implements OnInit {
         this.loadSummary();
         this.loadCoupleStatus();
     this.loadActiveTrips();
+    this.loadHomeBudgetsAndJars();
       });
 
     this.descriptionInput$
@@ -1676,9 +1837,130 @@ export class TrackerComponent implements OnInit {
 
   private initTheme() {
     const saved = localStorage.getItem('et_theme');
-    const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-    const useDark = saved ? saved === 'dark' : prefersDark;
+    const useDark = saved === 'dark';
     this.applyTheme(useDark);
+  }
+
+  userLevel = computed(() => {
+    const xp = this.transactions().length * 15 + this.streakInfo().count * 25;
+    const level = Math.floor(xp / 150) + 1;
+    const xpInLevel = xp % 150;
+    const xpNext = 150;
+    const pct = Math.min(100, Math.round((xpInLevel / xpNext) * 100));
+    const title = level >= 6 ? 'เซียนบริหารเงิน' : level >= 3 ? 'นักออมมือโปร' : 'นักจดมือใหม่';
+    return { level, xp, xpInLevel, xpNext, pct, title };
+  });
+
+  totalJarSavings = computed(() =>
+    this.savingJarsList().reduce((sum, j) => sum + Number(j.currentAmount || 0), 0)
+  );
+
+  periodSpending = computed(() => {
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const weekAgo = new Date(now);
+    weekAgo.setDate(now.getDate() - 6);
+    const weekStartKey = this.formatDateKey(weekAgo);
+    const period = this.homePeriod();
+
+    let spent = 0;
+    let income = 0;
+    for (const t of this.transactions()) {
+      const d = (t.transDate || '').slice(0, 10);
+      const inRange = period === 'week' ? d >= weekStartKey : d.startsWith(monthPrefix);
+      if (!inRange) continue;
+      if (t.transType === 'EXPENSE') spent += t.amount;
+      else income += t.amount;
+    }
+    return { spent, income };
+  });
+
+  spendingGauge = computed(() => {
+    const monthTotalBudget = this.budgetsList().reduce((s, b) => s + Number(b.monthlyLimit || 0), 0);
+    const hasBudget = monthTotalBudget > 0;
+    const period = this.homePeriod();
+    const rawLimit = hasBudget
+      ? (period === 'week' ? monthTotalBudget / 4 : monthTotalBudget)
+      : Math.max(1, this.periodSpending().income);
+
+    const spent = this.periodSpending().spent;
+    const pct = rawLimit > 0 ? Math.min(100, (spent / rawLimit) * 100) : 0;
+    const arcLen = 270.18;
+    const dashOffset = Number((arcLen - (arcLen * pct) / 100).toFixed(1));
+    const color = pct >= 100 ? '#EF4444' : pct >= 75 ? '#F59E0B' : '#10B981';
+    const tone = pct >= 100 ? 'danger' : pct >= 75 ? 'warning' : 'safe';
+
+    return { hasBudget, spent, limit: rawLimit, pct, arcLen, dashOffset, color, tone };
+  });
+
+  activeStoryBanner = computed(() => {
+    const key = this.activeStoryKey();
+    if (!key) return null;
+
+    if (key === 'alert') {
+      const g = this.spendingGauge();
+      const msg = g.pct >= 100
+        ? `ยอดใช้จ่าย${this.homePeriod() === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้'}เกินงบแล้ว (${g.pct.toFixed(0)}%) ลองเช็กหมวดที่พุ่งในแท็บงบประมาณ`
+        : g.pct >= 75
+          ? `ใช้งบไปแล้ว ${g.pct.toFixed(0)}% (${g.spent.toLocaleString('th-TH')} / ${g.limit.toLocaleString('th-TH')} ฿) ระวังทะลุเป้านะ`
+          : `งบประมาณยังอยู่ในเกณฑ์ปลอดภัย ใช้ไป ${g.pct.toFixed(0)}% เท่านั้น`;
+      return { tone: 'orange', title: 'Alert! แจ้งเตือนงบประมาณ', message: msg };
+    }
+
+    if (key === 'tip') {
+      const daily = this.periodSpending().spent / Math.max(1, new Date().getDate());
+      return {
+        tone: 'blue',
+        title: 'Tip จาก AI Spending Coach',
+        message: `เดือนนี้ใช้เฉลี่ยวันละ ${daily.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿ — ลองลดรายจ่ายจุกจิกวันละ 50 ฿ จะมีเงินเก็บเพิ่ม 1,500 ฿/เดือน`
+      };
+    }
+
+    if (key === 'success') {
+      const jars = this.savingJarsList();
+      const totalSaved = this.totalJarSavings();
+      const msg = jars.length > 0
+        ? `ยอดเงินออมในตู้เซฟสะสมรวม ${totalSaved.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿ จาก ${jars.length} เป้าหมาย!`
+        : `จดบันทึกต่อเนื่อง ${this.streakInfo().count} วันติด! สะสมครบ ${this.userLevel().xp} XP แล้ว`;
+      return { tone: 'green', title: 'Success ความสำเร็จของคุณ', message: msg };
+    }
+
+    const st = this.coupleStatus();
+    const trips = this.activeTrips();
+    const coupleMsg = trips.length > 0
+      ? `มีทริปที่กำลังเปิด "${trips[0].name}" — แตะป้ายทริปหรือแท็บคู่รักเพื่อดูบิล`
+      : st?.isLinked
+        ? `เชื่อมต่อกับ ${st.partnerUsername} แล้ว พร้อมหารบิลและออมเงินร่วมกัน`
+        : 'ยังไม่ได้เชื่อมต่อคู่รัก — เข้าแท็บคู่รัก & ออมเพื่อรับรหัสเชิญ';
+    return { tone: 'pink', title: 'Couple & Trip', message: coupleMsg };
+  });
+
+  toggleStoryAlert(key: 'alert' | 'tip' | 'success' | 'couple') {
+    this.activeStoryKey.set(this.activeStoryKey() === key ? null : key);
+  }
+
+  focusQuickSearch() {
+    if (this.activeTab() !== 'home') {
+      this.switchTab('home');
+    }
+    setTimeout(() => {
+      const el = this.homeSearchInputRef()?.nativeElement;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+    }, 80);
+  }
+
+  loadHomeBudgetsAndJars() {
+    this.transactionService.getBudgets().subscribe({
+      next: (list) => this.budgetsList.set(list),
+      error: () => {}
+    });
+    this.transactionService.getSavingJars().subscribe({
+      next: (jars) => this.savingJarsList.set(jars),
+      error: () => {}
+    });
   }
 
   toggleDarkMode(event?: MouseEvent) {
@@ -1900,6 +2182,7 @@ export class TrackerComponent implements OnInit {
       this.loadSummary();
       this.loadCoupleStatus();
     this.loadActiveTrips();
+    this.loadHomeBudgetsAndJars();
       this.budgetTracker()?.loadBudgets();
       setTimeout(() => this.isRefreshing.set(false), 750);
     } else {
@@ -2000,6 +2283,7 @@ export class TrackerComponent implements OnInit {
       next: () => {
         this.loadCoupleStatus();
     this.loadActiveTrips();
+    this.loadHomeBudgetsAndJars();
         this.toastService.show('ส่งเข้ายอดหาร 2 กับแฟนแล้ว', 'couple');
       }
     });
@@ -2380,6 +2664,7 @@ export class TrackerComponent implements OnInit {
         this.showPromptPayModal.set(false);
         this.loadCoupleStatus();
     this.loadActiveTrips();
+    this.loadHomeBudgetsAndJars();
         this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
       },
       error: () => {

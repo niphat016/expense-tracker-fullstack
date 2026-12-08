@@ -159,18 +159,27 @@ import { CoupleComponent } from './couple.component';
               </div>
             } @else {
               @for (n of filteredNotifications(); track n.id) {
-                <div class="notif-item-card">
+                <div
+                  class="notif-item-card"
+                  [style.opacity]="isNotificationRead(n.id) ? '0.72' : '1'"
+                  (click)="markNotificationRead(n.id)"
+                  style="cursor: pointer;">
                   <div class="notif-icon-circle" [ngClass]="n.color">
                     <lucide-icon [name]="n.icon" [size]="18" [strokeWidth]="2.2" />
                   </div>
                   <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px;">
-                      <strong style="font-size: 13.5px;">{{ n.title }}</strong>
+                      <strong style="font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px;">
+                        @if (!isNotificationRead(n.id)) {
+                          <span style="width:7px;height:7px;border-radius:999px;background:#EF4444;display:inline-block;flex-shrink:0;"></span>
+                        }
+                        <span>{{ n.title }}</span>
+                      </strong>
                       <span style="font-size: 11px; color: #64748B; white-space: nowrap;">{{ n.time }}</span>
                     </div>
                     <p style="margin: 0; font-size: 12.5px; color: #64748B; line-height: 1.4;">{{ n.message }}</p>
                     @if (n.actionTab) {
-                      <button type="button" (click)="onNotificationAction(n)" class="emerald-see-all-btn" style="padding: 6px 0 0;">
+                      <button type="button" (click)="$event.stopPropagation(); markNotificationRead(n.id); onNotificationAction(n)" class="emerald-see-all-btn" style="padding: 6px 0 0;">
                         <span>{{ n.actionLabel || 'ตรวจสอบ' }}</span>
                         <lucide-icon name="chevron-right" [size]="14" [strokeWidth]="2.2" />
                       </button>
@@ -2686,6 +2695,39 @@ export class TrackerComponent implements OnInit {
     ) ?? null;
   });
 
+  readNotificationIds = signal<string[]>(this.loadReadNotificationIds());
+
+  private loadReadNotificationIds(): string[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('spendly_read_notifications');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private persistReadNotificationIds(ids: string[]) {
+    this.readNotificationIds.set(ids);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('spendly_read_notifications', JSON.stringify(ids));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }
+
+  isNotificationRead(id: string): boolean {
+    return this.readNotificationIds().includes(id);
+  }
+
+  markNotificationRead(id: string) {
+    if (this.isNotificationRead(id)) return;
+    this.persistReadNotificationIds([...this.readNotificationIds(), id]);
+  }
+
   notificationsList = computed(() => {
     const items: Array<{
       id: string;
@@ -2709,7 +2751,7 @@ export class TrackerComponent implements OnInit {
       const first = seen.get(key);
       if (first) {
         items.push({
-          id: `dup-${t.transID}`,
+          id: `tx-dup-${t.transID}`,
           category: 'other',
           color: 'red',
           icon: 'alert-circle',
@@ -2729,8 +2771,9 @@ export class TrackerComponent implements OnInit {
         .reduce((s, t) => s + t.amount, 0);
       if (b.monthlyLimit > 0 && spent >= b.monthlyLimit * 0.8) {
         const pct = Math.round((spent / b.monthlyLimit) * 100);
+        const type = pct >= 100 ? 'over' : 'warn';
         items.push({
-          id: `budget-${b.budgetId}`,
+          id: `budget-${type}-${b.categoryId}-${curMonth}`,
           category: 'budget',
           color: 'red',
           icon: 'alert-triangle',
@@ -2746,7 +2789,7 @@ export class TrackerComponent implements OnInit {
     // 3. Recent income notifications
     for (const inc of monthTxs.filter(t => t.transType === 'INCOME').slice(0, 2)) {
       items.push({
-        id: `inc-${inc.transID}`,
+        id: `tx-inc-${inc.transID}`,
         category: 'other',
         color: 'green',
         icon: 'arrow-down-left',
@@ -2760,8 +2803,9 @@ export class TrackerComponent implements OnInit {
     for (const jar of this.savingJarsList()) {
       if (jar.targetAmount > 0 && jar.currentAmount >= jar.targetAmount * 0.8) {
         const pct = Math.min(100, Math.round((jar.currentAmount / jar.targetAmount) * 100));
+        const type = pct >= 100 ? 'done' : 'near';
         items.push({
-          id: `goal-${jar.jarId}`,
+          id: `goal-${type}-${jar.jarId}-${curMonth}`,
           category: 'goal',
           color: 'yellow',
           icon: 'target',
@@ -2782,7 +2826,7 @@ export class TrackerComponent implements OnInit {
     const topCat = Array.from(expenseByCat.entries()).sort((a, b) => b[1] - a[1])[0];
     if (topCat) {
       items.push({
-        id: 'ai-insight-tip',
+        id: `ai-insight-${curMonth}`,
         category: 'other',
         color: 'blue',
         icon: 'sparkles',
@@ -2803,9 +2847,10 @@ export class TrackerComponent implements OnInit {
     return f === 'all' ? list : list.filter(n => n.category === f);
   });
 
-  unreadAlertCount = computed(() =>
-    this.notificationsCleared() ? 0 : this.notificationsList().length
-  );
+  unreadAlertCount = computed(() => {
+    const readSet = new Set(this.readNotificationIds());
+    return this.notificationsList().filter(n => !readSet.has(n.id)).length;
+  });
   private lastWalletAnim: { type: WalletFlowType; amount: number } = { type: 'รายรับ', amount: 500 };
 
   listAnimGen = signal<number>(0);
@@ -3284,7 +3329,9 @@ export class TrackerComponent implements OnInit {
 
   openNotificationsOverlay() {
     this.closeSwipe();
-    this.notificationsCleared.set(true);
+    const allIds = this.notificationsList().map(n => n.id);
+    const merged = Array.from(new Set([...this.readNotificationIds(), ...allIds]));
+    this.persistReadNotificationIds(merged);
     this.isNotificationOpen.set(true);
   }
 
@@ -3403,7 +3450,9 @@ export class TrackerComponent implements OnInit {
   }
 
   markAllNotificationsRead() {
-    this.notificationsCleared.set(true);
+    const allIds = this.notificationsList().map(n => n.id);
+    const merged = Array.from(new Set([...this.readNotificationIds(), ...allIds]));
+    this.persistReadNotificationIds(merged);
     this.toastService.show('ทำเครื่องหมายว่าอ่านแจ้งเตือนทั้งหมดแล้ว', 'info');
   }
 

@@ -683,58 +683,104 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
             </button>
           </div>
 
-          <div class="settlement-card-preview">
-            <div class="settlement-card-top">
-              <div class="settlement-card-title">สรุปยอดเคลียร์บิลคู่รัก</div>
-              <div class="settlement-card-date">{{ settlementDateLabel() }}</div>
-            </div>
+          <div class="settlement-flip-scene">
+            <div
+              class="settlement-flip-inner"
+              [class.flipped]="isCardFlipped()"
+              [class.stamp-shaking]="showPaidStamp()">
+              <!-- Front Face -->
+              <div class="settlement-card-preview settlement-card-face front">
+                <div class="settlement-foil-sweep" aria-hidden="true"></div>
 
-            <div class="settlement-transfer-pill">
-              <strong>{{ settlementInfo().payerName }}</strong>
-              <span>โอนให้</span>
-              <strong>{{ settlementInfo().receiverName }}</strong>
-            </div>
+                @if (showPaidStamp()) {
+                  <div class="paid-ink-stamp" aria-hidden="true">PAID • เคลียร์แล้ว</div>
+                }
 
-            <div class="settlement-net-amount">
-              {{ settlementInfo().netAmount | number:'1.2-2' }} ฿
-            </div>
-
-            <div class="settlement-qr-box">
-              <div class="settlement-qr-header">Thai QR Payment • PromptPay</div>
-              @if (settlementQrUrl()) {
-                <img [src]="settlementQrUrl()!" alt="PromptPay QR Code" class="settlement-qr-img" />
-                <div class="settlement-qr-id">
-                  พร้อมเพย์: {{ maskedReceiverPromptPay() }}
+                <div class="settlement-card-top">
+                  <div class="settlement-card-title">สรุปยอดเคลียร์บิลคู่รัก</div>
+                  <div class="settlement-card-date">{{ settlementDateLabel() }}</div>
                 </div>
-              } @else {
-                <div class="settlement-qr-missing">
-                  <p>ยังไม่มีเลขพร้อมเพย์ของ {{ settlementInfo().receiverName }}</p>
-                  <div class="settlement-inline-pp">
-                    <input
-                      type="tel"
-                      [(ngModel)]="inlineReceiverPromptPay"
-                      placeholder="กรอกเบอร์ 10 หลัก หรือเลขบัตร 13 หลัก"
-                      class="form-control"
-                    />
-                    <button type="button" (click)="applyInlinePromptPay()" class="btn btn-primary btn-sm">
-                      สร้าง QR
-                    </button>
-                  </div>
-                </div>
-              }
-            </div>
 
-            @if (settlementRecentItems().length > 0) {
-              <div class="settlement-items-box">
-                <div class="settlement-items-label">รายการค้างล่าสุด ({{ settlementRecentItems().length }} รายการ)</div>
-                @for (item of settlementRecentItems(); track item.iouId) {
-                  <div class="settlement-item-line">
-                    <span>{{ item.description }}</span>
-                    <strong>{{ item.splitAmount | number:'1.2-2' }} ฿</strong>
+                <div class="settlement-transfer-pill">
+                  <strong>{{ settlementInfo().payerName }}</strong>
+                  <span>โอนให้</span>
+                  <strong>{{ settlementInfo().receiverName }}</strong>
+                </div>
+
+                <div class="settlement-net-amount">
+                  {{ settlementInfo().netAmount | number:'1.2-2' }} ฿
+                </div>
+
+                <div class="settlement-qr-box">
+                  <div class="settlement-qr-header">Thai QR Payment • PromptPay</div>
+                  @if (settlementQrUrl()) {
+                    <img [src]="settlementQrUrl()!" alt="PromptPay QR Code" class="settlement-qr-img" />
+                    <div class="settlement-qr-id">
+                      พร้อมเพย์: {{ maskedReceiverPromptPay() }}
+                    </div>
+                  } @else {
+                    <div class="settlement-qr-missing">
+                      <p>ยังไม่มีเลขพร้อมเพย์ของ {{ settlementInfo().receiverName }}</p>
+                      <div class="settlement-inline-pp">
+                        <input
+                          type="tel"
+                          [(ngModel)]="inlineReceiverPromptPay"
+                          placeholder="กรอกเบอร์ 10 หลัก หรือเลขบัตร 13 หลัก"
+                          class="form-control"
+                        />
+                        <button type="button" (click)="applyInlinePromptPay()" class="btn btn-primary btn-sm">
+                          สร้าง QR
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                @if (settlementRecentItems().length > 0) {
+                  <div class="settlement-items-box">
+                    <div class="settlement-items-label">รายการค้างล่าสุด ({{ settlementRecentItems().length }} รายการ)</div>
+                    @for (item of settlementRecentItems().slice(0, 3); track item.iouId) {
+                      <div class="settlement-item-line">
+                        <span>{{ item.description }}</span>
+                        <strong>{{ item.splitAmount | number:'1.2-2' }} ฿</strong>
+                      </div>
+                    }
                   </div>
                 }
+
+                @if (iouSummary().items.length > 0) {
+                  <button type="button" (click)="isCardFlipped.set(true)" class="settlement-flip-btn inline-icon-row">
+                    <lucide-icon name="rotate-ccw" [size]="13" [strokeWidth]="2.2" />
+                    <span>พลิกดูรายการทั้งหมด ({{ iouSummary().items.length }})</span>
+                  </button>
+                }
               </div>
-            }
+
+              <!-- Back Face -->
+              <div class="settlement-card-preview settlement-card-face back">
+                <div class="settlement-card-top">
+                  <div class="settlement-card-title">รายการหารบิลทั้งหมด</div>
+                  <div class="settlement-card-date">รวม {{ iouSummary().items.length }} รายการ</div>
+                </div>
+
+                <div class="settlement-back-list">
+                  @for (item of iouSummary().items; track item.iouId) {
+                    <div class="settlement-item-line">
+                      <div class="settlement-back-item-meta">
+                        <span>{{ item.description }}</span>
+                        <small>{{ item.paidByUserId === status()?.currentUserId ? 'คุณจ่าย' : item.paidByUsername + ' จ่าย' }} • {{ item.iouDate }}</small>
+                      </div>
+                      <strong>{{ item.splitAmount | number:'1.2-2' }} ฿</strong>
+                    </div>
+                  }
+                </div>
+
+                <button type="button" (click)="isCardFlipped.set(false)" class="settlement-flip-btn inline-icon-row">
+                  <lucide-icon name="qr-code" [size]="13" [strokeWidth]="2.2" />
+                  <span>กลับไปหน้า QR</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           @if (settlementError()) {
@@ -831,6 +877,8 @@ export class CoupleComponent implements OnInit {
   settlementError = signal<string | null>(null);
   inlineReceiverPromptPay = '';
   isExportingCard = signal<boolean>(false);
+  showPaidStamp = signal<boolean>(false);
+  isCardFlipped = signal<boolean>(false);
 
   // Sheet state
   showIouSheet = signal<boolean>(false);
@@ -1107,6 +1155,8 @@ export class CoupleComponent implements OnInit {
     this.settlementError.set(null);
     this.settlementQrUrl.set(null);
     this.inlineReceiverPromptPay = '';
+    this.showPaidStamp.set(false);
+    this.isCardFlipped.set(false);
     this.showSettlementModal.set(true);
 
     const info = this.settlementInfo();
@@ -1220,17 +1270,55 @@ export class CoupleComponent implements OnInit {
   }
 
   settleFromCard() {
+    if (this.isSettling() || this.showPaidStamp()) return;
     this.isSettling.set(true);
-    this.transactionService.settleCoupleIous().subscribe({
-      next: () => {
-        this.isSettling.set(false);
-        this.showSettlementModal.set(false);
-        this.loadIous();
-        launchConfetti();
-        this.toastService.show('เคลียร์ยอดค้างเป็น 0.00 ฿ เรียบร้อย!', 'couple');
-      },
-      error: () => this.isSettling.set(false)
-    });
+    this.isCardFlipped.set(false);
+    this.showPaidStamp.set(true);
+    this.playStampSlamSound();
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(40);
+    }
+
+    setTimeout(() => {
+      this.transactionService.settleCoupleIous().subscribe({
+        next: () => {
+          this.isSettling.set(false);
+          this.showPaidStamp.set(false);
+          this.showSettlementModal.set(false);
+          this.loadIous();
+          launchConfetti();
+          this.toastService.show('เคลียร์ยอดค้างเป็น 0.00 ฿ เรียบร้อย!', 'couple');
+        },
+        error: () => {
+          this.isSettling.set(false);
+          this.showPaidStamp.set(false);
+        }
+      });
+    }, 650);
+  }
+
+  private playStampSlamSound() {
+    if (typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+      setTimeout(() => ctx.close().catch(() => {}), 300);
+    } catch {
+      // Ignore audio restriction
+    }
   }
 
   openIouSheet() {

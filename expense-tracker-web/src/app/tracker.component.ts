@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal, computed, viewChild, effect, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, inject, signal, computed, viewChild, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,6 +12,7 @@ import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
 import { WalletAnimationComponent, WalletFlowType } from './wallet-animation.component';
+import { CashFlightOverlayComponent } from './cash-flight-overlay.component';
 import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
 import { CategoryIconPipe } from './category-icon.pipe';
 import { CoupleComponent } from './couple.component';
@@ -19,9 +20,10 @@ import { CoupleComponent } from './couple.component';
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent],
   template: `
     <app-wallet-animation #walletAnim />
+    <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
 
     <div
       class="bank-shell"
@@ -171,10 +173,13 @@ import { CoupleComponent } from './couple.component';
         } @else {
           <!-- 2. Unified Balance Card (การ์ดยอดเงินใบเดียวสไตล์บัตรโลหะ 3D) -->
           <section
+            #balanceCard
             class="balance-card balance-card-3d staggered-item"
             [class.theme-platinum]="balanceCardTheme() === 'platinum'"
             [class.theme-midnight]="balanceCardTheme() === 'midnight'"
             [class.theme-crimson]="balanceCardTheme() === 'crimson'"
+            [class.impact-income]="balanceCardImpact() === 'INCOME'"
+            [class.impact-expense]="balanceCardImpact() === 'EXPENSE'"
             [style.--index]="0"
             [style.transform]="'perspective(1000px) rotateX(' + cardTiltX() + 'deg) rotateY(' + cardTiltY() + 'deg)'"
             (mousemove)="onBalanceCardMouseMove($event)"
@@ -551,6 +556,10 @@ import { CoupleComponent } from './couple.component';
 
     <!-- iOS Fixed Bottom Navigation Bar & Center FAB -->
     <nav class="bottom-nav" aria-label="เมนูหลัก">
+      <div
+        class="bottom-nav-pill"
+        [style.transform]="'translateX(' + (navPillCol() * 100) + '%)'"
+        aria-hidden="true"></div>
       <button
         type="button"
         (click)="switchTab('home')"
@@ -572,8 +581,9 @@ import { CoupleComponent } from './couple.component';
       <div class="bottom-nav-fab-slot">
         <button
           type="button"
-          (click)="showFabSheet.set(true)"
+          (click)="onFabClick()"
           class="bottom-fab-btn"
+          [class.rippling]="fabRippling()"
           [disabled]="isParsingSlip()"
           aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
           <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
@@ -756,15 +766,20 @@ import { CoupleComponent } from './couple.component';
                 <span>รูปภาพประกอบ (ไม่บังคับ)</span>
               </label>
 
-              @if (sheetItem.imageUrl) {
+              @if (sheetItem.imageUrl || sheetItem.slipUrl) {
                 <div class="photo-preview-wrap">
-                  <a [href]="getFullImageUrl(sheetItem.imageUrl)" target="_blank" rel="noopener">
-                    <img [src]="getFullImageUrl(sheetItem.imageUrl)" alt="รูปภาพประกอบรายการ" class="photo-preview-img" />
+                  <a [href]="getFullImageUrl(sheetItem.imageUrl || sheetItem.slipUrl)" target="_blank" rel="noopener">
+                    <img [src]="getFullImageUrl(sheetItem.imageUrl || sheetItem.slipUrl)" alt="รูปภาพประกอบรายการ" class="photo-preview-img" />
                   </a>
-                  <button type="button" (click)="removeAttachment()" class="btn-remove-photo inline-icon-row">
-                    <lucide-icon name="x" [size]="13" [strokeWidth]="2" />
-                    <span>ลบรูป</span>
-                  </button>
+                  @if (slipAiScanned()) {
+                    <span class="ai-scanned-stamp">AI SCANNED</span>
+                  }
+                  @if (sheetItem.imageUrl) {
+                    <button type="button" (click)="removeAttachment()" class="btn-remove-photo inline-icon-row">
+                      <lucide-icon name="x" [size]="13" [strokeWidth]="2" />
+                      <span>ลบรูป</span>
+                    </button>
+                  }
                 </div>
               } @else {
                 <label class="photo-attach-btn inline-icon-row justify-center" [class.disabled]="isUploadingImage()">
@@ -1366,6 +1381,19 @@ export class TrackerComponent implements OnInit {
   private descriptionInput$ = new Subject<string>();
   private isCategoryManuallySet = false;
   private walletAnim = viewChild<WalletAnimationComponent>('walletAnim');
+  private cashFlight = viewChild<CashFlightOverlayComponent>('cashFlight');
+  private balanceCardRef = viewChild<ElementRef<HTMLElement>>('balanceCard');
+  balanceCardImpact = signal<'INCOME' | 'EXPENSE' | null>(null);
+  slipAiScanned = signal<boolean>(false);
+  fabRippling = signal<boolean>(false);
+  navPillCol = computed(() => {
+    switch (this.activeTab()) {
+      case 'stats': return 1;
+      case 'budget': return 3;
+      case 'couple': return 4;
+      default: return 0;
+    }
+  });
   private lastWalletAnim: { type: WalletFlowType; amount: number } = { type: 'รายรับ', amount: 500 };
 
   listAnimGen = signal<number>(0);
@@ -2203,6 +2231,20 @@ export class TrackerComponent implements OnInit {
     });
   }
 
+  onFabClick() {
+    this.fabRippling.set(false);
+    requestAnimationFrame(() => {
+      this.fabRippling.set(true);
+      setTimeout(() => this.fabRippling.set(false), 450);
+    });
+    this.showFabSheet.set(true);
+  }
+
+  onBalanceCardImpact(type: 'INCOME' | 'EXPENSE') {
+    this.balanceCardImpact.set(type);
+    setTimeout(() => this.balanceCardImpact.set(null), 520);
+  }
+
   submitQuickAiText() {
     const text = this.quickAiText().trim();
     if (!text || this.isParsingText()) return;
@@ -2278,6 +2320,7 @@ export class TrackerComponent implements OnInit {
         this.editingOriginalItem.set(null);
         this.isCategoryManuallySet = false;
         this.aiCategoryStatus.set('done');
+        this.slipAiScanned.set(true);
         this.lastUploadedReceiptFile.set(file);
 
         const docType = res.documentType === 'receipt' ? 'receipt' : 'transfer_slip';
@@ -2430,6 +2473,7 @@ export class TrackerComponent implements OnInit {
     if (this.isSaving() || this.isUploadingImage() || this.isItemizing() || this.saveSuccess()) return;
     this.showFormSheet.set(false);
     this.saveSuccess.set(false);
+    this.slipAiScanned.set(false);
     this.editingId.set(null);
     this.editingOriginalItem.set(null);
     this.itemizedReceipt.set(null);
@@ -2648,6 +2692,10 @@ export class TrackerComponent implements OnInit {
             );
             this.lastWalletAnim = { type: animType, amount: savedAmount };
             this.walletAnim()?.trigger(animType, savedAmount);
+            this.cashFlight()?.trigger(
+              animType === 'รายรับ' ? 'INCOME' : 'EXPENSE',
+              this.balanceCardRef()?.nativeElement
+            );
 
             if (!wasLoggedTodayBeforeSave && (payload.transDate || '').startsWith(todayKey)) {
               this.triggerStreakIgnite();

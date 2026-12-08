@@ -159,20 +159,66 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
         </section>
       }
 
-      <!-- ส่วนที่ 1: ยอดค้างระหว่างเรา (Couple IOU Tracker) -->
-      @if (status()?.isLinked) {
-        <section class="couple-card">
-          <div class="couple-section-header">
-            <div>
-              <h3 class="budget-title inline-icon-row">
-                <lucide-icon name="arrow-right-left" [size]="17" [strokeWidth]="2" />
-                <span>ยอดค้างระหว่างเรา</span>
-              </h3>
-              <div class="budget-subtitle">เชื่อมต่อกับ {{ status()!.partnerUsername }}</div>
+      <!-- Compact 2-Column Bento Grid Cards (ยอดค้าง, กระปุกออมสิน, พร้อมเพย์) -->
+      <div class="more-hub-grid">
+        @if (status()?.isLinked) {
+          <button type="button" (click)="activeCoupleModal.set('iou')" class="more-hub-card">
+            <div class="more-hub-icon">
+              <lucide-icon name="arrow-right-left" [size]="20" [strokeWidth]="2" />
             </div>
+            <div class="more-hub-title">ยอดค้างระหว่างเรา</div>
+            <div class="more-hub-sub">
+              @if (iouSummary().netBalance === 0) {
+                เคลียร์ครบแล้ว (฿0)
+              } @else {
+                ค้างเคลียร์ ฿{{ absNetBalance() | number:'1.0-0' }}
+              }
+            </div>
+          </button>
+        }
 
-            <button type="button" (click)="openIouSheet()" class="btn-budget-config inline-icon-row">
-              <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
+        <button type="button" (click)="activeCoupleModal.set('jars')" class="more-hub-card">
+          <div class="more-hub-icon">
+            <lucide-icon name="piggy-bank" [size]="20" [strokeWidth]="2" />
+          </div>
+          <div class="more-hub-title">กระปุกออมสินคู่รัก</div>
+          <div class="more-hub-sub">
+            {{ savingJars().length > 0 ? 'Live • ออมแล้ว ฿' + (totalJarsAmount() | number:'1.0-0') : 'Live • ออมเงินร่วมกัน' }}
+          </div>
+        </button>
+
+        @if (status()?.isLinked) {
+          <button type="button" (click)="activeCoupleModal.set('promptpay')" class="more-hub-card">
+            <div class="more-hub-icon">
+              <lucide-icon name="qr-code" [size]="20" [strokeWidth]="2" />
+            </div>
+            <div class="more-hub-title">พร้อมเพย์เคลียร์ยอด</div>
+            <div class="more-hub-sub">ตั้งค่าเบอร์ &amp; QR โอนเงิน</div>
+          </button>
+        }
+      </div>
+      }
+    </div>
+
+    <!-- Modal Sheet 1: ยอดค้างระหว่างเรา (Couple IOU Tracker) -->
+    @if (activeCoupleModal() === 'iou' && status()?.isLinked) {
+      <div class="sheet-backdrop" (click)="activeCoupleModal.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="arrow-right-left" [size]="18" [strokeWidth]="2" />
+              <span>ยอดค้างระหว่างเรา</span>
+            </h3>
+            <button type="button" (click)="activeCoupleModal.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:12.5px;color:#64748B;">เชื่อมต่อกับ {{ status()!.partnerUsername }}</span>
+            <button type="button" (click)="activeCoupleModal.set(null); openIouSheet()" class="emerald-primary-pill-btn" style="width:auto;padding:7px 12px;font-size:12px;">
+              <lucide-icon name="plus" [size]="14" [strokeWidth]="2.2" />
               <span>เพิ่มรายการหาร</span>
             </button>
           </div>
@@ -196,18 +242,10 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
 
             @if (iouSummary().items.length > 0) {
               <div class="iou-banner-actions">
-                <button
-                  type="button"
-                  (click)="showIouDetails.set(!showIouDetails())"
-                  class="emerald-see-all-btn"
-                  style="background:rgba(255,255,255,0.85);border-radius:999px;padding:6px 12px;">
-                  <span>{{ showIouDetails() ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด' }}</span>
-                  <lucide-icon [name]="showIouDetails() ? 'chevron-up' : 'chevron-right'" [size]="14" [strokeWidth]="2.2" />
-                </button>
                 @if (iouSummary().netBalance !== 0) {
                   <button
                     type="button"
-                    (click)="openSettlementCard()"
+                    (click)="activeCoupleModal.set(null); openSettlementCard()"
                     class="btn-settlement-qr inline-icon-row">
                     <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
                     <span>สแกน QR เคลียร์ยอด</span>
@@ -225,8 +263,8 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
             }
           </div>
 
-          @if (iouSummary().items.length > 0 && showIouDetails()) {
-            <div class="iou-list">
+          @if (iouSummary().items.length > 0) {
+            <div class="iou-list" style="margin-top: 10px;">
               @for (item of iouSummary().items; track item.iouId) {
                 <div class="iou-item-row">
                   <div class="iou-item-info">
@@ -246,33 +284,135 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
               }
             </div>
           } @else {
-            <div class="budget-empty">
-              ยังไม่มีรายการรอเคลียร์ — กด <strong>"เพิ่มรายการหาร"</strong> หรือติ๊กหาร 2 ตอนจดรายจ่ายได้ทันที
+            <div class="budget-empty" style="margin-top: 10px;">
+              ยังไม่มีรายการรอเคลียร์ — กด <strong>"+ เพิ่มรายการหาร"</strong> หรือติ๊กหาร 2 ตอนจดรายจ่ายได้ทันที
             </div>
           }
-        </section>
+        </div>
+      </div>
+    }
 
-        <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
-        <section class="couple-card promptpay-config-card">
-          <div class="couple-section-header" style="margin-bottom: 8px;">
-            <div>
-              <h3 class="budget-title inline-icon-row">
-                <lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" />
-                <span>พร้อมเพย์สำหรับเคลียร์ยอด</span>
-              </h3>
-              <div class="budget-subtitle">ใช้สร้าง QR Code โอนเงินเข้าบัญชีอัตโนมัติ</div>
-            </div>
-            <button
-              type="button"
-              (click)="savePromptPaySettings()"
-              [disabled]="isSavingPromptPay()"
-              class="btn-budget-config inline-icon-row">
-              <lucide-icon name="save" [size]="14" [strokeWidth]="2" />
-              <span>{{ isSavingPromptPay() ? 'กำลังบันทึก...' : 'บันทึก' }}</span>
+    <!-- Modal Sheet 2: กระปุกออมสินคู่รัก (Live Sync) -->
+    @if (activeCoupleModal() === 'jars') {
+      <div class="sheet-backdrop" (click)="activeCoupleModal.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+              <span>กระปุกออมสินคู่รัก</span>
+              @if (signalrService.connected()) {
+                <span class="live-dot-badge" style="margin-left: 6px;">
+                  <span class="live-ping-wrap" aria-hidden="true">
+                    <span class="live-ping-ring"></span>
+                    <span class="live-ping-dot"></span>
+                  </span>
+                  <span>Live</span>
+                </span>
+              }
+            </h3>
+            <button type="button" (click)="activeCoupleModal.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
             </button>
           </div>
-          <div class="promptpay-fields-grid">
-            <div class="form-group" style="margin-bottom: 0;">
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:12.5px;color:#64748B;">อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง</span>
+            <button type="button" (click)="activeCoupleModal.set(null); openJarSheet()" class="emerald-primary-pill-btn" style="width:auto;padding:7px 12px;font-size:12px;">
+              <lucide-icon name="plus" [size]="14" [strokeWidth]="2.2" />
+              <span>สร้างกระปุกออมสิน</span>
+            </button>
+          </div>
+
+          @if (savingJars().length > 0) {
+            <div class="goals-list">
+              @for (jar of savingJars(); track jar.jarId) {
+                <div class="goal-item-card jar-anim-card staggered-item" [style.--index]="$index">
+                  @if (jarFloats()[jar.jarId]; as fl) {
+                    @for (f of [fl]; track f.key) {
+                      <div
+                        class="jar-float-delta"
+                        [class.positive]="f.delta > 0"
+                        [class.negative]="f.delta < 0">
+                        {{ f.delta > 0 ? '+' : '-' }}{{ (f.delta > 0 ? f.delta : -f.delta) | number:'1.0-2' }} ฿
+                      </div>
+                    }
+                  }
+
+                  <div class="goal-item-top">
+                    <div class="goal-title-group">
+                      <div
+                        class="goal-icon-circle jar-piggy-wrap"
+                        [class.bounce]="jarAnimState()[jar.jarId] === 'deposit'"
+                        [class.shake]="jarAnimState()[jar.jarId] === 'withdraw'">
+                        <lucide-icon [name]="jar.icon || 'piggy-bank'" [size]="19" [strokeWidth]="2" />
+                      </div>
+                      <div>
+                        <div class="goal-name">{{ jar.title }}</div>
+                        <div class="goal-amounts">
+                          <strong>{{ getDisplayedJarAmount(jar) | number:'1.2-2' }}</strong> / {{ jar.targetAmount | number:'1.2-2' }} ฿
+                          ({{ getJarPct(jar) | number:'1.0-0' }}%)
+                        </div>
+                      </div>
+                    </div>
+                    <div class="goal-card-btns">
+                      <button type="button" (click)="activeCoupleModal.set(null); openEditJarSheet(jar)" class="btn-goal-del" aria-label="แก้ไขกระปุก Live">
+                        <lucide-icon name="pencil" [size]="15" [strokeWidth]="2" />
+                      </button>
+                      <button type="button" (click)="deleteJar(jar.jarId)" class="btn-goal-del" aria-label="ลบกระปุก Live">
+                        <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <app-bank-vault
+                    [jarId]="jar.jarId"
+                    [currentAmount]="jar.currentAmount"
+                    [targetAmount]="jar.targetAmount"
+                    [logs]="jar.logs"
+                    [partnerUsername]="status()?.partnerUsername || ''" />
+
+                  <div class="budget-bar-track" style="margin-top: 10px;">
+                    <div class="budget-bar-fill safe" [style.width.%]="getJarBarWidth(jar)">
+                      <span class="budget-bar-shimmer"></span>
+                    </div>
+                  </div>
+
+                  <div class="jar-quick-btns">
+                    <button type="button" (click)="quickDepositJar(jar.jarId, 100)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+100</button>
+                    <button type="button" (click)="quickDepositJar(jar.jarId, 500)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+500</button>
+                    <button type="button" (click)="quickDepositJar(jar.jarId, 1000)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+1,000</button>
+                    <button type="button" (click)="activeCoupleModal.set(null); openJarDepositSheet(jar)" class="jar-quick-chip custom">กรอกเอง</button>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="budget-empty">
+              ยังไม่มีกระปุกออมสิน — กด <strong>"+ สร้างกระปุกออมสิน"</strong> เพื่อออมเงินและซิงก์ยอดกับแฟนแบบเรียลไทม์
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Modal Sheet 3: พร้อมเพย์สำหรับเคลียร์ยอด -->
+    @if (activeCoupleModal() === 'promptpay' && status()?.isLinked) {
+      <div class="sheet-backdrop" (click)="activeCoupleModal.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+              <span>พร้อมเพย์สำหรับเคลียร์ยอด</span>
+            </h3>
+            <button type="button" (click)="activeCoupleModal.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="sheet-form">
+            <div class="form-group">
               <label class="form-label">พร้อมเพย์ของฉัน (เบอร์ / บัตรฯ)</label>
               <input
                 type="tel"
@@ -281,7 +421,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
                 class="form-control"
               />
             </div>
-            <div class="form-group" style="margin-bottom: 0;">
+            <div class="form-group">
               <label class="form-label">พร้อมเพย์ของ {{ status()!.partnerUsername || 'คู่รัก' }} (สำรอง)</label>
               <input
                 type="tel"
@@ -290,137 +430,28 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
                 class="form-control"
               />
             </div>
-          </div>
-        </section>
-      }
 
-      <!-- ส่วนที่ 2: กระปุกออมสินคู่รัก (Live Sync) -->
-      <section class="couple-card">
-        <div class="couple-section-header">
-          <div>
-            <h3 class="budget-title inline-icon-row">
-              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-              <span>กระปุกออมสินคู่รัก</span>
-            </h3>
-            <div class="budget-subtitle">
-              อัปเดตยอดออมแบบเรียลไทม์ทั้ง 2 ฝั่ง
-              @if (signalrService.connected()) {
-                <span class="live-dot-badge">
-                  <span class="live-ping-wrap" aria-hidden="true">
-                    <span class="live-ping-ring"></span>
-                    <span class="live-ping-dot"></span>
-                  </span>
-                  <span>Live</span>
-                </span>
-              }
+            <div class="sheet-actions">
+              <button
+                type="button"
+                (click)="savePromptPaySettings()"
+                [disabled]="isSavingPromptPay()"
+                class="btn emerald-save-btn inline-icon-row justify-center">
+                <lucide-icon name="save" [size]="15" [strokeWidth]="2" />
+                <span>{{ isSavingPromptPay() ? 'กำลังบันทึก...' : 'บันทึกพร้อมเพย์' }}</span>
+              </button>
+              <button
+                type="button"
+                (click)="activeCoupleModal.set(null); openSettlementCard()"
+                class="btn btn-secondary inline-icon-row justify-center">
+                <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
+                <span>เปิดการ์ด QR 3 มิติ</span>
+              </button>
             </div>
           </div>
-
-          <button type="button" (click)="openJarSheet()" class="btn-budget-config inline-icon-row">
-            <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
-            <span>สร้างกระปุกออมสิน</span>
-          </button>
         </div>
-
-        @if (savingJars().length > 0) {
-          <div class="goals-list">
-            @for (jar of savingJars(); track jar.jarId) {
-              <div class="goal-item-card jar-anim-card staggered-item" [style.--index]="$index">
-                @if (jarFloats()[jar.jarId]; as fl) {
-                  @for (f of [fl]; track f.key) {
-                    <div
-                      class="jar-float-delta"
-                      [class.positive]="f.delta > 0"
-                      [class.negative]="f.delta < 0">
-                      {{ f.delta > 0 ? '+' : '-' }}{{ (f.delta > 0 ? f.delta : -f.delta) | number:'1.0-2' }} ฿
-                    </div>
-                  }
-                }
-
-                <div class="goal-item-top">
-                  <div class="goal-title-group">
-                    <div
-                      class="goal-icon-circle jar-piggy-wrap"
-                      [class.bounce]="jarAnimState()[jar.jarId] === 'deposit'"
-                      [class.shake]="jarAnimState()[jar.jarId] === 'withdraw'">
-                      @if (jarAnimState()[jar.jarId] === 'deposit') {
-                        <svg class="jar-coin-drop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                          <circle cx="12" cy="12" r="10" fill="#FBBF24" stroke="#D97706" stroke-width="2" />
-                          <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="800" fill="#78350F">฿</text>
-                        </svg>
-                      }
-                      <lucide-icon [name]="jar.icon || 'piggy-bank'" [size]="19" [strokeWidth]="2" />
-                    </div>
-                    <div>
-                      <div class="goal-name">{{ jar.title }}</div>
-                      <div class="goal-amounts">
-                        <strong>{{ getDisplayedJarAmount(jar) | number:'1.2-2' }}</strong> / {{ jar.targetAmount | number:'1.2-2' }} ฿
-                        ({{ getJarPct(jar) | number:'1.0-0' }}%)
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="goal-card-btns">
-                    <button type="button" (click)="openEditJarSheet(jar)" class="btn-goal-del" aria-label="แก้ไขกระปุก Live">
-                      <lucide-icon name="pencil" [size]="15" [strokeWidth]="2" />
-                    </button>
-                    <button type="button" (click)="deleteJar(jar.jarId)" class="btn-goal-del" aria-label="ลบกระปุก Live">
-                      <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
-                    </button>
-                  </div>
-                </div>
-
-                <app-bank-vault
-                  [jarId]="jar.jarId"
-                  [currentAmount]="jar.currentAmount"
-                  [targetAmount]="jar.targetAmount"
-                  [logs]="jar.logs"
-                  [partnerUsername]="status()?.partnerUsername || ''" />
-
-                <div class="budget-bar-track" style="margin-top: 10px;">
-                  <div class="budget-bar-fill safe" [style.width.%]="getJarBarWidth(jar)">
-                    <span class="budget-bar-shimmer"></span>
-                  </div>
-                </div>
-
-                <div class="jar-quick-btns">
-                  <button type="button" (click)="quickDepositJar(jar.jarId, 100)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+100</button>
-                  <button type="button" (click)="quickDepositJar(jar.jarId, 500)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+500</button>
-                  <button type="button" (click)="quickDepositJar(jar.jarId, 1000)" [disabled]="jarBusyId() === jar.jarId" class="jar-quick-chip">+1,000</button>
-                  <button type="button" (click)="openJarDepositSheet(jar)" class="jar-quick-chip custom">กรอกเอง</button>
-                </div>
-
-                @if (jar.logs && jar.logs.length > 0) {
-                  <div class="jar-logs-list">
-                    @for (log of jar.logs.slice(0, 5); track log.logId) {
-                      <div class="jar-log-row">
-                        <div class="jar-log-main">
-                          <span>{{ log.username }} หยอด +{{ log.amount | number:'1.0-2' }} ฿</span>
-                          <span class="jar-log-time">{{ formatLogTime(log.createdAt) }}</span>
-                        </div>
-                        <div class="jar-log-actions">
-                          <button type="button" (click)="openEditLogSheet(log)" class="jar-log-btn" aria-label="แก้ไขรายการหยอด">
-                            <lucide-icon name="pencil" [size]="12" [strokeWidth]="2" />
-                          </button>
-                          <button type="button" (click)="deleteJarLog(log.logId)" [disabled]="jarBusyId() === jar.jarId" class="jar-log-btn del" aria-label="ลบรายการหยอด">
-                            <lucide-icon name="trash-2" [size]="12" [strokeWidth]="2" />
-                          </button>
-                        </div>
-                      </div>
-                    }
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="budget-empty">
-            ยังไม่มีกระปุกออมสิน — กด <strong>"สร้างกระปุกออมสิน"</strong> เพื่อออมเงินและซิงก์ยอดกับแฟนแบบเรียลไทม์
-          </div>
-        }
-      </section>
-      }
-    </div>
+      </div>
+    }
 
     <!-- Bottom Sheet: เพิ่มรายการสำรองจ่าย (IOU) -->
     @if (showIouSheet()) {
@@ -964,7 +995,10 @@ export class CoupleComponent implements OnInit {
   balanceChanged = output<void>();
   activeTripsChanged = output<TripLedger[]>();
 
+  activeCoupleModal = signal<'iou' | 'jars' | 'promptpay' | null>(null);
   showIouDetails = signal<boolean>(true);
+  absNetBalance = computed(() => Math.abs(this.iouSummary().netBalance));
+  totalJarsAmount = computed(() => this.savingJars().reduce((s, j) => s + j.currentAmount, 0));
   showVaultDepositModal = signal<boolean>(false);
   selectedVaultJarId = signal<number | null>(null);
   vaultDepositAmount = 500;

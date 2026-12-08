@@ -159,41 +159,55 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
         </section>
       }
 
-      <!-- Compact 2-Column Bento Grid Cards (ยอดค้าง, กระปุกออมสิน, พร้อมเพย์) -->
-      <div class="more-hub-grid">
+      <!-- Full-Width Single-Column Horizontal Row Cards (ยอดค้าง, กระปุกออมสิน, พร้อมเพย์) -->
+      <div class="couple-row-stack">
         @if (status()?.isLinked) {
-          <button type="button" (click)="activeCoupleModal.set('iou')" class="more-hub-card">
-            <div class="more-hub-icon">
-              <lucide-icon name="arrow-right-left" [size]="20" [strokeWidth]="2" />
+          <button type="button" (click)="activeCoupleModal.set('iou')" class="couple-row-card">
+            <div class="couple-row-icon">
+              <lucide-icon name="arrow-right-left" [size]="21" [strokeWidth]="2" />
             </div>
-            <div class="more-hub-title">ยอดค้างระหว่างเรา</div>
-            <div class="more-hub-sub">
-              @if (iouSummary().netBalance === 0) {
-                เคลียร์ครบแล้ว (฿0)
-              } @else {
-                ค้างเคลียร์ ฿{{ absNetBalance() | number:'1.0-0' }}
-              }
+            <div class="couple-row-body">
+              <div class="couple-row-title">ยอดค้างระหว่างเรา</div>
+              <div class="couple-row-sub">
+                {{ iouSummary().netBalance === 0 ? 'เคลียร์ยอดกับ ' + (status()!.partnerUsername || 'คู่รัก') + ' ครบแล้ว' : 'มีรายการรอเคลียร์กับ ' + (status()!.partnerUsername || 'คู่รัก') }}
+              </div>
+            </div>
+            <div class="couple-row-right">
+              <span class="couple-row-pill">฿{{ absNetBalance() | number:'1.0-0' }}</span>
+              <lucide-icon name="chevron-right" [size]="17" [strokeWidth]="2" />
             </div>
           </button>
         }
 
-        <button type="button" (click)="activeCoupleModal.set('jars')" class="more-hub-card">
-          <div class="more-hub-icon">
-            <lucide-icon name="piggy-bank" [size]="20" [strokeWidth]="2" />
+        <button type="button" (click)="activeCoupleModal.set('jars')" class="couple-row-card">
+          <div class="couple-row-icon">
+            <lucide-icon name="piggy-bank" [size]="21" [strokeWidth]="2" />
           </div>
-          <div class="more-hub-title">กระปุกออมสินคู่รัก</div>
-          <div class="more-hub-sub">
-            {{ savingJars().length > 0 ? 'Live • ออมแล้ว ฿' + (totalJarsAmount() | number:'1.0-0') : 'Live • ออมเงินร่วมกัน' }}
+          <div class="couple-row-body">
+            <div class="couple-row-title">กระปุกออมสินคู่รัก</div>
+            <div class="couple-row-sub">
+              {{ savingJars().length > 0 ? 'ออมแล้ว ฿' + (totalJarsAmount() | number:'1.0-0') + ' • ซิงก์เรียลไทม์' : 'ออมเงินร่วมกันแบบเรียลไทม์' }}
+            </div>
+          </div>
+          <div class="couple-row-right">
+            <span class="couple-row-pill">Live</span>
+            <lucide-icon name="chevron-right" [size]="17" [strokeWidth]="2" />
           </div>
         </button>
 
         @if (status()?.isLinked) {
-          <button type="button" (click)="activeCoupleModal.set('promptpay')" class="more-hub-card">
-            <div class="more-hub-icon">
-              <lucide-icon name="qr-code" [size]="20" [strokeWidth]="2" />
+          <button type="button" (click)="activeCoupleModal.set('promptpay')" class="couple-row-card">
+            <div class="couple-row-icon">
+              <lucide-icon name="qr-code" [size]="21" [strokeWidth]="2" />
             </div>
-            <div class="more-hub-title">พร้อมเพย์เคลียร์ยอด</div>
-            <div class="more-hub-sub">ตั้งค่าเบอร์ &amp; QR โอนเงิน</div>
+            <div class="couple-row-body">
+              <div class="couple-row-title">พร้อมเพย์เคลียร์ยอด</div>
+              <div class="couple-row-sub">ตั้งค่าเบอร์พร้อมเพย์ &amp; เปิดการ์ด QR 3 มิติ</div>
+            </div>
+            <div class="couple-row-right">
+              <span class="couple-row-pill">QR</span>
+              <lucide-icon name="chevron-right" [size]="17" [strokeWidth]="2" />
+            </div>
           </button>
         }
       </div>

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Data.SqlClient;
 
 namespace ExpenseTrackerAPI.Controllers
 {
@@ -21,16 +22,174 @@ namespace ExpenseTrackerAPI.Controllers
 
         private readonly ITransactionRepository _transactionRepository;
         private readonly ICoupleRepository _coupleRepository;
+        private readonly IBudgetRepository _budgetRepository;
         private readonly IConfiguration _configuration;
 
         public ReportsController(
             ITransactionRepository transactionRepository,
             ICoupleRepository coupleRepository,
+            IBudgetRepository budgetRepository,
             IConfiguration configuration)
         {
             _transactionRepository = transactionRepository;
             _coupleRepository = coupleRepository;
+            _budgetRepository = budgetRepository;
             _configuration = configuration;
+        }
+
+        [Authorize]
+        [HttpGet("monthly")]
+        public async Task<IActionResult> GetMonthlyReport([FromQuery] int? year, [FromQuery] int? month)
+        {
+            var claimVal = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claimVal, out var userId) || userId <= 0)
+            {
+                return Unauthorized();
+            }
+
+            var now = DateTime.Today;
+            int y = year is >= 2000 and <= 2100 ? year.Value : now.Year;
+            int m = month is >= 1 and <= 12 ? month.Value : now.Month;
+
+            var start = new DateTime(y, m, 1);
+            var end = new DateTime(y, m, DateTime.DaysInMonth(y, m));
+            var prevStart = start.AddMonths(-1);
+            var prevEnd = start.AddDays(-1);
+
+            var currentTx = await _transactionRepository.GetAllAsync(userId, null, null, null, start, end);
+            var prevTx = await _transactionRepository.GetAllAsync(userId, null, null, null, prevStart, prevEnd);
+            var budgets = await _budgetRepository.GetByUserIdAsync(userId);
+
+            decimal totalIncome = currentTx.Where(t => t.TransType == "INCOME").Sum(t => t.Amount);
+            decimal totalExpense = currentTx.Where(t => t.TransType != "INCOME").Sum(t => t.Amount);
+            decimal netSavings = totalIncome - totalExpense;
+            decimal savingsRate = totalIncome > 0 ? Math.Round((netSavings / totalIncome) * 100m, 1) : 0m;
+
+            decimal prevIncome = prevTx.Where(t => t.TransType == "INCOME").Sum(t => t.Amount);
+            decimal prevExpense = prevTx.Where(t => t.TransType != "INCOME").Sum(t => t.Amount);
+            decimal expenseChangePct = prevExpense > 0 ? Math.Round(((totalExpense - prevExpense) / prevExpense) * 100m, 1) : 0m;
+            decimal incomeChangePct = prevIncome > 0 ? Math.Round(((totalIncome - prevIncome) / prevIncome) * 100m, 1) : 0m;
+
+            decimal goalDepositsTotal = 0m;
+            var connStr = _configuration.GetConnectionString("DefaultConnection");
+            if (!string.IsNullOrWhiteSpace(connStr))
+            {
+                try
+                {
+                    using var conn = new SqlConnection(connStr);
+                    await conn.OpenAsync();
+                    const string goalSql = @"
+                        IF OBJECT_ID('dbo.T_GoalDeposit', 'U') IS NOT NULL AND OBJECT_ID('dbo.T_SavingsGoal', 'U') IS NOT NULL
+                        BEGIN
+                            SELECT ISNULL(SUM(d.Amount), 0)
+                            FROM dbo.T_GoalDeposit d
+                            INNER JOIN dbo.T_SavingsGoal g ON d.GoalID = g.GoalID
+                            WHERE g.UserID = @UserId
+                              AND d.DepositDate >= @StartDate
+                              AND d.DepositDate < @EndExclusive;
+                        END
+                        ELSE SELECT CAST(0 AS DECIMAL(18,2));";
+                    using var cmd = new SqlCommand(goalSql, conn);
+                    cmd.Parameters.AddWithValue("@UserId", userId);
+                    cmd.Parameters.AddWithValue("@StartDate", start);
+                    cmd.Parameters.AddWithValue("@EndExclusive", end.AddDays(1));
+                    var scalar = await cmd.ExecuteScalarAsync();
+                    if (scalar != null && scalar != DBNull.Value)
+                    {
+                        goalDepositsTotal = Convert.ToDecimal(scalar);
+                    }
+                }
+                catch { /* Goal table optional */ }
+            }
+
+            var budgetByCat = budgets.ToDictionary(b => b.CategoryId, b => b.MonthlyLimit);
+
+            var categoryBreakdown = currentTx
+                .Where(t => t.TransType != "INCOME")
+                .GroupBy(t => new { t.CategoryID, t.CategoryName })
+                .Select(g =>
+                {
+                    var amt = g.Sum(x => x.Amount);
+                    budgetByCat.TryGetValue(g.Key.CategoryID, out var limit);
+                    return new
+                    {
+                        categoryId = g.Key.CategoryID,
+                        categoryName = g.Key.CategoryName,
+                        amount = amt,
+                        count = g.Count(),
+                        percentage = totalExpense > 0 ? Math.Round((amt / totalExpense) * 100m, 1) : 0m,
+                        budgetLimit = limit,
+                        budgetUsedPercent = limit > 0 ? Math.Round((amt / limit) * 100m, 1) : 0m
+                    };
+                })
+                .OrderByDescending(x => x.amount)
+                .ToList();
+
+            var paymentBreakdown = currentTx
+                .Where(t => t.TransType != "INCOME")
+                .GroupBy(t => string.IsNullOrWhiteSpace(t.PaymentMethod) ? "เงินสด" : t.PaymentMethod)
+                .Select(g => new
+                {
+                    paymentMethod = g.Key,
+                    amount = g.Sum(x => x.Amount),
+                    count = g.Count(),
+                    percentage = totalExpense > 0 ? Math.Round((g.Sum(x => x.Amount) / totalExpense) * 100m, 1) : 0m
+                })
+                .OrderByDescending(x => x.amount)
+                .ToList();
+
+            var dailySeries = Enumerable.Range(1, DateTime.DaysInMonth(y, m))
+                .Select(d =>
+                {
+                    var dtStr = new DateTime(y, m, d).ToString("yyyy-MM-dd");
+                    var dayTx = currentTx.Where(t => t.TransDate.StartsWith(dtStr));
+                    return new
+                    {
+                        day = d,
+                        date = dtStr,
+                        income = dayTx.Where(t => t.TransType == "INCOME").Sum(t => t.Amount),
+                        expense = dayTx.Where(t => t.TransType != "INCOME").Sum(t => t.Amount)
+                    };
+                })
+                .ToList();
+
+            var topTransactions = currentTx
+                .Where(t => t.TransType != "INCOME")
+                .OrderByDescending(t => t.Amount)
+                .Take(5)
+                .ToList();
+
+            var thaiMonthNames = new[]
+            {
+                "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+                "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+            };
+            var monthLabel = $"{thaiMonthNames[m - 1]} {y + 543}";
+            var topCatName = categoryBreakdown.FirstOrDefault()?.categoryName ?? "ไม่มีรายจ่าย";
+            var autoSummary = totalIncome == 0 && totalExpense == 0
+                ? $"เดือน{monthLabel} ยังไม่มีข้อมูลรายรับ-รายจ่าย"
+                : $"เดือน{monthLabel} มีรายรับ ฿{totalIncome:N0} และรายจ่าย ฿{totalExpense:N0} (คงเหลือสุทธิ ฿{netSavings:N0}, อัตราการออม {savingsRate:N1}%) หมวดที่ใช้จ่ายสูงสุดคือ \"{topCatName}\"";
+
+            return Ok(new
+            {
+                year = y,
+                month = m,
+                monthLabel,
+                totalIncome,
+                totalExpense,
+                netSavings,
+                goalDepositsTotal,
+                savingsRatePercent = savingsRate,
+                previousMonthIncome = prevIncome,
+                previousMonthExpense = prevExpense,
+                incomeChangePercent = incomeChangePct,
+                expenseChangePercent = expenseChangePct,
+                categoryBreakdown,
+                paymentMethodBreakdown = paymentBreakdown,
+                dailySeries,
+                topTransactions,
+                autoSummary
+            });
         }
 
         [AllowAnonymous]

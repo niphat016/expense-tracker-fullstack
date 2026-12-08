@@ -147,25 +147,6 @@ namespace ExpenseTrackerAPI.Services
             };
         }
 
-        public async Task EmergencyResetPasswordAsync(EmergencyResetRequest req)
-        {
-            var username = req?.Username?.Trim() ?? string.Empty;
-            var newPassword = req?.NewPassword ?? string.Empty;
-
-            if (!string.Equals(username, "niphat16", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("อนุญาตให้รีเซ็ตฉุกเฉินเฉพาะบัญชี niphat16 เท่านั้น");
-
-            if (newPassword.Length < 6)
-                throw new ArgumentException("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
-
-            var user = await _userRepository.GetByUsernameAsync(username);
-            if (user == null)
-                throw new ArgumentException("ไม่พบบัญชี niphat16 ในระบบ");
-
-            var newHash = _passwordHasher.HashPassword(new object(), newPassword);
-            await _userRepository.UpdatePasswordHashAsync(user.UserID, newHash);
-        }
-
         private string GenerateJwtToken(int userId, string username)
         {
             var jwtKey = _configuration["Jwt:Key"]

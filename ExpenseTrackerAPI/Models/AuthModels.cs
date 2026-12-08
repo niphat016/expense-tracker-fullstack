@@ -44,10 +44,4 @@ namespace ExpenseTrackerAPI.Models
         public string? AvatarUrl { get; set; }
         public bool ClearAvatar { get; set; }
     }
-
-    public class EmergencyResetRequest
-    {
-        public string Username { get; set; } = string.Empty;
-        public string NewPassword { get; set; } = string.Empty;
-    }
 }

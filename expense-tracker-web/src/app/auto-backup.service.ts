@@ -9,7 +9,37 @@ export interface LocalBackupSnapshot {
   createdAt: string;
   count: number;
   transactions: Transaction[];
+  note?: string;
 }
+
+export interface OfflineQueueItem {
+  idempotencyKey: string;
+  actionType: 'CREATE' | 'UPDATE' | 'DELETE';
+  description: string;
+  amount: number;
+  transType: 'INCOME' | 'EXPENSE';
+  transDate: string;
+  categoryID: number;
+  paymentMethod: string;
+  status: 'Pending' | 'Failed' | 'Conflict';
+  errorMessage?: string;
+  createdAt: string;
+}
+
+export interface ValidatedBackupResult {
+  valid: boolean;
+  error?: string;
+  transactions: Array<{
+    transDate: string;
+    transType: 'INCOME' | 'EXPENSE';
+    description: string;
+    amount: number;
+    categoryID: number;
+    paymentMethod: string;
+  }>;
+}
+
+const OFFLINE_QUEUE_KEY = 'spendly_offline_queue_v1';
 
 const DB_NAME = 'ExpenseTrackerLocalVault';
 const DB_VERSION = 1;
@@ -205,6 +235,73 @@ export class AutoBackupService {
       return items[items.length - 1];
     } finally {
       db.close();
+    }
+  }
+
+  getOfflineQueue(): OfflineQueueItem[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      return raw ? (JSON.parse(raw) as OfflineQueueItem[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  enqueueOfflineChange(item: Omit<OfflineQueueItem, 'idempotencyKey' | 'status' | 'createdAt'>): OfflineQueueItem {
+    const queue = this.getOfflineQueue();
+    const entry: OfflineQueueItem = {
+      ...item,
+      idempotencyKey: `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+      status: 'Pending',
+      createdAt: new Date().toISOString()
+    };
+    queue.push(entry);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
+    }
+    return entry;
+  }
+
+  updateOfflineQueue(items: OfflineQueueItem[]): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items));
+    }
+  }
+
+  removeOfflineQueueItem(idempotencyKey: string): void {
+    const next = this.getOfflineQueue().filter(x => x.idempotencyKey !== idempotencyKey);
+    this.updateOfflineQueue(next);
+  }
+
+  validateBackupJson(rawText: string): ValidatedBackupResult {
+    try {
+      const parsed = JSON.parse(rawText);
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.transactions) ? parsed.transactions : null);
+      if (!list) {
+        return { valid: false, error: 'โครงสร้างไฟล์ไม่ถูกต้อง: ไม่พบอาร์เรย์ transactions', transactions: [] };
+      }
+      const normalized: ValidatedBackupResult['transactions'] = [];
+      for (let i = 0; i < list.length; i++) {
+        const row = list[i];
+        const amt = Number(row?.amount);
+        const dt = String(row?.transDate || '').slice(0, 10);
+        const typeRaw = String(row?.transType || 'EXPENSE').toUpperCase();
+        if (!dt.match(/^\d{4}-\d{2}-\d{2}$/) || !isFinite(amt) || amt <= 0) {
+          return { valid: false, error: `ข้อมูลแถวที่ ${i + 1} ไม่ถูกต้อง (วันที่หรือจำนวนเงิน)`, transactions: [] };
+        }
+        normalized.push({
+          transDate: dt,
+          transType: typeRaw === 'INCOME' ? 'INCOME' : 'EXPENSE',
+          description: String(row?.description || 'รายการกู้คืน').slice(0, 200),
+          amount: amt,
+          categoryID: Number(row?.categoryID) > 0 ? Number(row.categoryID) : 1,
+          paymentMethod: String(row?.paymentMethod || 'เงินสด').slice(0, 50)
+        });
+      }
+      return { valid: true, transactions: normalized };
+    } catch {
+      return { valid: false, error: 'ไฟล์ไม่ใช่ JSON ที่สมบูรณ์', transactions: [] };
     }
   }
 }

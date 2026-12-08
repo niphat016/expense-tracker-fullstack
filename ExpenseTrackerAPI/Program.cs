@@ -23,6 +23,7 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<TrashCleanupService>();
+builder.Services.AddHostedService<RecurringProcessorService>();
 
 // จับคู่ใบสัญญา (Interface) กับคลาสทำงานจริงในระบบ Dependency Injection
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
@@ -31,6 +32,10 @@ builder.Services.AddScoped<ITransactionRepository, TransactionRepository>();
 builder.Services.AddScoped<IBudgetRepository, BudgetRepository>();
 builder.Services.AddScoped<ICoupleRepository, CoupleRepository>();
 builder.Services.AddScoped<ISavingJarRepository, SavingJarRepository>();
+builder.Services.AddScoped<IRecurringRepository, RecurringRepository>();
+builder.Services.AddScoped<IReconciliationRepository, ReconciliationRepository>();
+builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
+builder.Services.AddScoped<ISyncRepository, SyncRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<ISlipParserService, SlipParserService>();
@@ -114,10 +119,11 @@ app.UseExceptionHandler(errorApp =>
         context.Response.ContentType = "application/json";
         var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
         var ex = feature?.Error;
+        var isDev = app.Environment.IsDevelopment();
         await context.Response.WriteAsJsonAsync(new
         {
-            message = ex?.Message ?? "Unhandled server error",
-            detail = ex?.ToString()
+            message = isDev ? (ex?.Message ?? "Unhandled server error") : "เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่อีกครั้ง",
+            detail = isDev ? ex?.ToString() : null
         });
     });
 });
@@ -218,29 +224,7 @@ try
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();
 
-        var startupHasher = new Microsoft.AspNetCore.Identity.PasswordHasher<object>();
-        var niphatHash = startupHasher.HashPassword(new object(), "Niphat@2026");
-        const string resetNiphatSql = @"
-            UPDATE dbo.T_User
-            SET PasswordHash = @Hash
-            WHERE Username = N'niphat16';";
-        using (var niphatCmd = new SqlCommand(resetNiphatSql, conn))
-        {
-            niphatCmd.Parameters.AddWithValue("@Hash", niphatHash);
-            niphatCmd.ExecuteNonQuery();
-        }
 
-        var demoHash = startupHasher.HashPassword(new object(), "Demo_11");
-        const string upsertDemoSql = @"
-            IF EXISTS (SELECT 1 FROM dbo.T_User WHERE Username = N'Demo_11')
-                UPDATE dbo.T_User SET PasswordHash = @Hash WHERE Username = N'Demo_11';
-            ELSE
-                INSERT INTO dbo.T_User (Username, PasswordHash) VALUES (N'Demo_11', @Hash);";
-        using (var demoCmd = new SqlCommand(upsertDemoSql, conn))
-        {
-            demoCmd.Parameters.AddWithValue("@Hash", demoHash);
-            demoCmd.ExecuteNonQuery();
-        }
 
         _ = Task.Run(async () =>
         {

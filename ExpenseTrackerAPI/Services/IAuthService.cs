@@ -8,6 +8,5 @@ namespace ExpenseTrackerAPI.Services
         Task<AuthResponseDto> LoginAsync(LoginRequest req);
         Task ChangePasswordAsync(int userId, ChangePasswordRequest req);
         Task<AuthResponseDto> UpdateProfileAsync(int userId, UpdateProfileRequest req);
-        Task EmergencyResetPasswordAsync(EmergencyResetRequest req);
     }
 }

@@ -2,6 +2,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  EventEmitter,
+  Output,
   computed,
   effect,
   inject,
@@ -32,6 +34,8 @@ import {
 import { Transaction, WeeklyDigest, SpendingRoast, SpendingCoachResponse } from './transaction.model';
 import { TransactionService } from './transaction.service';
 import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
+import { SpendingCalendarComponent } from './spending-calendar.component';
+import { MonthlyReportComponent } from './monthly-report.component';
 
 Chart.register(
   DoughnutController,
@@ -67,7 +71,7 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-stats-charts',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent, SpendingCalendarComponent, MonthlyReportComponent],
   template: `
     <div class="charts-stack">
       <!-- Modern Emerald Stats Header & 3-Mode Selector -->
@@ -112,6 +116,20 @@ const THAI_MONTHS_SHORT = [
             class="notif-filter-pill"
             [class.active]="statsMode() === 'trends'">
             แนวโน้ม
+          </button>
+          <button
+            type="button"
+            (click)="statsMode.set('calendar')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'calendar'">
+            ปฏิทิน
+          </button>
+          <button
+            type="button"
+            (click)="statsMode.set('report')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'report'">
+            รายงานเดือน
           </button>
         </div>
       </section>
@@ -517,7 +535,23 @@ const THAI_MONTHS_SHORT = [
       }
 
       <!-- 3. ไทม์แมชชีนจำลองเงินเก็บ -->
-      @if (statsMode() !== 'overview') {
+      @if (statsMode() === 'calendar') {
+        @defer (when statsMode() === 'calendar') {
+          <app-spending-calendar
+            [selectedMonthYm]="selectedMonth()"
+            (requestAddForDate)="requestAddForDate.emit($event)"
+            (requestEditTx)="requestEditTx.emit($event)"
+            (requestDeleteTx)="requestDeleteTx.emit($event)" />
+        }
+      }
+
+      @if (statsMode() === 'report') {
+        @defer (when statsMode() === 'report') {
+          <app-monthly-report [selectedMonthYm]="selectedMonth()" />
+        }
+      }
+
+      @if (statsMode() === 'ai' || statsMode() === 'trends') {
         <app-wealth-simulator />
       }
     </div>
@@ -615,7 +649,11 @@ export class StatsChartsComponent {
   isLoadingCoach = signal<boolean>(false);
   coachResult = signal<SpendingCoachResponse | null>(null);
   coachError = signal<string | null>(null);
-  statsMode = signal<'overview' | 'ai' | 'trends'>('overview');
+  @Output() requestAddForDate = new EventEmitter<string>();
+  @Output() requestEditTx = new EventEmitter<Transaction>();
+  @Output() requestDeleteTx = new EventEmitter<Transaction>();
+
+  statsMode = signal<'overview' | 'ai' | 'trends' | 'calendar' | 'report'>('overview');
   activeAiTool = signal<'coach' | 'health' | 'roast' | null>('coach');
 
   toggleAiTool(key: 'coach' | 'health' | 'roast') {

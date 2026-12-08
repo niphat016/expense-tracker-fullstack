@@ -18,11 +18,17 @@ import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.co
 import { CategoryIconPipe } from './category-icon.pipe';
 import { CoupleComponent } from './couple.component';
 import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calendar-picker.component';
+import { RecurringTransactionsComponent, RecurringRule } from './recurring-transactions.component';
+import { ReconciliationComponent } from './reconciliation.component';
+import { SubscriptionTrackerComponent, SubscriptionItem } from './subscription-tracker.component';
+import { SyncMonitorComponent } from './sync-monitor.component';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent],
   template: `
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
@@ -1165,7 +1171,12 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
 
       <!-- Tab 2: สถิติ & กราฟ -->
       @if (activeTab() === 'stats') {
-        <app-stats-charts #statsComp [transactions]="transactions()" [streakCount]="streakInfo().count" />
+        <app-stats-charts #statsComp
+          [transactions]="transactions()"
+          [streakCount]="streakInfo().count"
+          (requestAddForDate)="openAddSheetForDate($event)"
+          (requestEditTx)="openEditSheet($event)"
+          (requestDeleteTx)="openDeleteModal($event)" />
       }
 
       <!-- Tab 3: งบประมาณรายเดือน (Direct route fallback) -->
@@ -1267,6 +1278,27 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
+            <button type="button" (click)="moreView.set('recurring')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="repeat" [size]="17" [strokeWidth]="2" /></span>
+                <span>รายการประจำอัตโนมัติ (Recurring)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('subscriptions')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="credit-card" [size]="17" [strokeWidth]="2" /></span>
+                <span>ติดตามค่าสมาชิก (Subscriptions)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('reconciliation')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="check-circle-2" [size]="17" [strokeWidth]="2" /></span>
+                <span>กระทบยอดบัญชี (Reconciliation)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
           </div>
 
           <!-- หมวดที่ 3: สำรองข้อมูล ส่งออกไฟล์ และถังขยะ -->
@@ -1276,6 +1308,13 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="database" [size]="17" [strokeWidth]="2" /></span>
                 <span>สำรองข้อมูลลงเครื่อง & กู้คืน (IndexedDB)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('sync')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="refresh-cw" [size]="17" [strokeWidth]="2" /></span>
+                <span>ตรวจสอบการซิงก์ & กู้คืน JSON (Sync Monitor)</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
@@ -1332,6 +1371,67 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
             <lucide-icon name="log-out" [size]="17" [strokeWidth]="2.2" />
             <span>ออกจากระบบ (Logout)</span>
           </button>
+        }
+
+        @if (moreView() === 'recurring') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">รายการประจำ (Recurring)</span>
+          </div>
+          @defer (when moreView() === 'recurring') {
+            <app-recurring-transactions
+              [categories]="categories()"
+              (transactionsChanged)="loadData(); loadSummary()"
+              (upcomingChanged)="upcomingRecurring.set($event)" />
+          }
+        }
+
+        @if (moreView() === 'subscriptions') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">ติดตามค่าสมาชิก (Subscriptions)</span>
+          </div>
+          @defer (when moreView() === 'subscriptions') {
+            <app-subscription-tracker
+              [categories]="categories()"
+              (upcomingChanged)="upcomingSubscriptions.set($event)" />
+          }
+        }
+
+        @if (moreView() === 'reconciliation') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">กระทบยอดบัญชี (Reconciliation)</span>
+          </div>
+          @defer (when moreView() === 'reconciliation') {
+            <app-reconciliation
+              [transactions]="transactions()"
+              (transactionsChanged)="loadData(); loadSummary()" />
+          }
+        }
+
+        @if (moreView() === 'sync') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">Sync &amp; Backup Monitor</span>
+          </div>
+          @defer (when moreView() === 'sync') {
+            <app-sync-monitor
+              [transactions]="transactions()"
+              (transactionsChanged)="loadData(); loadSummary()" />
+          }
         }
 
         @if (moreView() === 'budget') {
@@ -2494,6 +2594,7 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
 export class TrackerComponent implements OnInit {
   private transactionService = inject(TransactionService);
   private signalrService = inject(SignalrService);
+  private http = inject(HttpClient);
   toastService = inject(ToastService);
   autoBackupService = inject(AutoBackupService);
   authService = inject(AuthService);
@@ -2508,9 +2609,18 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about'>('menu');
-  appPinCode = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('spendly_app_pin') : null);
-  isPinLocked = signal<boolean>(typeof localStorage !== 'undefined' && !!(localStorage.getItem('spendly_app_pin') || '').match(/^\d{4}$/));
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync'>('menu');
+  upcomingRecurring = signal<RecurringRule[]>([]);
+  upcomingSubscriptions = signal<SubscriptionItem[]>([]);
+  appPinCode = signal<string | null>(
+    typeof localStorage !== 'undefined'
+      ? (localStorage.getItem('spendly_app_pin_hash') || localStorage.getItem('spendly_app_pin'))
+      : null
+  );
+  isPinLocked = signal<boolean>(
+    typeof localStorage !== 'undefined' &&
+      (!!localStorage.getItem('spendly_app_pin_hash') || !!(localStorage.getItem('spendly_app_pin') || '').match(/^\d{4}$/))
+  );
   pinEntry = signal<string>('');
   pinError = signal<string | null>(null);
   pinSetupInput = '';
@@ -3229,7 +3339,7 @@ export class TrackerComponent implements OnInit {
       title: string;
       message: string;
       time: string;
-      actionTab?: 'budget' | 'couple' | 'stats';
+      actionTab?: 'budget' | 'couple' | 'stats' | 'more';
       actionLabel?: string;
     }> = [];
 
@@ -3330,6 +3440,34 @@ export class TrackerComponent implements OnInit {
       });
     }
 
+    for (const r of this.upcomingRecurring().slice(0, 3)) {
+      items.push({
+        id: `rec-up-${r.recurringId}-${r.nextRunDate}`,
+        category: 'other',
+        color: 'yellow',
+        icon: 'repeat',
+        title: `รายการประจำใกล้ถึงกำหนด: ${r.title}`,
+        message: `฿${r.amount.toLocaleString()} กำหนดวันที่ ${formatThaiShortDate(r.nextRunDate)}`,
+        time: 'รายการประจำ',
+        actionTab: 'more',
+        actionLabel: 'จัดการรายการประจำ'
+      });
+    }
+
+    for (const s of this.upcomingSubscriptions().slice(0, 3)) {
+      items.push({
+        id: `sub-up-${s.subscriptionId}-${s.nextBillingDate}`,
+        category: 'other',
+        color: 'yellow',
+        icon: 'credit-card',
+        title: `ค่าสมาชิกใกล้ต่ออายุ: ${s.serviceName}`,
+        message: `฿${s.amount.toLocaleString()} กำหนดตัดรอบ ${formatThaiShortDate(s.nextBillingDate)}`,
+        time: 'ค่าสมาชิก',
+        actionTab: 'more',
+        actionLabel: 'ดูค่าสมาชิก'
+      });
+    }
+
     return items;
   });
 
@@ -3402,6 +3540,36 @@ export class TrackerComponent implements OnInit {
   deleteError = signal<string | null>(null);
   isDeleting = signal<boolean>(false);
 
+  private syncRecurringOnBoot() {
+    this.http.post<{ createdCount?: number }>(`${environment.apiUrl}/Recurring/process-due`, {}).subscribe({
+      next: (res) => {
+        if (res?.createdCount && res.createdCount > 0) {
+          this.loadData();
+          this.loadSummary();
+          this.toastService.show(`บันทึกรายการประจำอัตโนมัติ ${res.createdCount} รายการ`, 'success');
+        }
+        this.http.get<{ upcoming?: RecurringRule[] }>(`${environment.apiUrl}/Recurring`).subscribe({
+          next: (ov) => this.upcomingRecurring.set(ov?.upcoming || []),
+          error: () => {}
+        });
+        this.http.post<{ createdCount?: number }>(`${environment.apiUrl}/Subscriptions/process-due`, {}).subscribe({
+          next: (subRes) => {
+            if (subRes?.createdCount && subRes.createdCount > 0) {
+              this.loadData();
+              this.loadSummary();
+            }
+          },
+          error: () => {}
+        });
+        this.http.get<{ upcomingRenewals?: SubscriptionItem[] }>(`${environment.apiUrl}/Subscriptions`).subscribe({
+          next: (ov) => this.upcomingSubscriptions.set(ov?.upcomingRenewals || []),
+          error: () => {}
+        });
+      },
+      error: () => {}
+    });
+  }
+
   ngOnInit() {
     this.initTheme();
     this.authService.refreshProfile().subscribe({ error: () => { } });
@@ -3411,6 +3579,7 @@ export class TrackerComponent implements OnInit {
     this.loadCoupleStatus();
     this.loadActiveTrips();
     this.loadHomeBudgetsAndJars();
+    this.syncRecurringOnBoot();
     this.signalrService.start();
     this.initCardOrientationListener();
     this.destroyRef.onDestroy(() => this.stopVoiceCapture(false));
@@ -3423,6 +3592,7 @@ export class TrackerComponent implements OnInit {
         this.loadCoupleStatus();
         this.loadActiveTrips();
         this.loadHomeBudgetsAndJars();
+    this.syncRecurringOnBoot();
       });
 
     this.descriptionInput$
@@ -3882,13 +4052,46 @@ export class TrackerComponent implements OnInit {
     this.isNotificationOpen.set(true);
   }
 
-  tapPinDigit(d: string) {
+  private async hashPin(digits: string, salt: string): Promise<string> {
+    const payload = `${salt}:${digits}:spendly_pin_v1`;
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const bytes = new TextEncoder().encode(payload);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    let h = 2166136261;
+    for (let i = 0; i < payload.length; i++) {
+      h ^= payload.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fnv_${(h >>> 0).toString(16)}`;
+  }
+
+  async tapPinDigit(d: string) {
     if (this.pinEntry().length >= 4) return;
     const next = this.pinEntry() + d;
     this.pinEntry.set(next);
     this.pinError.set(null);
     if (next.length === 4) {
-      if (next === this.appPinCode()) {
+      const legacyPlain = typeof localStorage !== 'undefined' ? localStorage.getItem('spendly_app_pin') : null;
+      const storedHash = typeof localStorage !== 'undefined' ? localStorage.getItem('spendly_app_pin_hash') : null;
+      const storedSalt = typeof localStorage !== 'undefined' ? (localStorage.getItem('spendly_app_pin_salt') || '') : '';
+      let matched = false;
+      if (storedHash) {
+        const candidate = await this.hashPin(next, storedSalt);
+        matched = candidate === storedHash;
+      } else if (legacyPlain && /^\d{4}$/.test(legacyPlain)) {
+        matched = next === legacyPlain;
+        if (matched && typeof localStorage !== 'undefined') {
+          const salt = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          const hash = await this.hashPin(next, salt);
+          localStorage.setItem('spendly_app_pin_salt', salt);
+          localStorage.setItem('spendly_app_pin_hash', hash);
+          localStorage.removeItem('spendly_app_pin');
+          this.appPinCode.set(hash);
+        }
+      }
+      if (matched) {
         this.isPinLocked.set(false);
         this.pinEntry.set('');
       } else {
@@ -3903,20 +4106,30 @@ export class TrackerComponent implements OnInit {
     this.pinError.set(null);
   }
 
-  saveAppPin() {
+  async saveAppPin() {
     const digits = (this.pinSetupInput || '').trim();
     if (!/^\d{4}$/.test(digits)) {
       this.toastService.show('กรุณากรอกรหัส PIN ตัวเลข 4 หลัก', 'info');
       return;
     }
-    if (typeof localStorage !== 'undefined') localStorage.setItem('spendly_app_pin', digits);
-    this.appPinCode.set(digits);
+    const salt = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const hash = await this.hashPin(digits, salt);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('spendly_app_pin_salt', salt);
+      localStorage.setItem('spendly_app_pin_hash', hash);
+      localStorage.removeItem('spendly_app_pin');
+    }
+    this.appPinCode.set(hash);
     this.pinSetupInput = '';
     this.toastService.show('เปิดใช้งาน App Lock PIN 4 หลักแล้ว', 'success');
   }
 
   disableAppPin() {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem('spendly_app_pin');
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('spendly_app_pin');
+      localStorage.removeItem('spendly_app_pin_hash');
+      localStorage.removeItem('spendly_app_pin_salt');
+    }
     this.appPinCode.set(null);
     this.isPinLocked.set(false);
     this.toastService.show('ปิดการใช้งาน App Lock PIN แล้ว', 'info');
@@ -4182,10 +4395,14 @@ export class TrackerComponent implements OnInit {
     this.openMoreMenu();
   }
 
-  onNotificationAction(n: { actionTab?: 'budget' | 'couple' | 'stats' }) {
+  onNotificationAction(n: { id?: string; actionTab?: 'budget' | 'couple' | 'stats' | 'more' }) {
     this.isNotificationOpen.set(false);
     if (n.actionTab) {
       this.switchTab(n.actionTab);
+      if (n.actionTab === 'more') {
+        if (n.id?.startsWith('rec-up-')) this.moreView.set('recurring');
+        else if (n.id?.startsWith('sub-up-')) this.moreView.set('subscriptions');
+      }
     }
   }
 
@@ -4322,6 +4539,7 @@ export class TrackerComponent implements OnInit {
       this.loadCoupleStatus();
       this.loadActiveTrips();
       this.loadHomeBudgetsAndJars();
+    this.syncRecurringOnBoot();
       this.budgetTracker()?.loadBudgets();
       setTimeout(() => this.isRefreshing.set(false), 750);
     } else {
@@ -4423,6 +4641,7 @@ export class TrackerComponent implements OnInit {
         this.loadCoupleStatus();
         this.loadActiveTrips();
         this.loadHomeBudgetsAndJars();
+    this.syncRecurringOnBoot();
         this.toastService.show('ส่งเข้ายอดหาร 2 กับแฟนแล้ว', 'couple');
       }
     });
@@ -4793,6 +5012,7 @@ export class TrackerComponent implements OnInit {
         this.loadCoupleStatus();
         this.loadActiveTrips();
         this.loadHomeBudgetsAndJars();
+    this.syncRecurringOnBoot();
         this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
       },
       error: () => {
@@ -5047,6 +5267,11 @@ export class TrackerComponent implements OnInit {
     const targetType = isIncome ? 'INCOME' : 'EXPENSE';
     const fallback = list.find(c => c.transType.toUpperCase() === targetType) ?? list[0];
     return fallback ? Number(fallback.categoryID) : 2;
+  }
+
+  openAddSheetForDate(dateIso: string) {
+    this.openAddSheet();
+    this.sheetItem.transDate = dateIso;
   }
 
   openAddSheet() {
@@ -5338,6 +5563,21 @@ export class TrackerComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving.set(false);
+        const isOfflineError = (typeof navigator !== 'undefined' && !navigator.onLine) || err?.status === 0;
+        if (currentId === null && isOfflineError) {
+          this.autoBackupService.enqueueOfflineChange({
+            actionType: 'CREATE',
+            description: payload.description,
+            amount: payload.amount,
+            transType: this.sheetTransType(),
+            transDate: payload.transDate,
+            categoryID: payload.categoryID,
+            paymentMethod: payload.paymentMethod || 'เงินสด'
+          });
+          this.closeFormSheet();
+          this.toastService.show('ออฟไลน์: บันทึกลงคิวรอซิงก์แล้ว (ตรวจสอบได้ที่ Sync Monitor)', 'info');
+          return;
+        }
         const detail = err.error?.message || (typeof err.error === 'string' ? err.error : '') || err.message || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล';
         this.modalError.set(detail);
       }

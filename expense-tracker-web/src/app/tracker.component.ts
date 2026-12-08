@@ -988,7 +988,7 @@ import { CoupleComponent } from './couple.component';
               (click)="showSplitBillModal.set(true)"
               class="btn-export-csv btn-split-bill inline-icon-row"
               title="ตัวช่วยหารบิลค่าใช้จ่าย">
-              <lucide-icon name="receipt" [size]="15" [strokeWidth]="2" />
+              <lucide-icon name="receipt" [size]="15" [strokeWidth]="2" style="color: #10B981;" />
               <span>หารบิล</span>
             </button>
 

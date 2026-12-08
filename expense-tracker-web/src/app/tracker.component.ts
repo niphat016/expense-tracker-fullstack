@@ -246,6 +246,18 @@ import { CoupleComponent } from './couple.component';
                   ทั้งหมดทุกเดือน
                 </button>
               </div>
+
+              @if (searchKeyword().trim().length > 0) {
+                <button
+                  type="button"
+                  (click)="runAiDeepSearch()"
+                  [disabled]="isAiSearching()"
+                  class="quick-tag-chip"
+                  style="background: rgba(16,185,129,0.14); color: #059669; border-color: rgba(16,185,129,0.35); font-weight: 700;">
+                  <lucide-icon name="sparkles" [size]="13" [strokeWidth]="2.2" />
+                  <span>{{ isAiSearching() ? 'AI กำลังค้นหา...' : 'ค้นหาด้วย AI' }}</span>
+                </button>
+              }
             </div>
 
             @if (popularHashtags().length > 0) {
@@ -263,25 +275,82 @@ import { CoupleComponent } from './couple.component';
             }
           </div>
 
-          <!-- Summary Card -->
+          <!-- Summary Card & Auto-Fallback Notice -->
           <div class="search-modal-summary-wrap">
-            <div class="live-search-summary-banner" style="margin-bottom: 0;">
-              <div class="live-search-count">พบ <strong>{{ modalSearchSummary().count }}</strong> รายการ</div>
-              <div class="live-search-totals">
-                <span class="inc">+{{ modalSearchSummary().totalIncome | number:'1.2-2' }} ฿</span>
-                <span class="exp">-{{ modalSearchSummary().totalExpense | number:'1.2-2' }} ฿</span>
-                <span
-                  class="net"
-                  [class.positive]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense >= 0"
-                  [class.negative]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense < 0">
-                  สุทธิ {{ (modalSearchSummary().totalIncome - modalSearchSummary().totalExpense) | number:'1.2-2' }} ฿
-                </span>
+            @if (modalUsedFallback()) {
+              <div style="margin-bottom: 8px; padding: 6px 12px; border-radius: 10px; background: rgba(245,158,11,0.14); color: #B45309; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                <lucide-icon name="info" [size]="14" [strokeWidth]="2.2" />
+                <span>แสดงผลลัพธ์จากทุกเดือน (เดือนนี้ไม่มีรายการ)</span>
               </div>
-            </div>
+            }
+            @if (searchKeyword().trim() === '' || modalSearchResults().length > 0 || matchedAppFeatures().length === 0) {
+              <div class="live-search-summary-banner" style="margin-bottom: 0;">
+                <div class="live-search-count">พบ <strong>{{ modalSearchSummary().count }}</strong> รายการ</div>
+                <div class="live-search-totals">
+                  <span class="inc">+{{ modalSearchSummary().totalIncome | number:'1.2-2' }} ฿</span>
+                  <span class="exp">-{{ modalSearchSummary().totalExpense | number:'1.2-2' }} ฿</span>
+                  <span
+                    class="net"
+                    [class.positive]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense >= 0"
+                    [class.negative]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense < 0">
+                    สุทธิ {{ (modalSearchSummary().totalIncome - modalSearchSummary().totalExpense) | number:'1.2-2' }} ฿
+                  </span>
+                </div>
+              </div>
+            }
           </div>
 
-          <!-- Scrollable Results List -->
+          <!-- Scrollable Results List (Universal Spotlight Layout) -->
           <div class="search-modal-results flex-1 overflow-y-auto">
+            @if (aiSearchAnswer(); as aiRes) {
+              <div class="emerald-card" style="margin-bottom: 12px; border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                  <strong style="font-size:13px;color:#059669;display:inline-flex;align-items:center;gap:5px;">
+                    <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2.2" />
+                    <span>AI Smart Search</span>
+                  </strong>
+                  <button type="button" (click)="aiSearchAnswer.set(null)" style="border:none;background:transparent;color:#64748B;cursor:pointer;font-size:12px;">ปิด</button>
+                </div>
+                <p style="margin:0;font-size:12.5px;line-height:1.45;">{{ aiRes.summary }}</p>
+              </div>
+            }
+
+            <!-- ส่วนที่ 1: ทางลัดฟีเจอร์ / เมนู & ฟีเจอร์ที่ตรงกัน -->
+            @if (matchedAppFeatures().length > 0) {
+              <div style="margin-bottom: 14px;">
+                <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">
+                  {{ searchKeyword().trim() ? 'เมนู &amp; ฟีเจอร์ที่ตรงกัน (' + matchedAppFeatures().length + ' รายการ)' : 'ทางลัดฟีเจอร์ทั้งหมดในแอป (Quick Navigation)' }}
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+                  @for (feat of matchedAppFeatures(); track feat.id) {
+                    <button
+                      type="button"
+                      (click)="runFeatureShortcut(feat)"
+                      class="emerald-card"
+                      style="margin-bottom: 0; padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; text-align: left; width: 100%;">
+                      <span style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                        <span class="more-hub-icon" style="width: 36px; height: 36px; flex-shrink: 0;">
+                          <lucide-icon [name]="feat.icon" [size]="18" [strokeWidth]="2" />
+                        </span>
+                        <span style="min-width: 0;">
+                          <div style="font-size: 13.5px; font-weight: 700;">{{ feat.title }}</div>
+                          <div style="font-size: 11.5px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ feat.location }}</div>
+                        </span>
+                      </span>
+                      <span style="font-size: 11.5px; font-weight: 700; color: #10B981; white-space: nowrap;">ไปที่หน้านี้ →</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- ส่วนที่ 2: รายการธุรกรรมที่พบ -->
+            @if (searchKeyword().trim()) {
+              <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">
+                รายการธุรกรรมที่พบ ({{ modalSearchResults().length }} รายการ)
+              </div>
+            }
+
             @if (modalSearchResults().length > 0) {
               <div class="statement-card">
                 @for (item of modalSearchResults(); track item.transID) {
@@ -320,7 +389,7 @@ import { CoupleComponent } from './couple.component';
                   </div>
                 }
               </div>
-            } @else {
+            } @else if (matchedAppFeatures().length === 0) {
               <div class="budget-empty" style="margin-top: 24px;">
                 ไม่พบรายการที่ตรงกับคำค้นหา "{{ searchKeyword() }}"
               </div>
@@ -1905,30 +1974,222 @@ export class TrackerComponent implements OnInit {
     });
   });
 
-  modalSearchResults = computed(() => {
+  private readonly SEMANTIC_KEYWORD_MAP: Array<{ triggers: string[]; expands: string[] }> = [
+    {
+      triggers: ['ข้าว', 'อาหาร', 'ของกิน', 'หิว', 'กิน', 'มื้อ', 'food'],
+      expands: ['ข้าว', 'อาหาร', 'ก๋วยเตี๋ยว', 'ชาบู', 'หมูกระทะ', 'กาแฟ', 'น้ำ', 'ขนม', 'grab', 'line man', '7-eleven', 'food', 'มื้อเที่ยง', 'ชานม']
+    },
+    {
+      triggers: ['เดินทาง', 'รถ', 'ค่ารถ', 'ขนส่ง', 'travel'],
+      expands: ['เดินทาง', 'bts', 'mrt', 'วิน', 'แท็กซี่', 'grab', 'bolt', 'น้ำมัน', 'ทางด่วน', 'ยานพาหนะ', 'รถไฟฟ้า']
+    },
+    {
+      triggers: ['ช้อป', 'ซื้อของ', 'ช้อปปิ้ง', 'shop'],
+      expands: ['ช้อปปิ้ง', 'ช้อป', 'shopee', 'lazada', 'tiktok', '7-eleven', 'lotus', 'big c', 'ซื้อของ']
+    },
+    {
+      triggers: ['เกม', 'เติมเกม', 'ไอที', 'it', 'game'],
+      expands: ['เกม', 'เติมเกม', 'steam', 'roblox', 'app store', 'apple', 'ไอที', 'เน็ต']
+    },
+    {
+      triggers: ['หอ', 'บ้าน', 'บิล', 'ที่พัก', 'ค่าเช่า'],
+      expands: ['ค่าหอ', 'ค่าเช่า', 'ค่าไฟ', 'ค่าน้ำ', 'ค่าเน็ต', 'ที่พัก', 'บ้าน']
+    }
+  ];
+
+  readonly APP_FEATURES_INDEX = [
+    {
+      id: 'vault',
+      title: 'ตู้เซฟออมเงินร่วมกัน (Physics Bank Vault)',
+      location: 'แท็บ คู่รัก & ออม • หยอดเหรียญฟิสิกส์ 3 มิติ',
+      icon: 'piggy-bank',
+      keywords: ['กระปุก', 'ออมเงิน', 'ตู้เซฟ', 'เก็บเงิน', 'vault', 'savings'],
+      action: () => {
+        this.switchTab('couple');
+        setTimeout(() => document.querySelector('app-bank-vault')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+      }
+    },
+    {
+      id: 'goals',
+      title: 'เป้าหมายการออม & กราฟวิเคราะห์',
+      location: 'แท็บ คู่รัก & ออม • Goals Analytics',
+      icon: 'target',
+      keywords: ['เป้าหมาย', 'กระปุกเป้าหมาย', 'เก็บเงินซื้อ', 'goal', 'goals', 'กราฟออม'],
+      action: () => {
+        this.switchTab('couple');
+        setTimeout(() => document.querySelector('app-savings-goals')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+      }
+    },
+    {
+      id: 'qr',
+      title: 'การ์ด QR พร้อมเพย์เคลียร์ยอด 3 มิติ',
+      location: 'แท็บ คู่รัก & ออม • Couple 3D QR Settlement',
+      icon: 'qr-code',
+      keywords: ['พร้อมเพย์', 'qr', 'เคลียร์ยอด', 'หารเงิน', 'โอนคืน', 'แฟน', 'คู่รัก', 'promptpay'],
+      action: () => this.switchTab('couple')
+    },
+    {
+      id: 'trip',
+      title: 'โหมดสมุดบัญชีทริป & อีเวนต์',
+      location: 'แท็บ คู่รัก & ออม / อื่นๆ • Trip & Event Ledger',
+      icon: 'plane',
+      keywords: ['ทริป', 'เที่ยว', 'เดินทางไกล', 'อีเวนต์', 'trip', 'event'],
+      action: () => this.openActiveTripLedger()
+    },
+    {
+      id: 'stats',
+      title: 'กราฟสถิติ & สรุปรายรับ-รายจ่าย',
+      location: 'แท็บ สถิติ • รายรับ vs รายจ่าย & สัดส่วน',
+      icon: 'chart-column',
+      keywords: ['กราฟ', 'สถิติ', 'สรุป', 'สัดส่วน', 'โดนัท', 'chart', 'stat', 'analytics'],
+      action: () => this.switchTab('stats')
+    },
+    {
+      id: 'ai-coach',
+      title: 'พยากรณ์สิ้นเดือน & AI วิเคราะห์การเงิน',
+      location: 'แท็บ สถิติ • AI Spending Coach',
+      icon: 'sparkles',
+      keywords: ['พยากรณ์', 'สิ้นเดือน', 'ai', 'วิเคราะห์', 'เช็กสภาพกระเป๋า', 'roast', 'ประหยัด'],
+      action: () => this.switchTab('stats')
+    },
+    {
+      id: 'budget',
+      title: 'ตั้งงบประมาณ & คุมเพดานรายหมวด',
+      location: 'แท็บ อื่นๆ > งบประมาณ • Budgets',
+      icon: 'sliders-horizontal',
+      keywords: ['งบ', 'งบประมาณ', 'เพดาน', 'เกินงบ', 'budget'],
+      action: () => this.switchTab('budget')
+    },
+    {
+      id: 'scan',
+      title: 'สแกนสลิปโอนเงิน & ใบเสร็จด้วย AI',
+      location: 'ปุ่ม + ตรงกลาง • AI Slip Scanner',
+      icon: 'scan-line',
+      keywords: ['สแกน', 'สลิป', 'ใบเสร็จ', 'รูปภาพ', 'scan', 'slip'],
+      action: () => this.showFabSheet.set(true)
+    },
+    {
+      id: 'add',
+      title: 'จดรายการใหม่ (รายรับ / รายจ่าย)',
+      location: 'ปุ่ม + เพิ่มรายการ • Add Transaction',
+      icon: 'plus',
+      keywords: ['จด', 'เพิ่มรายการ', 'รายรับ', 'รายจ่าย', 'add'],
+      action: () => this.openAddSheet()
+    },
+    {
+      id: 'settings',
+      title: 'ตั้งค่าพร้อมเพย์, สำรองข้อมูล & ถังขยะ',
+      location: 'แท็บ อื่นๆ > ตั้งค่าบัญชี',
+      icon: 'settings',
+      keywords: ['ตั้งค่า', 'สำรองข้อมูล', 'backup', 'json', 'csv', 'ถังขยะ', 'กู้คืน', 'ธีม', 'dark', 'light'],
+      action: () => this.openAccountSettings()
+    }
+  ];
+
+  aiSearchAnswer = signal<{ summary: string; items: Transaction[] } | null>(null);
+  isAiSearching = signal<boolean>(false);
+
+  private expandSearchTerms(rawKeyword: string): string[] {
+    const kw = rawKeyword.trim().toLowerCase();
+    if (!kw) return [];
+    const terms = new Set<string>([kw]);
+    for (const group of this.SEMANTIC_KEYWORD_MAP) {
+      if (group.triggers.some(tr => kw.includes(tr) || tr.includes(kw))) {
+        for (const exp of group.expands) terms.add(exp.toLowerCase());
+      }
+    }
+    return Array.from(terms);
+  }
+
+  private matchesTransactionTerms(t: Transaction, terms: string[]): boolean {
+    if (terms.length === 0) return true;
+    const haystack = [
+      t.description || '',
+      t.categoryName || '',
+      t.paymentMethod || '',
+      String(t.amount),
+      t.amount.toFixed(2),
+      t.transDate || '',
+      t.transType === 'INCOME' ? 'รายรับ' : 'รายจ่าย'
+    ].join(' ').toLowerCase();
+    return terms.some(term => haystack.includes(term));
+  }
+
+  matchedAppFeatures = computed(() => {
+    const kw = this.searchKeyword().trim().toLowerCase();
+    if (!kw) return this.APP_FEATURES_INDEX;
+    return this.APP_FEATURES_INDEX.filter(f =>
+      f.title.toLowerCase().includes(kw) ||
+      f.location.toLowerCase().includes(kw) ||
+      f.keywords.some(k => k.includes(kw) || kw.includes(k))
+    );
+  });
+
+  runFeatureShortcut(feat: { action: () => void }) {
+    this.closeTopSearch();
+    feat.action();
+  }
+
+  runAiDeepSearch() {
+    const q = this.searchKeyword().trim().toLowerCase();
+    if (!q) return;
+    this.isAiSearching.set(true);
+
+    const curMonth = new Date().toISOString().slice(0, 7);
+    const wantsMonth = q.includes('เดือนนี้');
+    const wantsIncome = q.includes('รายรับ') || q.includes('เงินเข้า');
+    const wantsExpense = q.includes('รายจ่าย') || q.includes('จ่าย') || q.includes('ซื้อ');
+    const wantsCouple = q.includes('แฟน') || q.includes('หาร') || q.includes('คู่รัก');
+
+    const overMatch = q.match(/(?:เกิน|มากกว่า|>)\s*(\d+(?:\.\d+)?)/);
+    const underMatch = q.match(/(?:ไม่เกิน|ต่ำกว่า|น้อยกว่า|<)\s*(\d+(?:\.\d+)?)/);
+    const minAmt = overMatch ? Number(overMatch[1]) : null;
+    const maxAmt = underMatch ? Number(underMatch[1]) : null;
+
+    const cleanWords = q
+      .replace(/เดือนนี้|มีอะไรบ้าง|ล่าสุด|ทั้งหมด|เกิน\s*\d+|มากกว่า\s*\d+|ไม่เกิน\s*\d+|ต่ำกว่า\s*\d+|น้อยกว่า\s*\d+/g, '')
+      .trim();
+    const semanticTerms = cleanWords ? this.expandSearchTerms(cleanWords) : [];
+
+    const matched = this.transactions().filter(t => {
+      if (wantsMonth && !(t.transDate || '').startsWith(curMonth)) return false;
+      if (wantsIncome && !wantsExpense && t.transType !== 'INCOME') return false;
+      if (wantsExpense && !wantsIncome && t.transType !== 'EXPENSE') return false;
+      if (minAmt !== null && t.amount <= minAmt) return false;
+      if (maxAmt !== null && t.amount >= maxAmt) return false;
+      if (wantsCouple && !(t.description || '').includes('หาร')) return false;
+      if (semanticTerms.length > 0 && !this.matchesTransactionTerms(t, semanticTerms)) return false;
+      return true;
+    });
+
+    const total = matched.reduce((s, x) => s + x.amount, 0);
+    const summary = matched.length > 0
+      ? `AI คัดกรองพบ ${matched.length} รายการ รวมยอด ฿${total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (ล่าสุด: ${matched[0].description || matched[0].categoryName} ฿${matched[0].amount.toLocaleString()})`
+      : `AI ตรวจสอบรายการทั้งหมดแล้ว ไม่พบรายการที่ตรงเงื่อนไข "${this.searchKeyword().trim()}"`;
+
+    this.aiSearchAnswer.set({ summary, items: matched });
+    this.isAiSearching.set(false);
+  }
+
+  modalSearchState = computed(() => {
     const kw = this.searchKeyword().trim().toLowerCase();
     const scope = this.searchScope();
     const curMonthPrefix = new Date().toISOString().slice(0, 7);
+    const terms = this.expandSearchTerms(kw);
 
-    return this.transactions().filter(t => {
-      if (scope === 'month' && !(t.transDate || '').startsWith(curMonthPrefix)) {
-        return false;
+    const allMatches = this.transactions().filter(t => this.matchesTransactionTerms(t, terms));
+    if (scope === 'month') {
+      const monthMatches = allMatches.filter(t => (t.transDate || '').startsWith(curMonthPrefix));
+      if (kw && monthMatches.length === 0 && allMatches.length > 0) {
+        return { items: allMatches, usedFallback: true };
       }
-      if (!kw) return true;
-      const desc = (t.description || '').toLowerCase();
-      const cat = (t.categoryName || '').toLowerCase();
-      const pay = (t.paymentMethod || '').toLowerCase();
-      const amtStr = String(t.amount);
-      const amtFixed = t.amount.toFixed(2);
-      return (
-        desc.includes(kw) ||
-        cat.includes(kw) ||
-        pay.includes(kw) ||
-        amtStr.includes(kw) ||
-        amtFixed.includes(kw)
-      );
-    });
+      return { items: monthMatches, usedFallback: false };
+    }
+    return { items: allMatches, usedFallback: false };
   });
+
+  modalSearchResults = computed(() => this.modalSearchState().items);
+  modalUsedFallback = computed(() => this.modalSearchState().usedFallback);
 
   modalSearchSummary = computed(() => {
     const list = this.modalSearchResults();

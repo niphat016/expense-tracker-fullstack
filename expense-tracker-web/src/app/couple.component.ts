@@ -11,7 +11,7 @@ import { launchConfetti } from './confetti.util';
 import { BankVaultComponent } from './bank-vault.component';
 import { TripLedgerComponent } from './trip-ledger.component';
 import { SavingsGoalsComponent } from './savings-goals.component';
-import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
+import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calendar-picker.component';
 import {
   generatePromptPayQR,
   maskPromptPayId,
@@ -286,7 +286,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
                     <div class="iou-item-title">{{ item.description }}</div>
                     <div class="iou-item-meta">
                       {{ item.paidByUserId === status()!.currentUserId ? 'คุณจ่าย' : item.paidByUsername + ' จ่าย' }}
-                      • ยอดเต็ม {{ item.totalAmount | number:'1.2-2' }} ฿ • {{ item.iouDate }}
+                      • ยอดเต็ม {{ item.totalAmount | number:'1.2-2' }} ฿ • {{ formatThaiDate(item.iouDate) }}
                     </div>
                   </div>
                   <div
@@ -938,7 +938,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
                     <div class="settlement-item-line">
                       <div class="settlement-back-item-meta">
                         <span>{{ item.description }}</span>
-                        <small>{{ item.paidByUserId === status()?.currentUserId ? 'คุณจ่าย' : item.paidByUsername + ' จ่าย' }} • {{ item.iouDate }}</small>
+                        <small>{{ item.paidByUserId === status()?.currentUserId ? 'คุณจ่าย' : item.paidByUsername + ' จ่าย' }} • {{ formatThaiDate(item.iouDate) }}</small>
                       </div>
                       <strong>{{ item.splitAmount | number:'1.2-2' }} ฿</strong>
                     </div>
@@ -1012,6 +1012,10 @@ export class CoupleComponent implements OnInit {
 
   activeCoupleModal = signal<'iou' | 'jars' | 'promptpay' | null>(null);
   showIouDetails = signal<boolean>(true);
+  formatThaiDate(iso: string): string {
+    return formatThaiShortDate(iso) || iso;
+  }
+
   absNetBalance = computed(() => Math.abs(this.iouSummary().netBalance));
   totalJarsAmount = computed(() => this.savingJars().reduce((s, j) => s + j.currentAmount, 0));
   showVaultDepositModal = signal<boolean>(false);

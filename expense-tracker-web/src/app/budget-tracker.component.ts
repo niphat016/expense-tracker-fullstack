@@ -431,7 +431,7 @@ export class BudgetTrackerComponent implements OnInit {
   formatThaiShortDate(dateStr: string): string {
     const parts = (dateStr || '').slice(0, 10).split('-');
     if (parts.length !== 3) return dateStr;
-    const yearTh = (Number(parts[0]) + 543) % 100;
+    const yearTh = Number(parts[0]) + 543;
     const monthIdx = Number(parts[1]) - 1;
     const day = Number(parts[2]);
     const monthName = THAI_MONTHS_SHORT[monthIdx] || parts[1];

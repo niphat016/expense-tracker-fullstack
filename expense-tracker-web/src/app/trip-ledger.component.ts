@@ -185,7 +185,7 @@ import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
                     <div class="iou-item-meta">
                       {{ exp.category }} • {{ exp.paidByUsername }} จ่าย •
                       {{ exp.splitType === 'EQUAL' ? 'หาร 2' : (exp.splitType === 'OWNER_ONLY' ? trip.ownerUsername + ' คนเดียว' : (trip.partnerUsername || 'คู่รัก') + ' คนเดียว') }}
-                      • {{ exp.expenseDate }}
+                      • {{ formatThaiShortDate(exp.expenseDate) }}
                     </div>
                   </div>
                   <div class="trip-exp-right">

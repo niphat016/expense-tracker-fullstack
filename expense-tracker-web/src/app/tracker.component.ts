@@ -17,7 +17,7 @@ import { CashFlightOverlayComponent } from './cash-flight-overlay.component';
 import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
 import { CategoryIconPipe } from './category-icon.pipe';
 import { CoupleComponent } from './couple.component';
-import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
+import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calendar-picker.component';
 
 @Component({
   selector: 'app-tracker',
@@ -3245,8 +3245,8 @@ export class TrackerComponent implements OnInit {
           color: 'red',
           icon: 'alert-circle',
           title: 'ตรวจพบรายการที่อาจบันทึกซ้ำ',
-          message: `รายการ "${t.description}" ยอด ฿${t.amount.toLocaleString()} ซ้ำกันในวันที่ ${t.transDate}`,
-          time: t.transDate
+          message: `รายการ "${t.description}" ยอด ฿${t.amount.toLocaleString()} ซ้ำกันในวันที่ ${this.formatShortDate(t.transDate)}`,
+          time: this.formatShortDate(t.transDate)
         });
       } else {
         seen.set(key, t);
@@ -3284,7 +3284,7 @@ export class TrackerComponent implements OnInit {
         icon: 'arrow-down-left',
         title: `รายรับเข้า: ${inc.description || inc.categoryName}`,
         message: `บันทึกยอด +฿${inc.amount.toLocaleString()} เรียบร้อยแล้ว`,
-        time: inc.transDate
+        time: this.formatShortDate(inc.transDate)
       });
     }
 
@@ -4486,18 +4486,7 @@ export class TrackerComponent implements OnInit {
   }
 
   formatShortDate(dateStr: string): string {
-    if (!dateStr) return '';
-    const parts = dateStr.split('T')[0].split('-');
-    if (parts.length !== 3) return dateStr;
-    const year = Number(parts[0]);
-    const monthIdx = Number(parts[1]) - 1;
-    const day = Number(parts[2]);
-    const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-    if (isNaN(year) || isNaN(day) || monthIdx < 0 || monthIdx > 11) {
-      return dateStr;
-    }
-    const shortBeYear = String((year + 543) % 100).padStart(2, '0');
-    return `${day} ${thaiMonths[monthIdx]} ${shortBeYear}`;
+    return formatThaiShortDate(dateStr) || dateStr;
   }
 
   showMore() {

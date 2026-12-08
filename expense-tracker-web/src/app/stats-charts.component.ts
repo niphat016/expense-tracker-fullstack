@@ -112,7 +112,7 @@ const THAI_MONTHS_SHORT = [
             </button>
             <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
               <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
-              <span>พับเก็บ</span>
+              <span>ปิด</span>
             </button>
           </div>
         </div>
@@ -187,7 +187,7 @@ const THAI_MONTHS_SHORT = [
             </div>
             <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
               <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
-              <span>พับเก็บ</span>
+              <span>ปิด</span>
             </button>
           </div>
 
@@ -245,7 +245,7 @@ const THAI_MONTHS_SHORT = [
           </div>
           <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
             <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
-            <span>พับเก็บ</span>
+            <span>ปิด</span>
           </button>
         </div>
 

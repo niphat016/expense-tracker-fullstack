@@ -6686,7 +6686,7 @@ html.dark-theme .trip-net-banner {
 .ai-tools-toggle-bar {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .ai-tool-toggle-btn {

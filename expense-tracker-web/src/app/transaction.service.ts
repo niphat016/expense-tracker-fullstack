@@ -23,7 +23,12 @@ import {
     SpendingRoast,
     SavingJar,
     CreateSavingJarRequest,
-    UpdateSavingJarRequest
+    UpdateSavingJarRequest,
+    SpendingCoachRequest,
+    SpendingCoachResponse,
+    TripLedger,
+    CreateTripRequest,
+    CreateTripExpenseRequest
 } from './transaction.model';
 
 @Injectable({
@@ -196,6 +201,30 @@ export class TransactionService {
 
     autoMaintainDb(): Observable<{ beforeMB: number; afterMB: number; archivedCount: number }> {
         return this.http.post<{ beforeMB: number; afterMB: number; archivedCount: number }>(`${this.baseUrl}/system/auto-maintain`, {});
+    }
+
+    getSpendingCoach(payload: SpendingCoachRequest): Observable<SpendingCoachResponse> {
+        return this.http.post<SpendingCoachResponse>(`${this.baseUrl}/ai/spending-coach`, payload);
+    }
+
+    getTrips(): Observable<TripLedger[]> {
+        return this.http.get<TripLedger[]>(`${this.baseUrl}/trips`);
+    }
+
+    createTrip(payload: CreateTripRequest): Observable<{ id: number }> {
+        return this.http.post<{ id: number }>(`${this.baseUrl}/trips`, payload);
+    }
+
+    addTripExpense(tripId: number, payload: CreateTripExpenseRequest): Observable<{ id: number }> {
+        return this.http.post<{ id: number }>(`${this.baseUrl}/trips/${tripId}/expenses`, payload);
+    }
+
+    deleteTripExpense(tripId: number, expenseId: number): Observable<any> {
+        return this.http.delete(`${this.baseUrl}/trips/${tripId}/expenses/${expenseId}`);
+    }
+
+    completeTrip(tripId: number): Observable<{ status: string }> {
+        return this.http.patch<{ status: string }>(`${this.baseUrl}/trips/${tripId}/complete`, {});
     }
 
     getSavingsGoals(): Observable<SavingsGoal[]> {

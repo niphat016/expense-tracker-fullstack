@@ -158,6 +158,34 @@ try
             IF COL_LENGTH('dbo.T_User', 'PromptPayId') IS NULL
             BEGIN
                 ALTER TABLE dbo.T_User ADD PromptPayId NVARCHAR(20) NULL;
+            END
+            IF OBJECT_ID('dbo.T_Trip', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.T_Trip (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    UserId INT NOT NULL,
+                    PartnerUserId INT NULL,
+                    Name NVARCHAR(120) NOT NULL,
+                    Budget DECIMAL(18, 2) NOT NULL DEFAULT 0,
+                    StartDate DATE NOT NULL,
+                    EndDate DATE NOT NULL,
+                    Status NVARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+                    CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE()
+                );
+            END
+            IF OBJECT_ID('dbo.T_TripExpense', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.T_TripExpense (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    TripId INT NOT NULL,
+                    PaidByUserId INT NOT NULL,
+                    Title NVARCHAR(200) NOT NULL,
+                    Category NVARCHAR(80) NOT NULL DEFAULT N'ทั่วไป',
+                    Amount DECIMAL(18, 2) NOT NULL,
+                    SplitType NVARCHAR(20) NOT NULL DEFAULT 'EQUAL',
+                    ExpenseDate DATE NOT NULL,
+                    CONSTRAINT FK_TripExpense_Trip FOREIGN KEY (TripId) REFERENCES dbo.T_Trip(Id) ON DELETE CASCADE
+                );
             END";
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();

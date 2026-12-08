@@ -25,7 +25,7 @@ import {
   LinearScale,
   Tooltip
 } from 'chart.js';
-import { Transaction, WeeklyDigest, SpendingRoast } from './transaction.model';
+import { Transaction, WeeklyDigest, SpendingRoast, SpendingCoachResponse } from './transaction.model';
 import { TransactionService } from './transaction.service';
 import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
 
@@ -62,6 +62,81 @@ const THAI_MONTHS_SHORT = [
   imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent],
   template: `
     <div class="charts-stack">
+      <!-- -1. AI Spending Coach & พยากรณ์เงินเหลือสิ้นเดือน -->
+      <section class="chart-card coach-card" [class.ai-thinking]="isLoadingCoach()">
+        <div class="coach-header">
+          <div>
+            <h3 class="chart-title inline-icon-row">
+              <lucide-icon name="trending-up" [size]="17" [strokeWidth]="2" />
+              <span>AI Spending Coach • พยากรณ์สิ้นเดือน</span>
+            </h3>
+            <div class="chart-subtitle">{{ selectedMonthLabel() }} (วันที่ {{ coachForecast().elapsedDays }}/{{ coachForecast().daysInMonth }})</div>
+          </div>
+          <button
+            type="button"
+            (click)="askSpendingCoach()"
+            [disabled]="isLoadingCoach()"
+            class="btn-coach-ai inline-icon-row">
+            <lucide-icon [name]="isLoadingCoach() ? 'refresh-cw' : 'sparkles'" [size]="14" [strokeWidth]="2" [class.spinning]="isLoadingCoach()" />
+            <span>{{ isLoadingCoach() ? 'กำลังวิเคราะห์...' : 'ให้ Gemini AI วิเคราะห์จุดประหยัด' }}</span>
+          </button>
+        </div>
+
+        <div class="coach-metrics-grid">
+          <div class="coach-metric-box">
+            <span class="coach-metric-label">ใช้เฉลี่ยต่อวัน</span>
+            <strong class="coach-metric-val">{{ coachForecast().dailyAvg | number:'1.0-0' }} ฿/วัน</strong>
+          </div>
+          <div class="coach-metric-box">
+            <span class="coach-metric-label">คาดการณ์รายจ่ายสิ้นเดือน</span>
+            <strong class="coach-metric-val">{{ coachForecast().projectedExpense | number:'1.0-0' }} ฿</strong>
+          </div>
+          <div class="coach-metric-box wide">
+            <span class="coach-metric-label">คาดการณ์เงินเหลือเก็บสิ้นเดือน</span>
+            <strong
+              class="coach-projected-balance"
+              [class.positive]="coachForecast().projectedBalance >= 0"
+              [class.negative]="coachForecast().projectedBalance < 0">
+              ~{{ coachForecast().projectedBalance >= 0 ? '+' : '' }}{{ coachForecast().projectedBalance | number:'1.0-0' }} ฿
+            </strong>
+          </div>
+        </div>
+
+        @if (coachForecast().topSpike; as spike) {
+          <div class="coach-spike-banner inline-icon-row">
+            <lucide-icon name="alert-triangle" [size]="14" [strokeWidth]="2" class="shrink-0" />
+            <span>
+              หมวดที่พุ่งสูงสุดเทียบเดือนก่อน: <strong>{{ spike.categoryName }}</strong>
+              (+{{ spike.pct | number:'1.0-0' }}% • {{ spike.currentAmount | number:'1.0-0' }} ฿)
+            </span>
+          </div>
+        }
+
+        @if (coachError()) {
+          <div class="slip-status error inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
+            <lucide-icon name="alert-triangle" [size]="15" [strokeWidth]="2" class="shrink-0" />
+            <span>{{ coachError() }}</span>
+          </div>
+        }
+
+        @if (coachResult(); as coach) {
+          <div class="coach-ai-box">
+            <div class="coach-ai-summary">{{ coach.summary }}</div>
+            <div class="coach-daily-limit">
+              แนะนำคุมรายจ่าย: <strong>ไม่เกิน {{ coach.recommendedDailyLimit | number:'1.0-0' }} ฿/วัน</strong>
+            </div>
+            <div class="coach-insights-list">
+              @for (tip of coach.insights; track $index) {
+                <div class="coach-insight-card">
+                  <span class="coach-insight-num">{{ $index + 1 }}</span>
+                  <span>{{ tip }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </section>
+
       <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
       <section class="ai-insights-card">
         <div class="ai-insights-header">
@@ -384,6 +459,9 @@ export class StatsChartsComponent {
   isLoadingInsights = signal<boolean>(false);
   aiInsights = signal<string | null>(null);
   aiError = signal<string | null>(null);
+  isLoadingCoach = signal<boolean>(false);
+  coachResult = signal<SpendingCoachResponse | null>(null);
+  coachError = signal<string | null>(null);
 
   private doughnutCanvas = viewChild<ElementRef<HTMLCanvasElement>>('doughnutCanvas');
   private barCanvas = viewChild<ElementRef<HTMLCanvasElement>>('barCanvas');
@@ -449,6 +527,96 @@ export class StatsChartsComponent {
 
     return { total, items };
   });
+
+  coachForecast = computed(() => {
+    const monthPrefix = this.selectedMonth();
+    const [yrStr, moStr] = monthPrefix.split('-');
+    const yr = Number(yrStr) || new Date().getFullYear();
+    const mo = Number(moStr) || (new Date().getMonth() + 1);
+    const daysInMonth = new Date(yr, mo, 0).getDate();
+
+    const now = new Date();
+    const curPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const elapsedDays = monthPrefix === curPrefix ? Math.max(1, now.getDate()) : daysInMonth;
+
+    const prevDate = new Date(yr, mo - 2, 1);
+    const prevPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+    let totalIncome = 0;
+    let totalExpense = 0;
+    const curCatMap = new Map<string, number>();
+    const prevCatMap = new Map<string, number>();
+
+    for (const t of this.transactions()) {
+      const d = t.transDate || '';
+      if (d.startsWith(monthPrefix)) {
+        if (t.transType === 'INCOME') {
+          totalIncome += t.amount;
+        } else {
+          totalExpense += t.amount;
+          curCatMap.set(t.categoryName, (curCatMap.get(t.categoryName) || 0) + t.amount);
+        }
+      } else if (d.startsWith(prevPrefix) && t.transType === 'EXPENSE') {
+        prevCatMap.set(t.categoryName, (prevCatMap.get(t.categoryName) || 0) + t.amount);
+      }
+    }
+
+    const dailyAvg = totalExpense / elapsedDays;
+    const projectedExpense = dailyAvg * daysInMonth;
+    const projectedBalance = totalIncome - projectedExpense;
+
+    const allCats = new Set([...curCatMap.keys(), ...prevCatMap.keys()]);
+    const comparisons = Array.from(allCats).map(categoryName => ({
+      categoryName,
+      currentAmount: curCatMap.get(categoryName) || 0,
+      previousAmount: prevCatMap.get(categoryName) || 0
+    }));
+
+    let topSpike: { categoryName: string; pct: number; currentAmount: number } | null = null;
+    for (const c of comparisons) {
+      if (c.currentAmount <= 0 || c.previousAmount <= 0) continue;
+      const pct = ((c.currentAmount - c.previousAmount) / c.previousAmount) * 100;
+      if (pct > 5 && (!topSpike || pct > topSpike.pct)) {
+        topSpike = { categoryName: c.categoryName, pct, currentAmount: c.currentAmount };
+      }
+    }
+
+    return {
+      totalIncome,
+      totalExpense,
+      elapsedDays,
+      daysInMonth,
+      dailyAvg,
+      projectedExpense,
+      projectedBalance,
+      comparisons,
+      topSpike
+    };
+  });
+
+  askSpendingCoach() {
+    if (this.isLoadingCoach()) return;
+    const fc = this.coachForecast();
+    this.isLoadingCoach.set(true);
+    this.coachError.set(null);
+
+    this.transactionService.getSpendingCoach({
+      totalIncome: fc.totalIncome,
+      totalExpense: fc.totalExpense,
+      dayOfMonth: fc.elapsedDays,
+      daysInMonth: fc.daysInMonth,
+      categories: fc.comparisons
+    }).subscribe({
+      next: (res) => {
+        this.isLoadingCoach.set(false);
+        this.coachResult.set(res);
+      },
+      error: (err) => {
+        this.isLoadingCoach.set(false);
+        this.coachError.set(err?.error?.message || err?.message || 'ไม่สามารถวิเคราะห์ข้อมูลได้ในขณะนี้');
+      }
+    });
+  }
 
   sixMonthTrend = computed(() => {
     const months = this.getLastSixMonths(this.selectedMonth());

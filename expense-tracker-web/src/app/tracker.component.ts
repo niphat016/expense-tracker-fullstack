@@ -5,7 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject, catchError, debounceTime, distinctUntilChanged, filter, map, switchMap, tap } from 'rxjs';
 import { TransactionService } from './transaction.service';
 import { AuthService } from './auth.service';
-import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
+import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction, TripLedger } from './transaction.model';
 import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
 import { AutoBackupService } from './auto-backup.service';
@@ -232,6 +232,16 @@ import { CoupleComponent } from './couple.component';
               </div>
             </div>
           </section>
+
+          @if (activeTrips().length > 0) {
+            <button type="button" (click)="openActiveTripLedger()" class="home-trip-shortcut">
+              <div class="home-trip-left">
+                <lucide-icon name="plane" [size]="16" [strokeWidth]="2.2" />
+                <span>ทริปที่กำลังเปิด: <strong>{{ activeTrips()[0].name }}</strong></span>
+              </div>
+              <span class="home-trip-cta">เปิดสมุดทริป</span>
+            </button>
+          }
 
           <!-- 3. พิมพ์จดด่วนด้วย AI -->
           <section class="ai-quick-card" [class.ai-thinking]="isParsingText()">
@@ -563,7 +573,11 @@ import { CoupleComponent } from './couple.component';
 
       <!-- Tab 4: คู่รัก & ออมเงิน -->
       @if (activeTab() === 'couple') {
-        <app-couple (statusChanged)="coupleStatus.set($event)" (balanceChanged)="loadData(); loadSummary()" />
+        <app-couple
+          [initialMode]="coupleInitialMode()"
+          (statusChanged)="coupleStatus.set($event)"
+          (balanceChanged)="loadData(); loadSummary()"
+          (activeTripsChanged)="activeTrips.set($event)" />
       }
     </div>
 
@@ -1175,6 +1189,8 @@ export class TrackerComponent implements OnInit {
   });
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple'>('home');
+  coupleInitialMode = signal<'couple' | 'trip'>('couple');
+  activeTrips = signal<TripLedger[]>([]);
   coupleStatus = signal<CoupleStatus | null>(null);
   splitWithPartner = signal<boolean>(false);
   showFilters = signal<boolean>(false);
@@ -1473,6 +1489,7 @@ export class TrackerComponent implements OnInit {
     this.loadData();
     this.loadSummary();
     this.loadCoupleStatus();
+    this.loadActiveTrips();
     this.signalrService.start();
     this.initCardOrientationListener();
     this.destroyRef.onDestroy(() => this.stopVoiceCapture(false));
@@ -1483,6 +1500,7 @@ export class TrackerComponent implements OnInit {
         this.loadData();
         this.loadSummary();
         this.loadCoupleStatus();
+    this.loadActiveTrips();
       });
 
     this.descriptionInput$
@@ -1715,10 +1733,29 @@ export class TrackerComponent implements OnInit {
 
   switchTab(tab: 'home' | 'stats' | 'budget' | 'couple') {
     this.closeSwipe();
+    if (tab === 'couple') {
+      this.coupleInitialMode.set('couple');
+    }
     this.activeTab.set(tab);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  openActiveTripLedger() {
+    this.closeSwipe();
+    this.coupleInitialMode.set('trip');
+    this.activeTab.set('couple');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  loadActiveTrips() {
+    this.transactionService.getTrips().subscribe({
+      next: (list) => this.activeTrips.set(list.filter(t => t.status === 'ACTIVE')),
+      error: () => {}
+    });
   }
 
   // Pull-to-Refresh handlers
@@ -1758,6 +1795,7 @@ export class TrackerComponent implements OnInit {
       this.loadData();
       this.loadSummary();
       this.loadCoupleStatus();
+    this.loadActiveTrips();
       this.budgetTracker()?.loadBudgets();
       setTimeout(() => this.isRefreshing.set(false), 750);
     } else {
@@ -1857,6 +1895,7 @@ export class TrackerComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.loadCoupleStatus();
+    this.loadActiveTrips();
         this.toastService.show('ส่งเข้ายอดหาร 2 กับแฟนแล้ว', 'couple');
       }
     });
@@ -2236,6 +2275,7 @@ export class TrackerComponent implements OnInit {
         this.isSavingPromptPay.set(false);
         this.showPromptPayModal.set(false);
         this.loadCoupleStatus();
+    this.loadActiveTrips();
         this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
       },
       error: () => {

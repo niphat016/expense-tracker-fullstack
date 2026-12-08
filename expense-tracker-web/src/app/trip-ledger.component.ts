@@ -1,0 +1,553 @@
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { LucideAngularModule } from 'lucide-angular';
+import { TransactionService } from './transaction.service';
+import { AuthService } from './auth.service';
+import { ToastService } from './toast.service';
+import { CoupleStatus, TripLedger } from './transaction.model';
+import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './promptpay.util';
+
+@Component({
+  selector: 'app-trip-ledger',
+  standalone: true,
+  imports: [CommonModule, FormsModule, LucideAngularModule],
+  template: `
+    <div class="trip-ledger-stack">
+      <section class="couple-card">
+        <div class="couple-section-header">
+          <div>
+            <h3 class="budget-title inline-icon-row">
+              <lucide-icon name="plane" [size]="18" [strokeWidth]="2" />
+              <span>สมุดบัญชีทริป & อีเวนต์</span>
+            </h3>
+            <div class="budget-subtitle">แยกยอดเฉพาะทริป ไม่ปนกับงบรายเดือนปกติ</div>
+          </div>
+
+          <button type="button" (click)="openCreateTripModal()" class="btn-budget-config inline-icon-row">
+            <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
+            <span>สร้างทริปใหม่</span>
+          </button>
+        </div>
+
+        @if (trips().length > 0) {
+          <div class="trip-pills-bar">
+            @for (trip of trips(); track trip.id) {
+              <button
+                type="button"
+                (click)="selectedTripId.set(trip.id)"
+                class="trip-select-pill"
+                [class.active]="selectedTrip()?.id === trip.id"
+                [class.completed]="trip.status === 'COMPLETED'">
+                <span>{{ trip.name }}</span>
+                @if (trip.status === 'COMPLETED') {
+                  <small>ปิดแล้ว</small>
+                }
+              </button>
+            }
+          </div>
+        } @else if (!isLoading()) {
+          <div class="budget-empty">
+            ยังไม่มีทริปหรืออีเวนต์ — กด <strong>"สร้างทริปใหม่"</strong> เพื่อเริ่มจดค่าใช้จ่ายแยกเฉพาะทริป
+          </div>
+        }
+      </section>
+
+      @if (selectedTrip(); as trip) {
+        <!-- Trip Summary & Settlement -->
+        <section class="couple-card">
+          <div class="couple-section-header" style="margin-bottom: 10px;">
+            <div>
+              <h3 class="budget-title">{{ trip.name }}</h3>
+              <div class="budget-subtitle">{{ trip.startDate }} ถึง {{ trip.endDate }}</div>
+            </div>
+            <div class="trip-head-actions">
+              <button type="button" (click)="openAddExpenseModal()" class="btn-budget-config inline-icon-row">
+                <lucide-icon name="plus" [size]="14" [strokeWidth]="2" />
+                <span>จดค่าทริป</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Budget Progress -->
+          <div class="trip-budget-box">
+            <div class="trip-budget-top">
+              <span>ใช้ไปทั้งหมด <strong>{{ tripSummary().totalSpent | number:'1.2-2' }} ฿</strong></span>
+              <span>งบทริป {{ trip.budget | number:'1.2-2' }} ฿</span>
+            </div>
+            @if (trip.budget > 0) {
+              <div class="budget-bar-track" style="margin-top: 6px;">
+                <div
+                  class="budget-bar-fill"
+                  [class.safe]="tripSummary().pct < 80"
+                  [class.warning]="tripSummary().pct >= 80 && tripSummary().pct < 100"
+                  [class.danger]="tripSummary().pct >= 100"
+                  [style.width.%]="tripSummary().barWidth"></div>
+              </div>
+            }
+          </div>
+
+          <!-- Per-person paid & Settlement -->
+          <div class="trip-settlement-box">
+            <div class="trip-paid-grid">
+              <div>
+                <span>{{ trip.ownerUsername }} ออกไป</span>
+                <strong>{{ tripSummary().ownerPaid | number:'1.2-2' }} ฿</strong>
+              </div>
+              <div>
+                <span>{{ trip.partnerUsername || 'คู่รัก' }} ออกไป</span>
+                <strong>{{ tripSummary().partnerPaid | number:'1.2-2' }} ฿</strong>
+              </div>
+            </div>
+
+            <div class="trip-net-banner" [class.even]="tripSummary().transferAmount === 0">
+              @if (tripSummary().transferAmount > 0) {
+                <span>
+                  <strong>{{ tripSummary().payerName }}</strong> ต้องโอนคืน
+                  <strong>{{ tripSummary().receiverName }}</strong>
+                </span>
+                <strong>{{ tripSummary().transferAmount | number:'1.2-2' }} ฿</strong>
+              } @else {
+                <span>ยอดทริปนี้ลงตัวพอดี ไม่มีใครค้างกัน</span>
+              }
+            </div>
+
+            <div class="trip-settle-actions">
+              @if (tripSummary().transferAmount > 0) {
+                <button type="button" (click)="openTripQrModal()" class="btn-settlement-qr inline-icon-row">
+                  <lucide-icon name="qr-code" [size]="14" [strokeWidth]="2" />
+                  <span>สร้างการ์ด QR พร้อมเพย์เคลียร์ยอดทริป</span>
+                </button>
+              }
+              @if (trip.status === 'ACTIVE') {
+                <button type="button" (click)="markTripCompleted(trip.id)" class="btn-settle-all inline-icon-row">
+                  <lucide-icon name="circle-check" [size]="14" [strokeWidth]="2" />
+                  <span>ปิดทริป</span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <!-- Trip Expenses List -->
+          @if (trip.expenses.length > 0) {
+            <div class="iou-list" style="margin-top: 12px;">
+              @for (exp of trip.expenses; track exp.id) {
+                <div class="iou-item-row">
+                  <div class="iou-item-info">
+                    <div class="iou-item-title">{{ exp.title }}</div>
+                    <div class="iou-item-meta">
+                      {{ exp.category }} • {{ exp.paidByUsername }} จ่าย •
+                      {{ exp.splitType === 'EQUAL' ? 'หาร 2' : (exp.splitType === 'OWNER_ONLY' ? trip.ownerUsername + ' คนเดียว' : (trip.partnerUsername || 'คู่รัก') + ' คนเดียว') }}
+                      • {{ exp.expenseDate }}
+                    </div>
+                  </div>
+                  <div class="trip-exp-right">
+                    <span class="trip-exp-amt">{{ exp.amount | number:'1.2-2' }} ฿</span>
+                    <button type="button" (click)="removeExpense(trip.id, exp.id)" class="jar-log-btn del" aria-label="ลบรายการทริป">
+                      <lucide-icon name="trash-2" [size]="13" [strokeWidth]="2" />
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="budget-empty" style="margin-top: 10px;">
+              ยังไม่มีรายการในทริปนี้ — กด <strong>"จดค่าทริป"</strong> เพื่อเพิ่มรายการแรก
+            </div>
+          }
+        </section>
+      }
+    </div>
+
+    <!-- Modal สร้างทริปใหม่ -->
+    @if (showCreateTripModal()) {
+      <div class="sheet-backdrop" (click)="showCreateTripModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="plane" [size]="18" [strokeWidth]="2" />
+              <span>สร้างทริป / อีเวนต์ใหม่</span>
+            </h3>
+            <button type="button" (click)="showCreateTripModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">ชื่อทริป / อีเวนต์</label>
+            <input type="text" [(ngModel)]="tripNameInput" placeholder="เช่น ทริปเที่ยวญี่ปุ่น, ทริปเขาใหญ่" class="form-control" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">งบประมาณทริป (บาท)</label>
+            <input type="number" min="0" [(ngModel)]="tripBudgetInput" placeholder="15000" class="form-control" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">วันเริ่มต้น</label>
+              <input type="date" [(ngModel)]="tripStartInput" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">วันสิ้นสุด</label>
+              <input type="date" [(ngModel)]="tripEndInput" class="form-control" />
+            </div>
+          </div>
+
+          <div class="sheet-actions">
+            <button type="button" (click)="showCreateTripModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="submitCreateTrip()" [disabled]="isSaving()" class="btn btn-primary inline-icon-row justify-center">
+              <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+              <span>{{ isSaving() ? 'กำลังสร้าง...' : 'สร้างทริป' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal จดค่าใช้จ่ายเฉพาะทริป -->
+    @if (showAddExpenseModal() && selectedTrip(); as trip) {
+      <div class="sheet-backdrop" (click)="showAddExpenseModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="receipt" [size]="18" [strokeWidth]="2" />
+              <span>จดค่าใช้จ่าย: {{ trip.name }}</span>
+            </h3>
+            <button type="button" (click)="showAddExpenseModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">รายการ</label>
+            <input type="text" [(ngModel)]="expTitleInput" placeholder="เช่น ค่าโรงแรม, ค่าตั๋วรถไฟ" class="form-control" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label">จำนวนเงิน (บาท)</label>
+              <input type="number" min="1" [(ngModel)]="expAmountInput" placeholder="0.00" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">หมวดหมู่ทริป</label>
+              <select [(ngModel)]="expCategoryInput" class="form-control">
+                <option value="อาหาร">อาหาร</option>
+                <option value="ที่พัก">ที่พัก</option>
+                <option value="เดินทาง">เดินทาง</option>
+                <option value="ช้อปปิ้ง">ช้อปปิ้ง</option>
+                <option value="กิจกรรม">กิจกรรม</option>
+                <option value="ทั่วไป">ทั่วไป</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">ใครเป็นคนจ่าย</label>
+            <div class="iou-payer-toggle">
+              <button type="button" (click)="expPaidByInput = trip.userId" [class.active]="expPaidByInput === trip.userId">
+                {{ trip.ownerUsername }}
+              </button>
+              @if (trip.partnerUserId) {
+                <button type="button" (click)="expPaidByInput = trip.partnerUserId!" [class.active]="expPaidByInput === trip.partnerUserId">
+                  {{ trip.partnerUsername || 'คู่รัก' }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">รูปแบบการหาร</label>
+            <div class="receipt-split-pills">
+              <button type="button" (click)="expSplitTypeInput = 'EQUAL'" [class.active]="expSplitTypeInput === 'EQUAL'">หาร 2</button>
+              <button type="button" (click)="expSplitTypeInput = 'OWNER_ONLY'" [class.active]="expSplitTypeInput === 'OWNER_ONLY'">{{ trip.ownerUsername }} จ่ายเอง</button>
+              <button type="button" (click)="expSplitTypeInput = 'PARTNER_ONLY'" [class.active]="expSplitTypeInput === 'PARTNER_ONLY'">{{ trip.partnerUsername || 'คู่รัก' }} จ่ายเอง</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">วันที่</label>
+            <input type="date" [(ngModel)]="expDateInput" class="form-control" />
+          </div>
+
+          <div class="sheet-actions">
+            <button type="button" (click)="showAddExpenseModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="submitAddExpense()" [disabled]="isSaving()" class="btn btn-primary inline-icon-row justify-center">
+              <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+              <span>{{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกรายการทริป' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal การ์ด QR เคลียร์ยอดทริป -->
+    @if (showTripQrModal()) {
+      <div class="sheet-backdrop" (click)="showTripQrModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+              <span>QR เคลียร์ยอดทริป</span>
+            </h3>
+            <button type="button" (click)="showTripQrModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="settlement-card-preview">
+            <div class="settlement-card-title">{{ selectedTrip()?.name }}</div>
+            <div class="settlement-transfer-pill">
+              <strong>{{ tripSummary().payerName }}</strong>
+              <span>โอนให้</span>
+              <strong>{{ tripSummary().receiverName }}</strong>
+            </div>
+            <div class="settlement-net-amount">{{ tripSummary().transferAmount | number:'1.2-2' }} ฿</div>
+
+            <div class="settlement-qr-box">
+              <div class="settlement-qr-header">Thai QR Payment • PromptPay</div>
+              @if (tripQrUrl()) {
+                <img [src]="tripQrUrl()!" alt="Trip PromptPay QR" class="settlement-qr-img" />
+                <div class="settlement-qr-id">พร้อมเพย์: {{ maskedTripPromptPay() }}</div>
+              } @else {
+                <div class="settlement-qr-missing">
+                  <p>กรอกเลขพร้อมเพย์ของ {{ tripSummary().receiverName }}</p>
+                  <div class="settlement-inline-pp">
+                    <input type="tel" [(ngModel)]="tripInlinePromptPay" placeholder="0812345678" class="form-control" />
+                    <button type="button" (click)="generateTripQrInline()" class="btn btn-primary btn-sm">สร้าง QR</button>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  `
+})
+export class TripLedgerComponent implements OnInit {
+  private transactionService = inject(TransactionService);
+  private authService = inject(AuthService);
+  private toastService = inject(ToastService);
+
+  coupleStatus = input<CoupleStatus | null>(null);
+  myPromptPay = input<string>('');
+  partnerPromptPay = input<string>('');
+
+  activeTripsChanged = output<TripLedger[]>();
+
+  trips = signal<TripLedger[]>([]);
+  selectedTripId = signal<number | null>(null);
+  isLoading = signal<boolean>(false);
+  isSaving = signal<boolean>(false);
+
+  showCreateTripModal = signal<boolean>(false);
+  showAddExpenseModal = signal<boolean>(false);
+  showTripQrModal = signal<boolean>(false);
+  tripQrUrl = signal<string | null>(null);
+  tripInlinePromptPay = '';
+
+  tripNameInput = '';
+  tripBudgetInput = 0;
+  tripStartInput = new Date().toISOString().split('T')[0];
+  tripEndInput = new Date().toISOString().split('T')[0];
+
+  expTitleInput = '';
+  expAmountInput = 0;
+  expCategoryInput = 'อาหาร';
+  expPaidByInput = 0;
+  expSplitTypeInput: 'EQUAL' | 'OWNER_ONLY' | 'PARTNER_ONLY' = 'EQUAL';
+  expDateInput = new Date().toISOString().split('T')[0];
+
+  selectedTrip = computed(() => {
+    const id = this.selectedTripId();
+    const list = this.trips();
+    return list.find(t => t.id === id) || list[0] || null;
+  });
+
+  tripSummary = computed(() => {
+    const trip = this.selectedTrip();
+    if (!trip) {
+      return {
+        totalSpent: 0,
+        pct: 0,
+        barWidth: 0,
+        ownerPaid: 0,
+        partnerPaid: 0,
+        transferAmount: 0,
+        payerName: '',
+        receiverName: '',
+        receiverIsOwner: true
+      };
+    }
+
+    let totalSpent = 0;
+    let ownerPaid = 0;
+    let partnerPaid = 0;
+    let ownerShare = 0;
+    let partnerShare = 0;
+
+    for (const e of trip.expenses) {
+      totalSpent += e.amount;
+      if (e.paidByUserId === trip.userId) {
+        ownerPaid += e.amount;
+      } else {
+        partnerPaid += e.amount;
+      }
+
+      if (e.splitType === 'OWNER_ONLY') {
+        ownerShare += e.amount;
+      } else if (e.splitType === 'PARTNER_ONLY') {
+        partnerShare += e.amount;
+      } else {
+        ownerShare += e.amount / 2;
+        partnerShare += e.amount / 2;
+      }
+    }
+
+    // Positive => partner owes owner; Negative => owner owes partner
+    const netOwnerBalance = Number((ownerPaid - ownerShare).toFixed(2));
+    const transferAmount = Math.abs(netOwnerBalance);
+    const receiverIsOwner = netOwnerBalance >= 0;
+    const ownerName = trip.ownerUsername || 'ฉัน';
+    const partnerName = trip.partnerUsername || 'คู่รัก';
+
+    const pct = trip.budget > 0 ? (totalSpent / trip.budget) * 100 : 0;
+    return {
+      totalSpent,
+      pct,
+      barWidth: Math.min(pct, 100),
+      ownerPaid,
+      partnerPaid,
+      transferAmount,
+      payerName: receiverIsOwner ? partnerName : ownerName,
+      receiverName: receiverIsOwner ? ownerName : partnerName,
+      receiverIsOwner
+    };
+  });
+
+  ngOnInit(): void {
+    this.loadTrips();
+  }
+
+  loadTrips(): void {
+    this.isLoading.set(true);
+    this.transactionService.getTrips().subscribe({
+      next: (list) => {
+        this.isLoading.set(false);
+        this.trips.set(list);
+        if (!this.selectedTripId() && list.length > 0) {
+          this.selectedTripId.set(list[0].id);
+        }
+        this.activeTripsChanged.emit(list.filter(t => t.status === 'ACTIVE'));
+      },
+      error: () => this.isLoading.set(false)
+    });
+  }
+
+  openCreateTripModal(): void {
+    const today = new Date().toISOString().split('T')[0];
+    this.tripNameInput = '';
+    this.tripBudgetInput = 0;
+    this.tripStartInput = today;
+    this.tripEndInput = today;
+    this.showCreateTripModal.set(true);
+  }
+
+  submitCreateTrip(): void {
+    if (!this.tripNameInput.trim() || this.isSaving()) return;
+    this.isSaving.set(true);
+    this.transactionService.createTrip({
+      name: this.tripNameInput.trim(),
+      budget: Number(this.tripBudgetInput || 0),
+      startDate: this.tripStartInput,
+      endDate: this.tripEndInput
+    }).subscribe({
+      next: (res) => {
+        this.isSaving.set(false);
+        this.showCreateTripModal.set(false);
+        this.selectedTripId.set(res.id);
+        this.loadTrips();
+        this.toastService.show('สร้างสมุดบัญชีทริปเรียบร้อย', 'couple');
+      },
+      error: () => this.isSaving.set(false)
+    });
+  }
+
+  openAddExpenseModal(): void {
+    const trip = this.selectedTrip();
+    if (!trip) return;
+    this.expTitleInput = '';
+    this.expAmountInput = 0;
+    this.expCategoryInput = 'อาหาร';
+    this.expPaidByInput = this.coupleStatus()?.currentUserId || trip.userId;
+    this.expSplitTypeInput = 'EQUAL';
+    this.expDateInput = new Date().toISOString().split('T')[0];
+    this.showAddExpenseModal.set(true);
+  }
+
+  submitAddExpense(): void {
+    const trip = this.selectedTrip();
+    if (!trip || !this.expTitleInput.trim() || Number(this.expAmountInput) <= 0 || this.isSaving()) return;
+    this.isSaving.set(true);
+    this.transactionService.addTripExpense(trip.id, {
+      paidByUserId: this.expPaidByInput,
+      title: this.expTitleInput.trim(),
+      category: this.expCategoryInput,
+      amount: Number(this.expAmountInput),
+      splitType: this.expSplitTypeInput,
+      expenseDate: this.expDateInput
+    }).subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.showAddExpenseModal.set(false);
+        this.loadTrips();
+        this.toastService.show('บันทึกรายการทริปแล้ว', 'success');
+      },
+      error: () => this.isSaving.set(false)
+    });
+  }
+
+  removeExpense(tripId: number, expenseId: number): void {
+    this.transactionService.deleteTripExpense(tripId, expenseId).subscribe({
+      next: () => this.loadTrips()
+    });
+  }
+
+  markTripCompleted(tripId: number): void {
+    this.transactionService.completeTrip(tripId).subscribe({
+      next: () => {
+        this.loadTrips();
+        this.toastService.show('ปิดทริปเรียบร้อยแล้ว', 'couple');
+      }
+    });
+  }
+
+  async openTripQrModal(): Promise<void> {
+    this.tripQrUrl.set(null);
+    this.tripInlinePromptPay = '';
+    this.showTripQrModal.set(true);
+
+    const summary = this.tripSummary();
+    const trip = this.selectedTrip();
+    const me = this.authService.currentUsername() || '';
+    const receiverIsMe = summary.receiverName === me || (trip && summary.receiverIsOwner && trip.userId === this.coupleStatus()?.currentUserId);
+    const id = normalizePromptPayId(receiverIsMe ? this.myPromptPay() : this.partnerPromptPay());
+    if (id) {
+      this.tripInlinePromptPay = id;
+      const url = await generatePromptPayQR(id, summary.transferAmount);
+      this.tripQrUrl.set(url);
+    }
+  }
+
+  async generateTripQrInline(): Promise<void> {
+    const id = normalizePromptPayId(this.tripInlinePromptPay);
+    if (id.length !== 10 && id.length !== 13) return;
+    const url = await generatePromptPayQR(id, this.tripSummary().transferAmount);
+    this.tripQrUrl.set(url);
+  }
+
+  maskedTripPromptPay(): string {
+    return maskPromptPayId(this.tripInlinePromptPay);
+  }
+}

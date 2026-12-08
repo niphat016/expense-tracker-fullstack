@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,20 +9,46 @@ import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
 import { BankVaultComponent } from './bank-vault.component';
+import { TripLedgerComponent } from './trip-ledger.component';
 import {
   generatePromptPayQR,
   maskPromptPayId,
   normalizePromptPayId,
   renderSettlementCardPng
 } from './promptpay.util';
-import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
+import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } from './transaction.model';
 
 @Component({
   selector: 'app-couple',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent, TripLedgerComponent],
   template: `
     <div class="couple-stack">
+      <!-- Mode Switcher: คู่รัก & กระปุก / โหมดทริป & อีเวนต์ -->
+      <div class="couple-mode-tabs">
+        <button
+          type="button"
+          (click)="coupleSubMode.set('couple')"
+          [class.active]="coupleSubMode() === 'couple'">
+          <lucide-icon name="heart" [size]="15" [strokeWidth]="2" />
+          <span>คู่รัก & ออม</span>
+        </button>
+        <button
+          type="button"
+          (click)="coupleSubMode.set('trip')"
+          [class.active]="coupleSubMode() === 'trip'">
+          <lucide-icon name="plane" [size]="15" [strokeWidth]="2" />
+          <span>โหมดทริป & อีเวนต์</span>
+        </button>
+      </div>
+
+      @if (coupleSubMode() === 'trip') {
+        <app-trip-ledger
+          [coupleStatus]="status()"
+          [myPromptPay]="myPromptPayInput"
+          [partnerPromptPay]="partnerPromptPayInput"
+          (activeTripsChanged)="activeTripsChanged.emit($event)" />
+      } @else {
       @if (liveSyncToast()) {
         <div class="live-sync-toast inline-icon-row">
           <lucide-icon name="sparkles" [size]="15" [strokeWidth]="2" class="shrink-0" />
@@ -375,6 +401,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
           </div>
         }
       </section>
+      }
     </div>
 
     <!-- Bottom Sheet: เพิ่มรายการสำรองจ่าย (IOU) -->
@@ -842,8 +869,15 @@ export class CoupleComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   signalrService = inject(SignalrService);
 
+  initialMode = input<'couple' | 'trip'>('couple');
   statusChanged = output<CoupleStatus>();
   balanceChanged = output<void>();
+  activeTripsChanged = output<TripLedger[]>();
+
+  coupleSubMode = signal<'couple' | 'trip'>('couple');
+  private modeSyncEffect = effect(() => {
+    this.coupleSubMode.set(this.initialMode());
+  });
 
   status = signal<CoupleStatus | null>(null);
   iouSummary = signal<CoupleIouSummary>({ netBalance: 0, partnerUsername: null, items: [] });

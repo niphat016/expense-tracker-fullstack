@@ -6314,3 +6314,358 @@ html.dark-theme .budget-drill-sort-pills button {
   border-color: rgba(148, 163, 184, 0.28);
   color: #CBD5E1;
 }
+
+
+/* ============================================================
+   AI Spending Coach & Trip Ledger
+   ============================================================ */
+.coach-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.btn-coach-ai {
+  border: none;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #2563EB 0%, #7C3AED 100%);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+
+.coach-metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.coach-metric-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.coach-metric-box.wide {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.coach-metric-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.coach-metric-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.coach-projected-balance {
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-projected-balance.positive {
+  color: #10B981;
+}
+
+.coach-projected-balance.negative {
+  color: #FB7185;
+}
+
+.coach-spike-banner {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #B45309;
+  font-size: 12px;
+}
+
+.coach-ai-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #CBD5E1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coach-ai-summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.coach-daily-limit {
+  font-size: 12px;
+  color: #475569;
+}
+
+.coach-daily-limit strong {
+  color: #2563EB;
+}
+
+.coach-insights-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.coach-insight-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  font-size: 12px;
+  color: #1E3A8A;
+}
+
+.coach-insight-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.dark-theme .coach-metric-box {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html.dark-theme .coach-metric-val,
+html.dark-theme .coach-ai-summary {
+  color: #F8FAFC;
+}
+
+html.dark-theme .coach-metric-label,
+html.dark-theme .coach-daily-limit {
+  color: #94A3B8;
+}
+
+html.dark-theme .coach-spike-banner {
+  color: #FBBF24;
+}
+
+html.dark-theme .coach-insight-card {
+  background: rgba(30, 58, 138, 0.3);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #DBEAFE;
+}
+
+/* Trip & Event Ledger */
+.home-trip-shortcut {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 58, 138, 0.9));
+  color: #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.home-trip-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.home-trip-cta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #38BDF8;
+}
+
+.couple-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.couple-mode-tabs button {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 10px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.couple-mode-tabs button.active {
+  background: #2563EB;
+  border-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.trip-ledger-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trip-pills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trip-select-pill {
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.trip-select-pill.active {
+  background: #0F172A;
+  border-color: #38BDF8;
+  color: #FFFFFF;
+}
+
+.trip-select-pill small {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+.trip-budget-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  margin-bottom: 10px;
+}
+
+.trip-budget-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #475569;
+}
+
+.trip-settlement-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trip-paid-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.trip-paid-grid > div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: #64748B;
+}
+
+.trip-paid-grid strong {
+  font-size: 14px;
+  color: #0F172A;
+}
+
+.trip-net-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #065F46;
+}
+
+.trip-net-banner.even {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #475569;
+}
+
+.trip-settle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-exp-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trip-exp-amt {
+  font-size: 13px;
+  font-weight: 800;
+  color: #EF4444;
+  white-space: nowrap;
+}
+
+html.dark-theme .couple-mode-tabs button,
+html.dark-theme .trip-select-pill,
+html.dark-theme .trip-budget-box,
+html.dark-theme .trip-paid-grid > div {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #CBD5E1;
+}
+
+html.dark-theme .trip-paid-grid strong {
+  color: #F8FAFC;
+}
+
+html.dark-theme .trip-net-banner {
+  color: #6EE7B7;
+}

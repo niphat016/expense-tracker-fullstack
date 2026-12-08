@@ -205,3 +205,67 @@ export interface UpdateSavingJarRequest {
     currentAmount: number;
     icon: string;
 }
+
+
+export interface CoachCategoryComparison {
+    categoryName: string;
+    currentAmount: number;
+    previousAmount: number;
+}
+
+export interface SpendingCoachRequest {
+    totalIncome: number;
+    totalExpense: number;
+    dayOfMonth: number;
+    daysInMonth: number;
+    categories: CoachCategoryComparison[];
+}
+
+export interface SpendingCoachResponse {
+    summary: string;
+    insights: string[];
+    recommendedDailyLimit: number;
+}
+
+export interface TripExpense {
+    id: number;
+    tripId: number;
+    paidByUserId: number;
+    paidByUsername: string;
+    title: string;
+    category: string;
+    amount: number;
+    splitType: 'EQUAL' | 'OWNER_ONLY' | 'PARTNER_ONLY';
+    expenseDate: string;
+}
+
+export interface TripLedger {
+    id: number;
+    userId: number;
+    partnerUserId: number | null;
+    ownerUsername: string;
+    partnerUsername: string | null;
+    name: string;
+    budget: number;
+    startDate: string;
+    endDate: string;
+    status: 'ACTIVE' | 'COMPLETED';
+    createdAt: string;
+    expenses: TripExpense[];
+}
+
+export interface CreateTripRequest {
+    name: string;
+    budget: number;
+    startDate: string;
+    endDate: string;
+}
+
+export interface CreateTripExpenseRequest {
+    paidByUserId?: number;
+    title: string;
+    category: string;
+    amount: number;
+    splitType: 'EQUAL' | 'OWNER_ONLY' | 'PARTNER_ONLY';
+    expenseDate: string;
+}

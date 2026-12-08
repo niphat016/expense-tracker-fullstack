@@ -328,5 +328,118 @@ namespace ExpenseTrackerAPI.Controllers
             if (rows == 0) return NotFound(new { message = "ไม่พบทริปนี้" });
             return Ok(new { status = "COMPLETED" });
         }
+
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> UpdateTrip(int id, [FromBody] CreateTripRequest req)
+        {
+            if (string.IsNullOrWhiteSpace(req?.Name))
+            {
+                return BadRequest(new { message = "กรุณากรอกชื่อทริป" });
+            }
+
+            var userId = GetCurrentUserId();
+            var startDate = DateTime.TryParse(req.StartDate, out var s) ? s.Date : DateTime.Today;
+            var endDate = DateTime.TryParse(req.EndDate, out var e) ? e.Date : startDate;
+
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await EnsureTripTablesAsync(conn);
+
+            const string sql = @"
+                UPDATE dbo.T_Trip
+                SET Name = @Name,
+                    Budget = @Budget,
+                    StartDate = @StartDate,
+                    EndDate = @EndDate
+                WHERE Id = @Id AND (UserId = @UserId OR PartnerUserId = @UserId);";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            cmd.Parameters.AddWithValue("@Name", req.Name.Trim());
+            cmd.Parameters.AddWithValue("@Budget", Math.Max(0, req.Budget));
+            cmd.Parameters.AddWithValue("@StartDate", startDate);
+            cmd.Parameters.AddWithValue("@EndDate", endDate);
+
+            var rows = await cmd.ExecuteNonQueryAsync();
+            if (rows == 0) return NotFound(new { message = "ไม่พบทริปที่ต้องการแก้ไข" });
+            return Ok(new { updated = true });
+        }
+
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> DeleteTrip(int id)
+        {
+            var userId = GetCurrentUserId();
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await EnsureTripTablesAsync(conn);
+
+            const string sql = @"
+                DELETE e
+                FROM dbo.T_TripExpense e
+                INNER JOIN dbo.T_Trip t ON e.TripId = t.Id
+                WHERE t.Id = @Id AND (t.UserId = @UserId OR t.PartnerUserId = @UserId);
+
+                DELETE FROM dbo.T_Trip
+                WHERE Id = @Id AND (UserId = @UserId OR PartnerUserId = @UserId);";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+
+            var rows = await cmd.ExecuteNonQueryAsync();
+            if (rows == 0) return NotFound(new { message = "ไม่พบทริปที่ต้องการลบ" });
+            return Ok(new { deleted = true });
+        }
+
+        [HttpPut("{id:int}/expenses/{expenseId:int}")]
+        public async Task<IActionResult> UpdateTripExpense(int id, int expenseId, [FromBody] CreateTripExpenseRequest req)
+        {
+            if (string.IsNullOrWhiteSpace(req?.Title) || req.Amount <= 0)
+            {
+                return BadRequest(new { message = "กรุณากรอกชื่อรายการและยอดเงินที่มากกว่า 0" });
+            }
+
+            var userId = GetCurrentUserId();
+            var split = (req.SplitType ?? "EQUAL").Trim().ToUpperInvariant();
+            if (split != "EQUAL" && split != "OWNER_ONLY" && split != "PARTNER_ONLY")
+            {
+                split = "EQUAL";
+            }
+            var expDate = DateTime.TryParse(req.ExpenseDate, out var d) ? d.Date : DateTime.Today;
+            var paidBy = req.PaidByUserId > 0 ? req.PaidByUserId : userId;
+
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await EnsureTripTablesAsync(conn);
+
+            const string sql = @"
+                UPDATE e
+                SET PaidByUserId = @PaidByUserId,
+                    Title = @Title,
+                    Category = @Category,
+                    Amount = @Amount,
+                    SplitType = @SplitType,
+                    ExpenseDate = @ExpenseDate
+                FROM dbo.T_TripExpense e
+                INNER JOIN dbo.T_Trip t ON e.TripId = t.Id
+                WHERE e.Id = @ExpenseId AND t.Id = @TripId
+                  AND (t.UserId = @UserId OR t.PartnerUserId = @UserId);";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@ExpenseId", expenseId);
+            cmd.Parameters.AddWithValue("@TripId", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            cmd.Parameters.AddWithValue("@PaidByUserId", paidBy);
+            cmd.Parameters.AddWithValue("@Title", req.Title.Trim());
+            cmd.Parameters.AddWithValue("@Category", string.IsNullOrWhiteSpace(req.Category) ? "ทริป" : req.Category.Trim());
+            cmd.Parameters.AddWithValue("@Amount", req.Amount);
+            cmd.Parameters.AddWithValue("@SplitType", split);
+            cmd.Parameters.AddWithValue("@ExpenseDate", expDate);
+
+            var rows = await cmd.ExecuteNonQueryAsync();
+            if (rows == 0) return NotFound(new { message = "ไม่พบรายการค่าใช้จ่ายที่ต้องการแก้ไข" });
+            return Ok(new { updated = true });
+        }
     }
 }

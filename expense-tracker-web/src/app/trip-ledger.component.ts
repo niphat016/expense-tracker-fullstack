@@ -65,10 +65,30 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
               <h3 style="margin:4px 0 2px;font-size:20px;font-weight:800;color:#fff;">{{ trip.name }}</h3>
               <div style="font-size:12px;color:rgba(209,250,229,0.85);">{{ trip.startDate }} ถึง {{ trip.endDate }}</div>
             </div>
-            <button type="button" (click)="openAddExpenseModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 13px;font-size:12px;">
-              <lucide-icon name="plus" [size]="14" [strokeWidth]="2.4" />
-              <span>เพิ่มรายการ</span>
-            </button>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button
+                type="button"
+                (click)="openEditTripModal(trip)"
+                class="theme-toggle-btn"
+                style="width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
+                title="แก้ไขทริป"
+                aria-label="แก้ไขทริป">
+                <lucide-icon name="pencil" [size]="14" [strokeWidth]="2.2" />
+              </button>
+              <button
+                type="button"
+                (click)="deletingTrip.set(trip)"
+                class="theme-toggle-btn"
+                style="width:32px;height:32px;border-radius:10px;background:rgba(239,68,68,0.22);border:1px solid rgba(248,113,113,0.35);color:#FECACA;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
+                title="ลบทริป"
+                aria-label="ลบทริป">
+                <lucide-icon name="trash-2" [size]="14" [strokeWidth]="2.2" />
+              </button>
+              <button type="button" (click)="openAddExpenseModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 12px;font-size:12px;">
+                <lucide-icon name="plus" [size]="14" [strokeWidth]="2.4" />
+                <span>เพิ่มรายการ</span>
+              </button>
+            </div>
           </div>
 
           <div style="margin-top: 14px;">
@@ -156,7 +176,7 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
           @if (trip.expenses.length > 0) {
             <div class="iou-list" style="margin-top: 4px;">
               @for (exp of trip.expenses; track exp.id) {
-                <div class="iou-item-row">
+                <div class="iou-item-row" style="cursor: pointer;" (click)="openEditExpenseModal(exp)">
                   <div class="iou-item-info">
                     <div class="iou-item-title">{{ exp.title }}</div>
                     <div class="iou-item-meta">
@@ -167,7 +187,10 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
                   </div>
                   <div class="trip-exp-right">
                     <span class="trip-exp-amt">{{ exp.amount | number:'1.2-2' }} ฿</span>
-                    <button type="button" (click)="removeExpense(trip.id, exp.id)" class="jar-log-btn del" aria-label="ลบรายการทริป">
+                    <button type="button" (click)="$event.stopPropagation(); openEditExpenseModal(exp)" class="jar-log-btn" aria-label="แก้ไขรายการทริป">
+                      <lucide-icon name="pencil" [size]="13" [strokeWidth]="2" />
+                    </button>
+                    <button type="button" (click)="$event.stopPropagation(); removeExpense(trip.id, exp.id)" class="jar-log-btn del" aria-label="ลบรายการทริป">
                       <lucide-icon name="trash-2" [size]="13" [strokeWidth]="2" />
                     </button>
                   </div>
@@ -184,15 +207,42 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
       }
     </div>
 
-    <!-- Modal สร้างทริปใหม่ -->
+    <!-- Modal ยืนยันการลบทริป -->
+    @if (deletingTrip(); as dTrip) {
+      <div class="sheet-backdrop" style="z-index: 1050;" (click)="deletingTrip.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row" style="color:#DC2626;">
+              <lucide-icon name="trash-2" [size]="18" [strokeWidth]="2.2" />
+              <span>ยืนยันการลบทริป</span>
+            </h3>
+            <button type="button" (click)="deletingTrip.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+          <p style="margin:0 0 14px;font-size:13.5px;line-height:1.5;">
+            ต้องการลบทริป <strong>"{{ dTrip.name }}"</strong> ใช่หรือไม่? รายการค่าใช้จ่ายทั้งหมดในทริปนี้ ({{ dTrip.expenses.length }} รายการ) จะถูกลบออกถาวรด้วย
+          </p>
+          <div class="sheet-actions">
+            <button type="button" (click)="deletingTrip.set(null)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="confirmDeleteTrip()" [disabled]="isSaving()" class="btn btn-danger-outline" style="flex:1;background:#EF4444;color:#fff;border-color:#EF4444;">
+              {{ isSaving() ? 'กำลังลบ...' : 'ยืนยันลบทริป' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal สร้าง / แก้ไขทริป -->
     @if (showCreateTripModal()) {
       <div class="sheet-backdrop" (click)="showCreateTripModal.set(false)">
         <div class="sheet-dialog" (click)="$event.stopPropagation()">
           <div class="sheet-handle"></div>
           <div class="sheet-header">
             <h3 class="inline-icon-row">
-              <lucide-icon name="plane" [size]="18" [strokeWidth]="2" />
-              <span>สร้างทริป / อีเวนต์ใหม่</span>
+              <lucide-icon [name]="editingTripId() ? 'pencil' : 'plane'" [size]="18" [strokeWidth]="2" />
+              <span>{{ editingTripId() ? 'แก้ไขข้อมูลทริป' : 'สร้างทริป / อีเวนต์ใหม่' }}</span>
             </h3>
             <button type="button" (click)="showCreateTripModal.set(false)" class="sheet-close" aria-label="ปิด">
               <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
@@ -367,6 +417,9 @@ export class TripLedgerComponent implements OnInit {
   isLoading = signal<boolean>(false);
   isSaving = signal<boolean>(false);
 
+  editingTripId = signal<number | null>(null);
+  deletingTrip = signal<TripLedger | null>(null);
+  editingExpenseId = signal<number | null>(null);
   showCreateTripModal = signal<boolean>(false);
   showAddExpenseModal = signal<boolean>(false);
   showTripQrModal = signal<boolean>(false);
@@ -462,8 +515,11 @@ export class TripLedgerComponent implements OnInit {
       next: (list) => {
         this.isLoading.set(false);
         this.trips.set(list);
-        if (!this.selectedTripId() && list.length > 0) {
+        const curId = this.selectedTripId();
+        if ((!curId || !list.some(t => t.id === curId)) && list.length > 0) {
           this.selectedTripId.set(list[0].id);
+        } else if (list.length === 0) {
+          this.selectedTripId.set(null);
         }
         this.activeTripsChanged.emit(list.filter(t => t.status === 'ACTIVE'));
       },
@@ -473,6 +529,7 @@ export class TripLedgerComponent implements OnInit {
 
   openCreateTripModal(): void {
     const today = new Date().toISOString().split('T')[0];
+    this.editingTripId.set(null);
     this.tripNameInput = '';
     this.tripBudgetInput = 0;
     this.tripStartInput = today;
@@ -480,15 +537,40 @@ export class TripLedgerComponent implements OnInit {
     this.showCreateTripModal.set(true);
   }
 
+  openEditTripModal(trip: TripLedger): void {
+    this.editingTripId.set(trip.id);
+    this.tripNameInput = trip.name;
+    this.tripBudgetInput = trip.budget;
+    this.tripStartInput = (trip.startDate || '').slice(0, 10);
+    this.tripEndInput = (trip.endDate || '').slice(0, 10);
+    this.showCreateTripModal.set(true);
+  }
+
   submitCreateTrip(): void {
     if (!this.tripNameInput.trim() || this.isSaving()) return;
     this.isSaving.set(true);
-    this.transactionService.createTrip({
+    const payload = {
       name: this.tripNameInput.trim(),
       budget: Number(this.tripBudgetInput || 0),
       startDate: this.tripStartInput,
       endDate: this.tripEndInput
-    }).subscribe({
+    };
+    const editId = this.editingTripId();
+    if (editId !== null) {
+      this.transactionService.updateTrip(editId, payload).subscribe({
+        next: () => {
+          this.isSaving.set(false);
+          this.showCreateTripModal.set(false);
+          this.editingTripId.set(null);
+          this.loadTrips();
+          this.toastService.show('แก้ไขข้อมูลทริปเรียบร้อยแล้ว', 'success');
+        },
+        error: () => this.isSaving.set(false)
+      });
+      return;
+    }
+
+    this.transactionService.createTrip(payload).subscribe({
       next: (res) => {
         this.isSaving.set(false);
         this.showCreateTripModal.set(false);
@@ -500,9 +582,25 @@ export class TripLedgerComponent implements OnInit {
     });
   }
 
+  confirmDeleteTrip(): void {
+    const trip = this.deletingTrip();
+    if (!trip || this.isSaving()) return;
+    this.isSaving.set(true);
+    this.transactionService.deleteTrip(trip.id).subscribe({
+      next: () => {
+        this.isSaving.set(false);
+        this.deletingTrip.set(null);
+        this.loadTrips();
+        this.toastService.show(`ลบทริป "${trip.name}" เรียบร้อยแล้ว`, 'info');
+      },
+      error: () => this.isSaving.set(false)
+    });
+  }
+
   openAddExpenseModal(): void {
     const trip = this.selectedTrip();
     if (!trip) return;
+    this.editingExpenseId.set(null);
     this.expTitleInput = '';
     this.expAmountInput = 0;
     this.expCategoryInput = 'อาหาร';
@@ -512,18 +610,45 @@ export class TripLedgerComponent implements OnInit {
     this.showAddExpenseModal.set(true);
   }
 
+  openEditExpenseModal(exp: { id: number; paidByUserId: number; title: string; category: string; amount: number; splitType: 'EQUAL' | 'OWNER_ONLY' | 'PARTNER_ONLY'; expenseDate: string }): void {
+    this.editingExpenseId.set(exp.id);
+    this.expTitleInput = exp.title;
+    this.expAmountInput = exp.amount;
+    this.expCategoryInput = exp.category || 'อาหาร';
+    this.expPaidByInput = exp.paidByUserId;
+    this.expSplitTypeInput = exp.splitType || 'EQUAL';
+    this.expDateInput = (exp.expenseDate || '').slice(0, 10);
+    this.showAddExpenseModal.set(true);
+  }
+
   submitAddExpense(): void {
     const trip = this.selectedTrip();
     if (!trip || !this.expTitleInput.trim() || Number(this.expAmountInput) <= 0 || this.isSaving()) return;
     this.isSaving.set(true);
-    this.transactionService.addTripExpense(trip.id, {
+    const payload = {
       paidByUserId: this.expPaidByInput,
       title: this.expTitleInput.trim(),
       category: this.expCategoryInput,
       amount: Number(this.expAmountInput),
       splitType: this.expSplitTypeInput,
       expenseDate: this.expDateInput
-    }).subscribe({
+    };
+    const editExpId = this.editingExpenseId();
+    if (editExpId !== null) {
+      this.transactionService.updateTripExpense(trip.id, editExpId, payload).subscribe({
+        next: () => {
+          this.isSaving.set(false);
+          this.showAddExpenseModal.set(false);
+          this.editingExpenseId.set(null);
+          this.loadTrips();
+          this.toastService.show('แก้ไขรายการทริปเรียบร้อยแล้ว', 'success');
+        },
+        error: () => this.isSaving.set(false)
+      });
+      return;
+    }
+
+    this.transactionService.addTripExpense(trip.id, payload).subscribe({
       next: () => {
         this.isSaving.set(false);
         this.showAddExpenseModal.set(false);

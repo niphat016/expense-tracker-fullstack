@@ -218,8 +218,20 @@ export class TransactionService {
         return this.http.post<{ id: number }>(`${this.baseUrl}/trips`, payload);
     }
 
+    updateTrip(tripId: number, payload: CreateTripRequest): Observable<{ updated: boolean }> {
+        return this.http.put<{ updated: boolean }>(`${this.baseUrl}/trips/${tripId}`, payload);
+    }
+
+    deleteTrip(tripId: number): Observable<{ deleted: boolean }> {
+        return this.http.delete<{ deleted: boolean }>(`${this.baseUrl}/trips/${tripId}`);
+    }
+
     addTripExpense(tripId: number, payload: CreateTripExpenseRequest): Observable<{ id: number }> {
         return this.http.post<{ id: number }>(`${this.baseUrl}/trips/${tripId}/expenses`, payload);
+    }
+
+    updateTripExpense(tripId: number, expenseId: number, payload: CreateTripExpenseRequest): Observable<{ updated: boolean }> {
+        return this.http.put<{ updated: boolean }>(`${this.baseUrl}/trips/${tripId}/expenses/${expenseId}`, payload);
     }
 
     deleteTripExpense(tripId: number, expenseId: number): Observable<any> {

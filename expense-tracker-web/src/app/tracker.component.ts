@@ -125,7 +125,7 @@ import { CoupleComponent } from './couple.component';
                 </button>
                 <button type="button" (click)="showSettingsMenu.set(false); downloadOfflineBackup()" class="settings-menu-btn">
                   <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
-                  <span>ดึงไฟล์สำรองล่าสุดจากในเครื่อง</span>
+                  <span>โหลดไฟล์สำรองจากเครื่อง</span>
                 </button>
                 <button
                   type="button"
@@ -133,7 +133,7 @@ import { CoupleComponent } from './couple.component';
                   [disabled]="autoBackupService.isRunningMaintenance()"
                   class="settings-menu-btn">
                   <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" [class.spinning]="autoBackupService.isRunningMaintenance()" />
-                  <span>ทดสอบระบบ Auto-Backup & เคลียร์พื้นที่ทันที</span>
+                  <span>จำลอง Auto-Backup & เคลียร์ DB</span>
                 </button>
                 <div class="settings-divider"></div>
                 <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">

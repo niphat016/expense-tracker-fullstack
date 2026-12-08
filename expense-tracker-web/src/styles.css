@@ -2191,8 +2191,9 @@ html.dark-theme .ai-thinking-status {
   top: calc(100% + 8px);
   right: 0;
   z-index: 950;
-  min-width: 200px;
-  max-width: 260px;
+  min-width: 260px;
+  max-width: calc(100vw - 32px);
+  width: max-content;
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-radius: 14px;
@@ -3999,10 +4000,18 @@ html.dark-theme .couple-split-checkbox {
   font-size: 13px;
   font-weight: 600;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.375;
   cursor: pointer;
   transition: background-color 0.15s ease;
+}
+
+.settings-menu-btn lucide-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .settings-menu-btn:hover {

@@ -15,6 +15,7 @@ interface BudgetProgressItem {
   barWidth: number;
   status: 'safe' | 'warning' | 'danger';
   statusLabel: string;
+  txCount: number;
 }
 
 const THAI_MONTHS_SHORT = [
@@ -64,7 +65,10 @@ const THAI_MONTHS_SHORT = [
       @if (budgetProgressList().length > 0) {
         <div class="budget-list">
           @for (item of budgetProgressList(); track item.categoryId) {
-            <div class="budget-item" [class.shake-alert]="!!shakeAlert()[item.categoryId]">
+            <div
+              class="budget-item budget-item-clickable"
+              [class.shake-alert]="!!shakeAlert()[item.categoryId]"
+              (click)="openCategoryDrillDown(item)">
               <div class="budget-item-top">
                 <div class="budget-cat-name">
                   <span>{{ item.categoryName }}</span>
@@ -72,8 +76,11 @@ const THAI_MONTHS_SHORT = [
                     {{ item.statusLabel }}
                   </span>
                 </div>
-                <div class="budget-pct-text" [ngClass]="item.status">
-                  {{ getDisplayPercentage(item) | number:'1.0-1' }}%
+                <div class="budget-pct-right">
+                  <span class="budget-pct-text" [ngClass]="item.status">
+                    {{ getDisplayPercentage(item) | number:'1.0-1' }}%
+                  </span>
+                  <lucide-icon name="chevron-right" [size]="15" [strokeWidth]="2" class="budget-drill-chevron" />
                 </div>
               </div>
 
@@ -109,6 +116,9 @@ const THAI_MONTHS_SHORT = [
                     (เกินงบ {{ (item.remaining * -1) | number:'1.2-2' }} ฿)
                   }
                 </span>
+              </div>
+              <div class="budget-drill-hint">
+                <span>แตะดูรายการ ({{ item.txCount }})</span>
               </div>
             </div>
           }
@@ -179,6 +189,69 @@ const THAI_MONTHS_SHORT = [
         </div>
       </div>
     }
+    <!-- Modal: รายการรายจ่ายย่อยในหมวดงบประมาณ (Drill-Down) -->
+    @if (selectedDrillCategory(); as drill) {
+      <div class="sheet-backdrop" (click)="closeCategoryDrillDown()">
+        <div class="sheet-dialog budget-drill-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <div class="budget-drill-head-left">
+              <h3>{{ drill.categoryName }}</h3>
+              <span class="budget-status-pill" [ngClass]="drill.status">{{ drill.statusLabel }}</span>
+            </div>
+            <button type="button" (click)="closeCategoryDrillDown()" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="budget-drill-summary">
+            <div>
+              <span>เดือน {{ selectedMonthLabel() }}</span>
+              <strong>ใช้ไป {{ drill.spent | number:'1.2-2' }} / {{ drill.monthlyLimit | number:'1.2-2' }} ฿</strong>
+            </div>
+            <div class="budget-drill-sort-pills">
+              <button
+                type="button"
+                (click)="drillSortBy.set('date')"
+                [class.active]="drillSortBy() === 'date'">
+                วันที่ล่าสุด
+              </button>
+              <button
+                type="button"
+                (click)="drillSortBy.set('amount')"
+                [class.active]="drillSortBy() === 'amount'">
+                ยอดเงินมากสุด
+              </button>
+            </div>
+          </div>
+
+          @if (drillDownTransactions().length > 0) {
+            <div class="budget-drill-list">
+              @for (tx of drillDownTransactions(); track tx.transID) {
+                <div class="budget-drill-row">
+                  <div class="budget-drill-info">
+                    <div class="budget-drill-title">
+                      <span>{{ tx.description || tx.categoryName }}</span>
+                      @if (isSplitTx(tx)) {
+                        <span class="budget-split-tag">หารกับแฟน</span>
+                      }
+                    </div>
+                    <div class="budget-drill-meta">
+                      {{ formatThaiShortDate(tx.transDate) }} • {{ tx.paymentMethod || 'เงินสด' }}
+                    </div>
+                  </div>
+                  <div class="budget-drill-amount">-{{ tx.amount | number:'1.2-2' }} ฿</div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="budget-empty" style="margin-top: 12px;">
+              ยังไม่มีรายการรายจ่ายในหมวดนี้
+            </div>
+          }
+        </div>
+      </div>
+    }
   `
 })
 export class BudgetTrackerComponent implements OnInit {
@@ -192,6 +265,8 @@ export class BudgetTrackerComponent implements OnInit {
   selectedMonth = signal<string>(this.getCurrentYearMonth());
 
   showModal = signal<boolean>(false);
+  selectedDrillCategory = signal<BudgetProgressItem | null>(null);
+  drillSortBy = signal<'date' | 'amount'>('date');
   draftLimits = signal<Record<number, number | null>>({});
   isSaving = signal<boolean>(false);
   saveError = signal<string | null>(null);
@@ -214,11 +289,13 @@ export class BudgetTrackerComponent implements OnInit {
   budgetProgressList = computed<BudgetProgressItem[]>(() => {
     const monthPrefix = this.selectedMonth();
     const spentByCategory = new Map<number, number>();
+    const countByCategory = new Map<number, number>();
 
     for (const t of this.transactions()) {
       if (t.transType !== 'EXPENSE') continue;
       if (!(t.transDate || '').startsWith(monthPrefix)) continue;
       spentByCategory.set(t.categoryID, (spentByCategory.get(t.categoryID) || 0) + t.amount);
+      countByCategory.set(t.categoryID, (countByCategory.get(t.categoryID) || 0) + 1);
     }
 
     return this.budgets()
@@ -248,10 +325,58 @@ export class BudgetTrackerComponent implements OnInit {
           percentage,
           barWidth,
           status,
-          statusLabel
+          statusLabel,
+          txCount: countByCategory.get(b.categoryId) || 0
         };
       });
   });
+
+  drillDownTransactions = computed<Transaction[]>(() => {
+    const drill = this.selectedDrillCategory();
+    if (!drill) return [];
+    const monthPrefix = this.selectedMonth();
+    const targetName = (drill.categoryName || '').trim().toLowerCase();
+
+    const filtered = this.transactions().filter(t => {
+      if (t.transType !== 'EXPENSE') return false;
+      if (!(t.transDate || '').startsWith(monthPrefix)) return false;
+      if (t.categoryID === drill.categoryId) return true;
+      return (t.categoryName || '').trim().toLowerCase() === targetName;
+    });
+
+    const sortBy = this.drillSortBy();
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'amount') {
+        return b.amount - a.amount || b.transID - a.transID;
+      }
+      const cmp = (b.transDate || '').localeCompare(a.transDate || '');
+      return cmp !== 0 ? cmp : b.transID - a.transID;
+    });
+  });
+
+  openCategoryDrillDown(item: BudgetProgressItem) {
+    this.drillSortBy.set('date');
+    this.selectedDrillCategory.set(item);
+  }
+
+  closeCategoryDrillDown() {
+    this.selectedDrillCategory.set(null);
+  }
+
+  isSplitTx(tx: Transaction): boolean {
+    const d = (tx.description || '').toLowerCase();
+    return d.includes('หาร') || d.includes('split');
+  }
+
+  formatThaiShortDate(dateStr: string): string {
+    const parts = (dateStr || '').slice(0, 10).split('-');
+    if (parts.length !== 3) return dateStr;
+    const yearTh = (Number(parts[0]) + 543) % 100;
+    const monthIdx = Number(parts[1]) - 1;
+    const day = Number(parts[2]);
+    const monthName = THAI_MONTHS_SHORT[monthIdx] || parts[1];
+    return `${day} ${monthName} ${yearTh}`;
+  }
 
   constructor() {
     effect(() => {

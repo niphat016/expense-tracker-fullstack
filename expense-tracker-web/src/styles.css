@@ -6148,3 +6148,169 @@ html.dark-theme .wealth-milestone-chip.unlocked {
   font-size: 10px;
   color: #94A3B8;
 }
+
+
+/* ============================================================
+   Budget Category Drill-Down Modal
+   ============================================================ */
+.budget-item-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.budget-item-clickable:active {
+  transform: scale(0.985);
+}
+
+.budget-pct-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.budget-drill-chevron {
+  color: #94A3B8;
+}
+
+.budget-drill-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  text-align: right;
+}
+
+.budget-drill-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.budget-drill-head-left h3 {
+  margin: 0;
+}
+
+.budget-drill-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  margin-bottom: 12px;
+}
+
+.budget-drill-summary > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #64748B;
+}
+
+.budget-drill-summary strong {
+  color: #0F172A;
+}
+
+.budget-drill-sort-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.budget-drill-sort-pills button {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.budget-drill-sort-pills button.active {
+  background: #2563EB;
+  border-color: #2563EB;
+  color: #FFFFFF;
+}
+
+.budget-drill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.budget-drill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+
+.budget-drill-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.budget-drill-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.budget-split-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(236, 72, 153, 0.14);
+  color: #DB2777;
+}
+
+.budget-drill-meta {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #64748B;
+}
+
+.budget-drill-amount {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FB7185;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+html.dark-theme .budget-drill-summary,
+html.dark-theme .budget-drill-row {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html.dark-theme .budget-drill-summary strong,
+html.dark-theme .budget-drill-title {
+  color: #F8FAFC;
+}
+
+html.dark-theme .budget-drill-hint,
+html.dark-theme .budget-drill-meta {
+  color: #94A3B8;
+}
+
+html.dark-theme .budget-drill-sort-pills button {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #CBD5E1;
+}

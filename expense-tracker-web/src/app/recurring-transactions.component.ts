@@ -331,7 +331,7 @@ export interface RecurringOverview {
       border: none; background: transparent; color: #94A3B8; padding: 8px 6px; border-radius: 9px;
       font-size: 11px; font-weight: 600; cursor: pointer;
     }
-    .rec-tabs button.active { background: rgba(16, 185, 129, 0.2); color: #34D399; }
+    .rec-tabs button.active { background: linear-gradient(135deg, #10B981, #059669); color: #FFFFFF; font-weight: 700; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); }
     .rec-list { display: flex; flex-direction: column; gap: 10px; }
     .rec-card {
       background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148, 163, 184, 0.16);

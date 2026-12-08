@@ -6549,13 +6549,18 @@ html.dark-theme .coach-insight-card {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  white-space: nowrap;
   cursor: pointer;
+  transition: all 0.18s ease;
 }
 
-.couple-mode-tabs button.active {
-  background: #2563EB;
-  border-color: #2563EB;
+.couple-mode-tabs button.active,
+html.dark-theme .couple-mode-tabs button.active {
+  background: linear-gradient(135deg, #10B981, #059669);
+  border-color: #34D399;
   color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28);
 }
 
 .trip-ledger-stack {
@@ -6676,7 +6681,16 @@ html.dark-theme .coach-insight-card {
   white-space: nowrap;
 }
 
-html.dark-theme .couple-mode-tabs button,
+html.dark-theme .couple-mode-tabs button {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(51, 65, 85, 0.65);
+  color: #94A3B8;
+}
+
+html.dark-theme .couple-mode-tabs button:hover {
+  color: #E2E8F0;
+}
+
 html.dark-theme .trip-select-pill,
 html.dark-theme .trip-budget-box,
 html.dark-theme .trip-paid-grid > div {
@@ -7414,12 +7428,12 @@ html.dark-theme .ai-slip-capsule-btn {
    ============================================================ */
 .couple-mode-tabs.triple {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .couple-mode-tabs.triple button {
   font-size: 12px;
-  padding: 8px 6px;
+  padding: 9px 6px;
 }
 
 .goals-stack {
@@ -8822,21 +8836,25 @@ html.dark-theme .subpage-back-btn {
 }
 
 .notif-filter-pill.active {
-  background: #10B981;
-  border-color: #10B981;
+  background: linear-gradient(135deg, #10B981, #059669);
+  border-color: #34D399;
   color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
 }
 
 html.dark-theme .notif-filter-pill {
-  background: #1E293B;
-  border-color: #334155;
-  color: #CBD5E1;
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(51, 65, 85, 0.65);
+  color: #94A3B8;
 }
 
 html.dark-theme .notif-filter-pill.active {
-  background: #10B981;
-  border-color: #10B981;
+  background: linear-gradient(135deg, #10B981, #059669);
+  border-color: #34D399;
   color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
 }
 
 .notif-item-card {

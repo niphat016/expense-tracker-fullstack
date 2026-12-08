@@ -248,7 +248,7 @@ const THAI_MONTHS = [
     .cal-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .cal-view-tabs { display: flex; gap: 4px; background: rgba(2,6,23,0.45); padding: 3px; border-radius: 10px; }
     .cal-view-tabs button { border: none; background: transparent; color: #94A3B8; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
-    .cal-view-tabs button.active { background: rgba(16,185,129,0.22); color: #34D399; }
+    .cal-view-tabs button.active { background: linear-gradient(135deg, #10B981, #059669); color: #FFFFFF; font-weight: 700; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); }
     .cal-heat-btn { border: 1px solid rgba(251,146,60,0.35); background: rgba(30,41,59,0.7); color: #FDBA74; padding: 5px 10px; border-radius: 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .cal-heat-btn.active { background: rgba(249,115,22,0.25); border-color: #FB923C; }
     .cal-kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

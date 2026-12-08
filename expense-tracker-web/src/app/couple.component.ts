@@ -689,7 +689,10 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
               [class.flipped]="isCardFlipped()"
               [class.stamp-shaking]="showPaidStamp()">
               <!-- Front Face -->
-              <div class="settlement-card-preview settlement-card-face front">
+              <div
+                class="settlement-card-preview settlement-card-face front"
+                [style.pointer-events]="isCardFlipped() ? 'none' : 'auto'"
+                [style.z-index]="isCardFlipped() ? 1 : 2">
                 <div class="settlement-foil-sweep" aria-hidden="true"></div>
 
                 @if (showPaidStamp()) {
@@ -757,13 +760,17 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
               </div>
 
               <!-- Back Face -->
-              <div class="settlement-card-preview settlement-card-face back">
+              <div
+                class="settlement-card-preview settlement-card-face back"
+                [style.pointer-events]="isCardFlipped() ? 'auto' : 'none'"
+                [style.z-index]="isCardFlipped() ? 2 : 1"
+                (click)="isCardFlipped.set(false)">
                 <div class="settlement-card-top">
                   <div class="settlement-card-title">รายการหารบิลทั้งหมด</div>
                   <div class="settlement-card-date">รวม {{ iouSummary().items.length }} รายการ</div>
                 </div>
 
-                <div class="settlement-back-list">
+                <div class="settlement-back-list" (click)="$event.stopPropagation()">
                   @for (item of iouSummary().items; track item.iouId) {
                     <div class="settlement-item-line">
                       <div class="settlement-back-item-meta">
@@ -775,9 +782,12 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
                   }
                 </div>
 
-                <button type="button" (click)="isCardFlipped.set(false)" class="settlement-flip-btn inline-icon-row">
+                <button
+                  type="button"
+                  (click)="$event.stopPropagation(); isCardFlipped.set(false)"
+                  class="settlement-flip-btn inline-icon-row">
                   <lucide-icon name="qr-code" [size]="13" [strokeWidth]="2.2" />
-                  <span>กลับไปหน้า QR</span>
+                  <span>พลิกกลับหน้า QR Code</span>
                 </button>
               </div>
             </div>

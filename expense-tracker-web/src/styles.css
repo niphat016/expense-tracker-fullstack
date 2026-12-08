@@ -6065,13 +6065,31 @@ html.dark-theme .wealth-milestone-chip.unlocked {
   -webkit-backface-visibility: hidden;
 }
 
+.settlement-card-face.front {
+  z-index: 2;
+  pointer-events: auto;
+}
+
 .settlement-card-face.back {
   position: absolute;
   inset: 0;
   transform: rotateY(180deg);
+  z-index: 1;
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  cursor: pointer;
+}
+
+.settlement-flip-inner.flipped .settlement-card-face.front {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.settlement-flip-inner.flipped .settlement-card-face.back {
+  z-index: 2;
+  pointer-events: auto;
 }
 
 .settlement-foil-sweep {

@@ -66,9 +66,7 @@ a,
 
 /* Compact Sticky Glassmorphic Top Bar */
 .bank-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
+  position: relative;
   width: calc(100% + 28px);
   margin: 0 -14px 14px;
   padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
@@ -7828,7 +7826,13 @@ html.dark-theme .search-drawer-close-btn {
 
 /* Compact Above-the-Fold & Soft Tint Story Badges */
 .spendly-topbar {
-  padding: 10px 2px 8px;
+  position: relative;
+  padding: calc(10px + env(safe-area-inset-top)) 2px 8px;
+}
+
+.spendly-topbar.menu-open,
+.spendly-topbar.search-mode {
+  z-index: 50;
 }
 
 .story-pills-row {

@@ -68,7 +68,7 @@ import { CoupleComponent } from './couple.component';
         </div>
       }
       <!-- 1. Spendly Gamification Top Bar / Inline Header Search Bar -->
-      <header class="spendly-topbar" [class.search-mode]="isSearchOpen()">
+      <header class="spendly-topbar" [class.search-mode]="isSearchOpen()" [class.menu-open]="showSettingsMenu()">
         @if (isSearchOpen()) {
           <div class="header-inline-search">
             <div class="header-search-input-wrap">

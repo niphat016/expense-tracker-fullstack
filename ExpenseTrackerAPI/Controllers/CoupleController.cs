@@ -75,6 +75,8 @@ namespace ExpenseTrackerAPI.Controllers
         }
 
         [HttpPost("unlink")]
+        [HttpPost("unpair")]
+        [HttpDelete("unpair")]
         public async Task<IActionResult> Unlink()
         {
             var userId = GetCurrentUserId();

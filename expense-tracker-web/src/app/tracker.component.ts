@@ -1382,6 +1382,9 @@ import { ThaiCalendarPickerComponent, formatThaiShortDate } from './thai-calenda
               <button type="button" (click)="switchTab('couple')" class="emerald-primary-pill-btn">
                 <span>ไปที่หน้าคู่รัก &amp; ออม</span>
               </button>
+              <button type="button" (click)="showUnlinkConfirmModal.set(true)" class="settings-logout-btn" style="margin-top: 10px;">
+                <span>ยกเลิกการเชื่อมต่อคู่รัก</span>
+              </button>
             } @else {
               <div style="margin-bottom:14px;">
                 <div style="font-size:12.5px;color:#64748B;margin-bottom:6px;">รหัสเชิญของคุณ (ส่งให้แฟนกรอก)</div>

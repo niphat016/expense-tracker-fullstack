@@ -113,15 +113,6 @@ import { CoupleComponent } from './couple.component';
             }
           </button>
 
-          <button
-            type="button"
-            (click)="toggleDarkMode($event)"
-            class="theme-toggle-btn"
-            [title]="isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'"
-            aria-label="สลับโหมดสี">
-            <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
-          </button>
-
           <div class="settings-anchor">
             <button
               type="button"
@@ -141,6 +132,10 @@ import { CoupleComponent } from './couple.component';
                   <span class="settings-username">{{ authService.currentUsername() }}</span>
                 </div>
                 <div class="settings-divider"></div>
+                <button type="button" (click)="showSettingsMenu.set(false); toggleDarkMode($event)" class="settings-menu-btn">
+                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2" />
+                  <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด' }}</span>
+                </button>
                 <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
                   <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
                   <span>ตั้งค่าพร้อมเพย์</span>

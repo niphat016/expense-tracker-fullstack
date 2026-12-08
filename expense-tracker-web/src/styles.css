@@ -47,9 +47,9 @@ button, a, [role="button"], input, select, textarea, label {
 }
 
 .bank-shell {
-  max-width: 520px;
+  max-width: 576px;
   margin: 0 auto;
-  padding: 0 14px calc(98px + env(safe-area-inset-bottom));
+  padding: 0 16px calc(7rem + env(safe-area-inset-bottom));
 }
 
 button,
@@ -2709,11 +2709,11 @@ html.dark-theme .streak-badge.dimmed {
 /* iOS Fixed Bottom Navigation Bar & Center FAB */
 .bottom-nav {
   position: fixed;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 24px);
-  max-width: 496px;
+  max-width: 544px;
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -2723,7 +2723,8 @@ html.dark-theme .streak-badge.dimmed {
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(226, 232, 240, 0.95);
   border-radius: 9999px;
-  padding: 6px 8px;
+  margin-bottom: 8px;
+  padding: 6px 8px calc(0.5rem + env(safe-area-inset-bottom));
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
 }
 
@@ -7822,4 +7823,90 @@ html.dark-theme .search-drawer-close-btn {
   background: #1E293B;
   border-color: #334155;
   color: #CBD5E1;
+}
+
+
+/* Compact Above-the-Fold & Soft Tint Story Badges */
+.spendly-topbar {
+  padding: 10px 2px 8px;
+}
+
+.story-pills-row {
+  margin-bottom: 8px;
+  gap: 6px;
+}
+
+.story-circle {
+  width: 44px;
+  height: 44px;
+  box-shadow: none;
+}
+
+.story-circle.orange {
+  background: rgba(249, 115, 22, 0.15);
+  color: #EA580C;
+}
+
+.story-circle.blue {
+  background: rgba(14, 165, 233, 0.15);
+  color: #0284C7;
+}
+
+.story-circle.green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+.story-circle.pink {
+  background: rgba(236, 72, 153, 0.15);
+  color: #DB2777;
+}
+
+html.dark-theme .story-circle.orange { color: #FB923C; }
+html.dark-theme .story-circle.blue { color: #38BDF8; }
+html.dark-theme .story-circle.green { color: #34D399; }
+html.dark-theme .story-circle.pink { color: #F472B6; }
+
+.spendly-balance-card {
+  padding: 14px 16px !important;
+  margin-bottom: 10px !important;
+}
+
+.spendly-balance-card .balance-main {
+  font-size: 28px;
+  margin: 4px 0 10px;
+}
+
+.bento-pair-grid {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bento-mini-card {
+  padding: 10px 12px;
+}
+
+.bento-mini-val {
+  font-size: 16.5px;
+}
+
+.period-segmented-pill {
+  margin-bottom: 10px;
+}
+
+.period-segmented-pill button {
+  padding: 6px 8px;
+}
+
+.spending-gauge-card {
+  padding: 11px 14px;
+  margin-bottom: 10px;
+}
+
+.spending-gauge-wrap {
+  width: 176px;
+}
+
+.spending-gauge-center strong {
+  font-size: 22px;
 }

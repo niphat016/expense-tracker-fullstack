@@ -117,6 +117,41 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
           }
         </section>
 
+        <!-- การ์ดคู่ 2 คอลัมน์: สแกนจ่ายเคลียร์ยอด & ตู้เซฟออมเงิน -->
+        <div class="more-hub-grid">
+          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <span class="more-hub-icon" style="width:34px;height:34px;">
+                  <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+                </span>
+                <strong style="font-size:13.5px;">สแกนจ่ายเคลียร์ยอด</strong>
+              </div>
+              <p style="margin:0;font-size:11.5px;color:#64748B;">เปิดการ์ด QR พร้อมเพย์ 3 มิติ + ประทับตรา PAID</p>
+            </div>
+            <button type="button" (click)="openSettlementCard()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+              <lucide-icon name="qr-code" [size]="14" [strokeWidth]="2.2" />
+              <span>ใช้ QR นี้</span>
+            </button>
+          </div>
+
+          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <span class="more-hub-icon" style="width:34px;height:34px;">
+                  <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+                </span>
+                <strong style="font-size:13.5px;">ตู้เซฟออมเงิน</strong>
+              </div>
+              <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
+            </div>
+            <button type="button" (click)="scrollToVaultSection()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+              <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
+              <span>ฝากเงิน</span>
+            </button>
+          </div>
+        </div>
+
         <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
         <section class="couple-card promptpay-config-card">
           <div class="couple-section-header" style="margin-bottom: 8px;">
@@ -184,18 +219,26 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
             [class.even]="iouSummary().netBalance === 0">
             <div class="iou-balance-text">
               @if (iouSummary().netBalance > 0) {
-                <span>คุณสำรองจ่ายให้ {{ status()!.partnerUsername }} อยู่</span>
+                <span>ยอดที่ต้องเคลียร์กัน ({{ status()!.partnerUsername }} ค้างคุณ)</span>
                 <strong class="iou-amount">+{{ iouSummary().netBalance | number:'1.2-2' }} ฿</strong>
               } @else if (iouSummary().netBalance < 0) {
-                <span>คุณค้างจ่าย {{ status()!.partnerUsername }} อยู่</span>
+                <span>ยอดที่ต้องเคลียร์กัน (คุณค้าง {{ status()!.partnerUsername }})</span>
                 <strong class="iou-amount">{{ (iouSummary().netBalance * -1) | number:'1.2-2' }} ฿</strong>
               } @else {
-                <span>ยอดค้างเป็น 0.00 ฿ — เคลียร์กันครบแล้ว</span>
+                <span>ยอดที่ต้องเคลียร์กัน: 0.00 ฿ — เคลียร์กันครบแล้ว</span>
               }
             </div>
 
             @if (iouSummary().items.length > 0) {
               <div class="iou-banner-actions">
+                <button
+                  type="button"
+                  (click)="showIouDetails.set(!showIouDetails())"
+                  class="emerald-see-all-btn"
+                  style="background:rgba(255,255,255,0.85);border-radius:999px;padding:6px 12px;">
+                  <span>{{ showIouDetails() ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด' }}</span>
+                  <lucide-icon [name]="showIouDetails() ? 'chevron-up' : 'chevron-right'" [size]="14" [strokeWidth]="2.2" />
+                </button>
                 @if (iouSummary().netBalance !== 0) {
                   <button
                     type="button"
@@ -217,7 +260,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
             }
           </div>
 
-          @if (iouSummary().items.length > 0) {
+          @if (iouSummary().items.length > 0 && showIouDetails()) {
             <div class="iou-list">
               @for (item of iouSummary().items; track item.iouId) {
                 <div class="iou-item-row">
@@ -243,6 +286,41 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
             </div>
           }
         </section>
+
+        <!-- การ์ดคู่ 2 คอลัมน์: สแกนจ่ายเคลียร์ยอด & ตู้เซฟออมเงิน -->
+        <div class="more-hub-grid">
+          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <span class="more-hub-icon" style="width:34px;height:34px;">
+                  <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+                </span>
+                <strong style="font-size:13.5px;">สแกนจ่ายเคลียร์ยอด</strong>
+              </div>
+              <p style="margin:0;font-size:11.5px;color:#64748B;">เปิดการ์ด QR พร้อมเพย์ 3 มิติ + ประทับตรา PAID</p>
+            </div>
+            <button type="button" (click)="openSettlementCard()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+              <lucide-icon name="qr-code" [size]="14" [strokeWidth]="2.2" />
+              <span>ใช้ QR นี้</span>
+            </button>
+          </div>
+
+          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <span class="more-hub-icon" style="width:34px;height:34px;">
+                  <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+                </span>
+                <strong style="font-size:13.5px;">ตู้เซฟออมเงิน</strong>
+              </div>
+              <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
+            </div>
+            <button type="button" (click)="scrollToVaultSection()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+              <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
+              <span>ฝากเงิน</span>
+            </button>
+          </div>
+        </div>
 
         <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
         <section class="couple-card promptpay-config-card">
@@ -884,7 +962,15 @@ export class CoupleComponent implements OnInit {
   balanceChanged = output<void>();
   activeTripsChanged = output<TripLedger[]>();
 
+  showIouDetails = signal<boolean>(true);
   coupleSubMode = signal<'couple' | 'goals' | 'trip'>('couple');
+
+  scrollToVaultSection() {
+    if (typeof document !== 'undefined') {
+      const el = document.querySelector('app-bank-vault');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
   private modeSyncEffect = effect(() => {
     this.coupleSubMode.set(this.initialMode());
   });

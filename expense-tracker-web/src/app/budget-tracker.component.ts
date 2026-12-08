@@ -55,14 +55,50 @@ const THAI_MONTHS_SHORT = [
             </button>
           </div>
 
-          <button type="button" (click)="openBudgetModal()" class="btn-budget-config inline-icon-row">
-            <lucide-icon name="settings" [size]="15" [strokeWidth]="2" />
-            <span>ตั้งงบประมาณ</span>
+          <button type="button" (click)="openBudgetModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 14px;font-size:12.5px;">
+            <lucide-icon name="plus" [size]="15" [strokeWidth]="2.4" />
+            <span>ตั้งงบประมาณใหม่</span>
           </button>
         </div>
       </div>
 
       @if (budgetProgressList().length > 0) {
+        <!-- เกจครึ่งวงกลมภาพรวมงบประมาณ -->
+        <div class="spending-gauge-wrap" style="margin: 6px 0 10px;">
+          <svg viewBox="0 0 220 124" class="spending-gauge-svg" aria-hidden="true">
+            <path
+              d="M 24 108 A 86 86 0 0 1 196 108"
+              fill="none"
+              class="gauge-track-arc"
+              stroke-width="16"
+              stroke-linecap="round" />
+            <path
+              d="M 24 108 A 86 86 0 0 1 196 108"
+              fill="none"
+              [attr.stroke]="overallBudgetGauge().color"
+              stroke-width="16"
+              stroke-linecap="round"
+              [attr.stroke-dasharray]="overallBudgetGauge().arcLen"
+              [attr.stroke-dashoffset]="overallBudgetGauge().dashOffset"
+              class="gauge-fill-arc" />
+          </svg>
+          <div class="spending-gauge-center">
+            <strong [style.color]="overallBudgetGauge().color">{{ overallBudgetGauge().pct | number:'1.0-0' }}%</strong>
+            <span>ใช้ไปแล้ว</span>
+          </div>
+        </div>
+        <div class="spending-gauge-footer" style="margin-bottom: 12px;">
+          ใช้ไป <strong>{{ overallBudgetGauge().spent | number:'1.0-0' }} ฿</strong> /
+          {{ overallBudgetGauge().limit | number:'1.0-0' }} ฿
+        </div>
+
+        @if (warningBannerText(); as warnMsg) {
+          <div class="emerald-duplicate-alert" style="margin-bottom: 12px; flex-direction: row; align-items: center;">
+            <lucide-icon name="alert-triangle" [size]="16" [strokeWidth]="2.2" />
+            <span>{{ warnMsg }}</span>
+          </div>
+        }
+
         <div class="budget-list">
           @for (item of budgetProgressList(); track item.categoryId) {
             <div
@@ -329,6 +365,30 @@ export class BudgetTrackerComponent implements OnInit {
           txCount: countByCategory.get(b.categoryId) || 0
         };
       });
+  });
+
+  overallBudgetGauge = computed(() => {
+    const list = this.budgetProgressList();
+    const spent = list.reduce((s, x) => s + x.spent, 0);
+    const limit = list.reduce((s, x) => s + x.monthlyLimit, 0);
+    const rawPct = limit > 0 ? (spent / limit) * 100 : 0;
+    const pct = Math.min(100, Math.max(0, rawPct));
+    const arcLen = 270.18;
+    const dashOffset = arcLen - (arcLen * pct) / 100;
+    let color = '#10B981';
+    if (rawPct >= 100) color = '#EF4444';
+    else if (rawPct >= 80) color = '#F59E0B';
+    return { spent, limit, pct: rawPct, arcLen, dashOffset, color };
+  });
+
+  warningBannerText = computed(() => {
+    const alerts = this.budgetProgressList().filter(b => b.status !== 'safe');
+    if (alerts.length === 0) return null;
+    const over = alerts.filter(a => a.status === 'danger');
+    if (over.length > 0) {
+      return `เตือน: หมวด ${over.map(o => o.categoryName).join(', ')} ใช้จ่ายเกินงบที่ตั้งไว้แล้ว!`;
+    }
+    return `ใกล้เต็มงบ: หมวด ${alerts.map(a => a.categoryName).join(', ')} ใช้เกิน 80% แล้ว`;
   });
 
   drillDownTransactions = computed<Transaction[]>(() => {

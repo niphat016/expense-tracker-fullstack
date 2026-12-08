@@ -67,13 +67,17 @@ import { CoupleComponent } from './couple.component';
           </span>
         </div>
       }
-      <!-- 1. Spendly Gamification Top Bar -->
+      <!-- 1. Modern Emerald Fintech Top Bar -->
       <header class="spendly-topbar" [class.menu-open]="showSettingsMenu()">
           <div class="spendly-profile-group">
             <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
               <span>L{{ userLevel().level }}</span>
             </div>
             <div class="spendly-profile-meta">
+              <div class="emerald-brand-row" style="margin-bottom: 2px;">
+                <span class="emerald-brand-logo" style="width:18px;height:18px;font-size:10px;border-radius:5px;">฿</span>
+                <span class="emerald-brand-name" style="font-size:11px;">Spendly Emerald</span>
+              </div>
               <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
               <div class="spendly-level-row">
                 <span class="spendly-level-title">Level {{ userLevel().level }} • {{ userLevel().title }}</span>
@@ -86,6 +90,18 @@ import { CoupleComponent } from './couple.component';
           </div>
 
           <div class="bank-user-group">
+            <button
+              type="button"
+              (click)="openNotificationsCenter()"
+              class="theme-toggle-btn"
+              title="ศูนย์รวมการแจ้งเตือน"
+              aria-label="ศูนย์รวมการแจ้งเตือน">
+              <lucide-icon name="bell" [size]="17" [strokeWidth]="2" />
+              @if (unreadAlertCount() > 0) {
+                <span class="notif-dot-badge">{{ unreadAlertCount() > 9 ? '9+' : unreadAlertCount() }}</span>
+              }
+            </button>
+
             <button
               type="button"
               (click)="toggleTopSearch()"
@@ -131,6 +147,10 @@ import { CoupleComponent } from './couple.component';
                     <span class="settings-username">{{ authService.currentUsername() }}</span>
                   </div>
                   <div class="settings-divider"></div>
+                  <button type="button" (click)="showSettingsMenu.set(false); openAccountSettings()" class="settings-menu-btn">
+                    <lucide-icon name="shield-check" [size]="15" [strokeWidth]="2" />
+                    <span>หน้าตั้งค่าบัญชีทั้งหมด</span>
+                  </button>
                   <button type="button" (click)="showSettingsMenu.set(false); toggleDarkMode($event)" class="settings-menu-btn">
                     <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2" />
                     <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด' }}</span>
@@ -398,13 +418,10 @@ import { CoupleComponent } from './couple.component';
             </div>
           }
 
-          <!-- 2. Spendly Bento Balance Card (คงเอียง 3D & เหรียญพุ่งเข้า-ออก) -->
+          <!-- 2. Modern Emerald Hero Balance Card -->
           <section
             #balanceCard
-            class="balance-card balance-card-3d spendly-balance-card staggered-item"
-            [class.theme-platinum]="balanceCardTheme() === 'platinum'"
-            [class.theme-midnight]="balanceCardTheme() === 'midnight'"
-            [class.theme-crimson]="balanceCardTheme() === 'crimson'"
+            class="balance-card balance-card-3d emerald-hero-card staggered-item"
             [class.impact-income]="balanceCardImpact() === 'INCOME'"
             [class.impact-expense]="balanceCardImpact() === 'EXPENSE'"
             [style.--index]="0"
@@ -417,7 +434,7 @@ import { CoupleComponent } from './couple.component';
               [style.--glare-y]="cardGlareY() + '%'"
               aria-hidden="true"></div>
             <div class="balance-header-row">
-              <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Total Balance)</div>
+              <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
               <button
                 type="button"
                 (click)="replayLastWalletAnimation()"
@@ -426,34 +443,54 @@ import { CoupleComponent } from './couple.component';
                 <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
               </button>
             </div>
-            <div class="balance-main spendly-total-num">{{ displayedSummary().netBalance | number:'1.2-2' }} ฿</div>
+            <div class="balance-main spendly-total-num">฿{{ displayedSummary().netBalance | number:'1.2-2' }}</div>
 
-            <div class="balance-split">
-              <div>
-                <div class="balance-sub-label">รายรับรวม</div>
-                <div class="balance-sub-val income">+{{ displayedSummary().totalIncome | number:'1.2-2' }} ฿</div>
+            <div class="emerald-delta-pill" [class.negative]="monthOverMonthDelta() < 0">
+              <lucide-icon [name]="monthOverMonthDelta() >= 0 ? 'arrow-up-right' : 'arrow-down-right'" [size]="13" [strokeWidth]="2.4" />
+              <span>{{ monthOverMonthDelta() >= 0 ? '+' : '-' }}฿{{ (monthOverMonthDelta() >= 0 ? monthOverMonthDelta() : -monthOverMonthDelta()) | number:'1.0-0' }} จากเดือนที่แล้ว</span>
+            </div>
+
+            <div class="emerald-hero-subgrid">
+              <div class="emerald-hero-subcard">
+                <div class="emerald-hero-sublabel">
+                  <lucide-icon name="arrow-down-left" [size]="13" [strokeWidth]="2.4" />
+                  <span>รายรับรวม</span>
+                </div>
+                <div class="emerald-hero-subval income">+฿{{ displayedSummary().totalIncome | number:'1.2-2' }}</div>
               </div>
-              <div>
-                <div class="balance-sub-label">รายจ่ายรวม</div>
-                <div class="balance-sub-val expense">-{{ displayedSummary().totalExpense | number:'1.2-2' }} ฿</div>
+              <div class="emerald-hero-subcard">
+                <div class="emerald-hero-sublabel">
+                  <lucide-icon name="arrow-up-right" [size]="13" [strokeWidth]="2.4" />
+                  <span>รายจ่ายรวม</span>
+                </div>
+                <div class="emerald-hero-subval expense">-฿{{ displayedSummary().totalExpense | number:'1.2-2' }}</div>
               </div>
             </div>
           </section>
 
-          <!-- 2.1 Bento 2-Column Cards: Current Spending & Vault Savings -->
-          <div class="bento-pair-grid">
-            <div class="bento-mini-card">
-              <div class="bento-mini-label">
-                รายจ่าย{{ homePeriod() === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้' }} (Current)
-              </div>
-              <div class="bento-mini-val blue">{{ periodSpending().spent | number:'1.2-2' }} ฿</div>
+          <!-- 2.1 Weekly / Monthly Financial Summary Bar Chart Card -->
+          <section class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">สรุปการเงินสัปดาห์นี้ (7 วัน)</span>
+              <span class="emerald-total-pill">รวม ฿{{ weeklyBarTotal() | number:'1.0-0' }}</span>
             </div>
 
-            <button type="button" (click)="switchTab('couple')" class="bento-mini-card clickable">
-              <div class="bento-mini-label">เงินออมตู้เซฟ (Savings)</div>
-              <div class="bento-mini-val green">{{ totalJarSavings() | number:'1.2-2' }} ฿</div>
+            <div class="emerald-bar-chart" aria-label="กราฟรายจ่าย 7 วัน">
+              @for (day of weeklyBarData(); track day.label) {
+                <div class="emerald-bar-col" [title]="day.label + ': ฿' + (day.amount | number:'1.0-0')">
+                  <div class="emerald-bar-track">
+                    <div class="emerald-bar-fill" [class.today]="day.isToday" [style.height.%]="day.pct"></div>
+                  </div>
+                  <span class="emerald-bar-label" [class.today]="day.isToday">{{ day.label }}</span>
+                </div>
+              }
+            </div>
+
+            <button type="button" (click)="openAddSheet()" class="emerald-primary-pill-btn">
+              <lucide-icon name="plus" [size]="18" [strokeWidth]="2.4" />
+              <span>เพิ่มรายการ</span>
             </button>
-          </div>
+          </section>
 
           <!-- 2.2 Segmented Period Switch: This Week / This Month -->
           <div class="period-segmented-pill" role="group" aria-label="ช่วงเวลา">
@@ -629,6 +666,15 @@ import { CoupleComponent } from './couple.component';
               </div>
             </section>
           } @else {
+        <!-- ส่วนหัวรายการล่าสุด + ปุ่มดูทั้งหมด -->
+        <div class="emerald-card-header" style="margin-top: 8px; margin-bottom: 10px;">
+          <span class="emerald-card-title">รายการล่าสุด</span>
+          <button type="button" (click)="openAllTransactionsModal()" class="emerald-see-all-btn">
+            <span>ดูทั้งหมด</span>
+            <lucide-icon name="chevron-right" [size]="15" [strokeWidth]="2.2" />
+          </button>
+        </div>
+
         <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มตัวกรอง -->
         <div class="feed-toolbar-row">
           <div class="type-pill-group">
@@ -846,7 +892,7 @@ import { CoupleComponent } from './couple.component';
         <app-stats-charts [transactions]="transactions()" [streakCount]="streakInfo().count" />
       }
 
-      <!-- Tab 3: งบประมาณรายเดือน -->
+      <!-- Tab 3: งบประมาณรายเดือน (Direct route fallback) -->
       @if (activeTab() === 'budget') {
         <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
       }
@@ -859,61 +905,275 @@ import { CoupleComponent } from './couple.component';
           (balanceChanged)="loadData(); loadSummary()"
           (activeTripsChanged)="activeTrips.set($event)" />
       }
+
+      <!-- Tab 5: อื่นๆ (งบประมาณ, ทริป, การแจ้งเตือน, ตั้งค่าบัญชี) -->
+      @if (activeTab() === 'more') {
+        @if (moreView() === 'menu') {
+          <section class="emerald-card">
+            <div class="emerald-card-header" style="margin-bottom: 4px;">
+              <span class="emerald-card-title" style="font-size: 18px;">เมนูเพิ่มเติม</span>
+              <span class="emerald-total-pill">Spendly Hub</span>
+            </div>
+            <p style="margin: 0; font-size: 12.5px; color: #64748B;">จัดการงบประมาณ ทริปเดินทาง การแจ้งเตือน และบัญชีของคุณ</p>
+          </section>
+
+          <div class="more-hub-grid">
+            <button type="button" (click)="moreView.set('budget')" class="more-hub-card">
+              <div class="more-hub-icon">
+                <lucide-icon name="target" [size]="20" [strokeWidth]="2" />
+              </div>
+              <div class="more-hub-title">งบประมาณ</div>
+              <div class="more-hub-sub">เกจงบ & รายการย่อย</div>
+            </button>
+
+            <button type="button" (click)="moreView.set('trip')" class="more-hub-card">
+              <div class="more-hub-icon">
+                <lucide-icon name="plane" [size]="20" [strokeWidth]="2" />
+              </div>
+              <div class="more-hub-title">ทริป & อีเวนต์</div>
+              <div class="more-hub-sub">{{ activeTrips().length > 0 ? activeTrips().length + ' ทริปกำลังเปิด' : 'สมุดบัญชีทริป' }}</div>
+            </button>
+
+            <button type="button" (click)="moreView.set('notifications')" class="more-hub-card">
+              @if (unreadAlertCount() > 0) {
+                <span class="notif-dot-badge" style="top: 12px; right: 12px; border-color: #fff;">{{ unreadAlertCount() }}</span>
+              }
+              <div class="more-hub-icon">
+                <lucide-icon name="bell" [size]="20" [strokeWidth]="2" />
+              </div>
+              <div class="more-hub-title">การแจ้งเตือน</div>
+              <div class="more-hub-sub">เตือนงบ เป้าหมาย & กันจดซ้ำ</div>
+            </button>
+
+            <button type="button" (click)="moreView.set('settings')" class="more-hub-card">
+              <div class="more-hub-icon">
+                <lucide-icon name="settings" [size]="20" [strokeWidth]="2" />
+              </div>
+              <div class="more-hub-title">ตั้งค่าบัญชี</div>
+              <div class="more-hub-sub">โปรไฟล์ ความปลอดภัย ธีม</div>
+            </button>
+          </div>
+
+          <div class="settings-menu-list">
+            <button type="button" (click)="toggleDarkMode($event)" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon">
+                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
+                </span>
+                <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)' }}</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="openTrashModal()" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon">
+                  <lucide-icon name="trash-2" [size]="17" [strokeWidth]="2" />
+                </span>
+                <span>ถังขยะ (กู้คืนรายการใน 1 ชม.)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+          </div>
+        }
+
+        @if (moreView() === 'budget') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับเมนูอื่นๆ</span>
+            </button>
+            <span class="emerald-total-pill">งบประมาณรายเดือน</span>
+          </div>
+          <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
+        }
+
+        @if (moreView() === 'trip') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับเมนูอื่นๆ</span>
+            </button>
+            <span class="emerald-total-pill">โหมดทริป & อีเวนต์</span>
+          </div>
+          <app-couple
+            [initialMode]="'trip'"
+            (statusChanged)="coupleStatus.set($event)"
+            (balanceChanged)="loadData(); loadSummary()"
+            (activeTripsChanged)="activeTrips.set($event)" />
+        }
+
+        @if (moreView() === 'notifications') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">ศูนย์รวมการแจ้งเตือน</span>
+            <button type="button" (click)="markAllNotificationsRead()" class="emerald-see-all-btn">อ่านแล้วทั้งหมด</button>
+          </div>
+
+          <div class="notif-filter-row" role="tablist" aria-label="ตัวกรองการแจ้งเตือน">
+            <button type="button" (click)="notifFilter.set('all')" class="notif-filter-pill" [class.active]="notifFilter() === 'all'">ทั้งหมด</button>
+            <button type="button" (click)="notifFilter.set('budget')" class="notif-filter-pill" [class.active]="notifFilter() === 'budget'">การเตือนงบ</button>
+            <button type="button" (click)="notifFilter.set('goal')" class="notif-filter-pill" [class.active]="notifFilter() === 'goal'">เป้าหมาย</button>
+            <button type="button" (click)="notifFilter.set('other')" class="notif-filter-pill" [class.active]="notifFilter() === 'other'">อื่นๆ</button>
+          </div>
+
+          @if (filteredNotifications().length === 0) {
+            <div class="emerald-card" style="text-align: center; padding: 32px 16px;">
+              <lucide-icon name="bell" [size]="28" [strokeWidth]="1.8" style="color: #10B981; margin-bottom: 8px;" />
+              <div class="emerald-card-title">ไม่มีการแจ้งเตือนในหมวดนี้</div>
+              <p style="margin: 6px 0 0; font-size: 12.5px; color: #64748B;">ระบบกำลังติดตามงบประมาณ เป้าหมายออมเงิน และรายการซ้ำให้อัตโนมัติ</p>
+            </div>
+          } @else {
+            @for (n of filteredNotifications(); track n.id) {
+              <div class="notif-item-card">
+                <div class="notif-icon-circle" [ngClass]="n.color">
+                  <lucide-icon [name]="n.icon" [size]="18" [strokeWidth]="2.2" />
+                </div>
+                <div style="flex: 1; min-width: 0;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px;">
+                    <strong style="font-size: 13.5px;">{{ n.title }}</strong>
+                    <span style="font-size: 11px; color: #64748B; white-space: nowrap;">{{ n.time }}</span>
+                  </div>
+                  <p style="margin: 0; font-size: 12.5px; color: #64748B; line-height: 1.4;">{{ n.message }}</p>
+                  @if (n.actionTab) {
+                    <button type="button" (click)="onNotificationAction(n)" class="emerald-see-all-btn" style="padding: 6px 0 0;">
+                      <span>{{ n.actionLabel || 'ตรวจสอบ' }}</span>
+                      <lucide-icon name="chevron-right" [size]="14" [strokeWidth]="2.2" />
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          }
+        }
+
+        @if (moreView() === 'settings') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">ตั้งค่าบัญชี</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="settings-profile-hero">
+            <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
+              <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().title }}</div>
+              <span style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16, 185, 129, 0.25); color: #ECFDF5;">
+                บัญชีปลอดภัย • ยืนยันแล้ว
+              </span>
+            </div>
+          </div>
+
+          <div class="settings-menu-list">
+            <button type="button" (click)="toastService.show('บัญชีของคุณได้รับการปกป้องด้วย JWT & PIN/Biometric Ready', 'info')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
+                <span>บัญชีและความปลอดภัย</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="openPromptPayModal()" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" /></span>
+                <span>พร้อมเพย์ / PromptPay</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="downloadOfflineBackup()" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="database" [size]="17" [strokeWidth]="2" /></span>
+                <span>สำรองข้อมูลและกู้คืน</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('notifications')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
+                <span>ตั้งค่าการแจ้งเตือน</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="toastService.show('ข้อมูลธุรกรรมถูกเข้ารหัสและจัดเก็บเฉพาะบัญชีของคุณ', 'info')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="lock" [size]="17" [strokeWidth]="2" /></span>
+                <span>ความเป็นส่วนตัว</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="toastService.show('Spendly Emerald Edition v2.0 • Modern Fintech UI', 'info')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="info" [size]="17" [strokeWidth]="2" /></span>
+                <span>เกี่ยวกับแอป</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <button type="button" (click)="logout()" class="settings-logout-btn">
+            <lucide-icon name="log-out" [size]="17" [strokeWidth]="2.2" />
+            <span>ออกจากระบบ</span>
+          </button>
+        }
+      }
     </div>
 
-    <!-- iOS Fixed Bottom Navigation Bar & Center FAB -->
+    <!-- Symmetric 5-Column Bottom Navigation Bar & Center Emerald + Button -->
     <nav class="bottom-nav" aria-label="เมนูหลัก">
-      <div
-        class="bottom-nav-pill"
-        [style.transform]="'translateX(' + (navPillCol() * 100) + '%)'"
-        aria-hidden="true"></div>
-      <button
-        type="button"
-        (click)="switchTab('home')"
-        class="bottom-nav-item"
-        [class.active]="activeTab() === 'home'">
-        <lucide-icon name="home" [size]="20" [strokeWidth]="2" class="nav-icon" />
-        <span class="nav-label">หน้าหลัก</span>
-      </button>
-
-      <button
-        type="button"
-        (click)="switchTab('stats')"
-        class="bottom-nav-item"
-        [class.active]="activeTab() === 'stats'">
-        <lucide-icon name="chart-column" [size]="20" [strokeWidth]="2" class="nav-icon" />
-        <span class="nav-label">สถิติ</span>
-      </button>
-
-      <div class="bottom-nav-fab-slot">
+      <div class="bottom-nav-pill grid-cols-5 items-center">
         <button
           type="button"
-          (click)="onFabClick()"
-          class="bottom-fab-btn"
-          [class.rippling]="fabRippling()"
-          [disabled]="isParsingSlip()"
-          aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
-          <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
+          (click)="switchTab('home')"
+          class="bottom-nav-item"
+          [class.active]="activeTab() === 'home'">
+          <lucide-icon name="home" [size]="20" [strokeWidth]="2" class="nav-icon" />
+          <span class="nav-label">หน้าหลัก</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="switchTab('stats')"
+          class="bottom-nav-item"
+          [class.active]="activeTab() === 'stats'">
+          <lucide-icon name="chart-column" [size]="20" [strokeWidth]="2" class="nav-icon" />
+          <span class="nav-label">สถิติ</span>
+        </button>
+
+        <div class="bottom-nav-fab-slot">
+          <button
+            type="button"
+            (click)="onFabClick()"
+            class="bottom-fab-btn bottom-nav-fab"
+            [class.rippling]="fabRippling()"
+            [disabled]="isParsingSlip()"
+            aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
+            <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          (click)="switchTab('couple')"
+          class="bottom-nav-item"
+          [class.active]="activeTab() === 'couple'">
+          <lucide-icon name="heart" [size]="20" [strokeWidth]="2" class="nav-icon" />
+          <span class="nav-label">คู่รัก & ออม</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="openMoreMenu()"
+          class="bottom-nav-item"
+          [class.active]="activeTab() === 'more' || activeTab() === 'budget'">
+          <lucide-icon name="ellipsis" [size]="20" [strokeWidth]="2" class="nav-icon" />
+          <span class="nav-label">อื่นๆ</span>
         </button>
       </div>
-
-      <button
-        type="button"
-        (click)="switchTab('budget')"
-        class="bottom-nav-item"
-        [class.active]="activeTab() === 'budget'">
-        <lucide-icon name="target" [size]="20" [strokeWidth]="2" class="nav-icon" />
-        <span class="nav-label">งบประมาณ</span>
-      </button>
-
-      <button
-        type="button"
-        (click)="switchTab('couple')"
-        class="bottom-nav-item"
-        [class.active]="activeTab() === 'couple'">
-        <lucide-icon name="heart" [size]="20" [strokeWidth]="2" class="nav-icon" />
-        <span class="nav-label">คู่รัก & ออม</span>
-      </button>
     </nav>
 
     <!-- FAB Action Bottom Sheet (สแกนสลิป / จดรายการเอง) -->
@@ -987,19 +1247,42 @@ import { CoupleComponent } from './couple.component';
           }
 
           <div class="sheet-form">
-            <div class="sheet-field">
-              <label class="inline-icon-row">
-                <lucide-icon name="calendar" [size]="14" [strokeWidth]="2" />
-                <span>วันที่</span>
-              </label>
-              <input type="date" [(ngModel)]="sheetItem.transDate" class="form-control">
+            <!-- แถบสลับประเภท รายจ่าย / รายรับ -->
+            <div class="emerald-type-switch" role="group" aria-label="ประเภทรายการ">
+              <button
+                type="button"
+                (click)="setSheetTransType('EXPENSE')"
+                class="emerald-type-btn"
+                [class.active-expense]="sheetTransType() === 'EXPENSE'">
+                รายจ่าย
+              </button>
+              <button
+                type="button"
+                (click)="setSheetTransType('INCOME')"
+                class="emerald-type-btn"
+                [class.active-income]="sheetTransType() === 'INCOME'">
+                รายรับ
+              </button>
             </div>
 
+            <!-- ช่องกรอกจำนวนเงินขนาดใหญ่ตรงกลาง -->
+            <div class="emerald-amount-hero" [class.input-error]="amountError()">
+              <span class="emerald-amount-currency" [class.expense]="sheetTransType() === 'EXPENSE'">฿</span>
+              <input
+                type="number"
+                [(ngModel)]="sheetItem.amount"
+                (ngModelChange)="amountError.set(false); modalError.set(null); duplicateConfirmed.set(false)"
+                placeholder="0.00"
+                class="emerald-amount-input"
+              />
+            </div>
+
+            <!-- ตารางเลือกหมวดหมู่ 4 คอลัมน์ (2 แถว) -->
             <div class="sheet-field">
               <label class="label-with-badge">
                 <span class="inline-icon-row">
                   <lucide-icon name="tag" [size]="14" [strokeWidth]="2" />
-                  <span>หมวดหมู่</span>
+                  <span>เลือกหมวดหมู่</span>
                 </span>
                 @if (aiCategoryStatus() === 'analyzing') {
                   <span class="ai-cat-badge analyzing inline-icon-row">
@@ -1013,8 +1296,22 @@ import { CoupleComponent } from './couple.component';
                   </span>
                 }
               </label>
-              <select [(ngModel)]="sheetItem.categoryID" (ngModelChange)="onCategoryManualChange()" class="form-control">
-                @for (cat of categories(); track cat.categoryID) {
+              <div class="emerald-cat-grid">
+                @for (tile of sheetCategoryTiles(); track tile.label) {
+                  <button
+                    type="button"
+                    (click)="selectQuickCategoryTile(tile.categoryId)"
+                    class="emerald-cat-tile"
+                    [class.selected]="+sheetItem.categoryID === tile.categoryId">
+                    <span class="emerald-cat-icon-box" [style.background]="tile.bg" [style.color]="tile.fg">
+                      <lucide-icon [name]="tile.icon" [size]="18" [strokeWidth]="2" />
+                    </span>
+                    <span class="emerald-cat-tile-label">{{ tile.label }}</span>
+                  </button>
+                }
+              </div>
+              <select [(ngModel)]="sheetItem.categoryID" (ngModelChange)="onCategoryManualChange()" class="form-control" style="margin-top: 8px;">
+                @for (cat of filteredSheetCategories(); track cat.categoryID) {
                   <option [ngValue]="cat.categoryID">
                     {{ cat.categoryName }} ({{ cat.transType === 'INCOME' ? 'รายรับ' : 'รายจ่าย' }})
                   </option>
@@ -1022,57 +1319,55 @@ import { CoupleComponent } from './couple.component';
               </select>
             </div>
 
+            <!-- แท็กยอดนิยม & โน้ต -->
             <div class="sheet-field">
               <label class="inline-icon-row">
                 <lucide-icon name="file-text" [size]="14" [strokeWidth]="2" />
-                <span>รายละเอียด <span style="color: #DC2626;">*</span></span>
+                <span>รายละเอียด & โน้ต <span style="color: #DC2626;">*</span></span>
               </label>
               <input
                 type="text"
+                #sheetDescInput
                 [(ngModel)]="sheetItem.description"
-                (ngModelChange)="onDescriptionInput($event)"
-                placeholder="เช่น กาแฟเย็น, ค่ารถไฟฟ้า, ซื้อเมาส์"
+                (ngModelChange)="onDescriptionInput($event); duplicateConfirmed.set(false)"
+                placeholder="เช่น กาแฟเย็น, มื้อเที่ยง, ค่ารถไฟฟ้า"
                 class="form-control"
                 [class.input-error]="descError()"
               />
-              @if (popularHashtags().length > 0) {
-                <div class="form-hashtag-bar">
-                  <span class="form-hashtag-label">แทรก #แท็ก:</span>
-                  @for (tag of popularHashtags().slice(0, 8); track tag) {
-                    <button type="button" (click)="appendHashtagToDescription(tag)" class="form-hashtag-chip">
-                      {{ tag }}
-                    </button>
-                  }
-                </div>
-              }
+              <div class="form-hashtag-bar">
+                <span class="form-hashtag-label">แท็กด่วน:</span>
+                @for (tag of sheetQuickTags(); track tag) {
+                  <button type="button" (click)="appendHashtagToDescription(tag)" class="form-hashtag-chip">
+                    {{ tag }}
+                  </button>
+                }
+                <button type="button" (click)="addCustomTagToInput(sheetDescInput)" class="form-hashtag-chip" style="border-style: dashed;">
+                  + เพิ่มเอง
+                </button>
+              </div>
             </div>
 
             <div class="date-pair">
               <div class="sheet-field">
                 <label class="inline-icon-row">
-                  <lucide-icon name="credit-card" [size]="14" [strokeWidth]="2" />
-                  <span>ช่องทางจ่าย</span>
+                  <lucide-icon name="calendar" [size]="14" [strokeWidth]="2" />
+                  <span>วันที่</span>
                 </label>
-                <select [(ngModel)]="sheetItem.paymentMethod" class="form-control">
-                  <option value="เงินสด">เงินสด</option>
-                  <option value="โอนจ่าย">โอนจ่าย</option>
-                  <option value="บัตรเครดิต">บัตรเครดิต</option>
-                </select>
+                <input type="date" [(ngModel)]="sheetItem.transDate" (ngModelChange)="duplicateConfirmed.set(false)" class="form-control">
               </div>
 
               <div class="sheet-field">
                 <label class="inline-icon-row">
-                  <lucide-icon name="coins" [size]="14" [strokeWidth]="2" />
-                  <span>จำนวนเงิน (บาท) <span style="color: #DC2626;">*</span></span>
+                  <lucide-icon name="wallet" [size]="14" [strokeWidth]="2" />
+                  <span>เลือกบัญชี</span>
                 </label>
-                <input
-                  type="number"
-                  [(ngModel)]="sheetItem.amount"
-                  (ngModelChange)="amountError.set(false); modalError.set(null)"
-                  placeholder="0.00"
-                  class="form-control"
-                  [class.input-error]="amountError()"
-                />
+                <select [(ngModel)]="sheetItem.paymentMethod" class="form-control">
+                  <option value="กระเป๋าสตางค์">กระเป๋าสตางค์</option>
+                  <option value="บัญชีธนาคาร">บัญชีธนาคาร</option>
+                  <option value="บัตรเครดิต">บัตรเครดิต</option>
+                  <option value="เงินสด">เงินสด</option>
+                  <option value="โอนจ่าย">โอนจ่าย</option>
+                </select>
               </div>
             </div>
 
@@ -1226,15 +1521,39 @@ import { CoupleComponent } from './couple.component';
             }
 
             @if (!editingId() && coupleStatus()?.isLinked && coupleStatus()?.partnerUsername && isSelectedExpenseCategory()) {
-              <label class="couple-split-checkbox">
+              <label class="couple-split-checkbox" style="justify-content: space-between;">
+                <span style="display: inline-flex; align-items: center; gap: 8px;">
+                  <span style="display: inline-flex; align-items: center;">
+                    <span style="width:22px;height:22px;border-radius:999px;background:#10B981;color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #fff;">{{ (authService.currentUsername() || 'ฉัน').slice(0,1).toUpperCase() }}</span>
+                    <span style="width:22px;height:22px;border-radius:999px;background:#EC4899;color:#fff;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #fff;margin-left:-6px;">{{ (coupleStatus()!.partnerUsername || 'P').slice(0,1).toUpperCase() }}</span>
+                  </span>
+                  <span>หาร 2 กับ {{ coupleStatus()!.partnerUsername }}</span>
+                </span>
                 <input
                   type="checkbox"
                   [ngModel]="splitWithPartner()"
                   (ngModelChange)="splitWithPartner.set($event)"
                 />
-                <lucide-icon name="heart" [size]="15" [strokeWidth]="2" class="couple-heart-inline" />
-                <span>หาร 2 กับ {{ coupleStatus()!.partnerUsername }} (ส่งเข้ายอดค้าง)</span>
               </label>
+            }
+
+            @if (!editingId() && duplicateCandidate(); as dup) {
+              <div class="emerald-duplicate-alert">
+                <div style="display:flex;align-items:center;gap:6px;font-weight:700;">
+                  <lucide-icon name="alert-triangle" [size]="15" [strokeWidth]="2.2" />
+                  <span>ตรวจพบรายการที่อาจบันทึกซ้ำในวันนี้</span>
+                </div>
+                <div>
+                  มีรายการ <strong>"{{ dup.description }}"</strong> ยอด <strong>฿{{ dup.amount | number:'1.2-2' }}</strong> อยู่แล้วในวันที่ {{ dup.transDate }}
+                </div>
+                @if (!duplicateConfirmed()) {
+                  <div style="display:flex;gap:8px;margin-top:2px;">
+                    <button type="button" (click)="duplicateConfirmed.set(true)" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;">
+                      ยืนยันว่าไม่ได้ซ้ำ (บันทึกต่อได้)
+                    </button>
+                  </div>
+                }
+              </div>
             }
 
             @if (modalError()) {
@@ -1250,13 +1569,14 @@ import { CoupleComponent } from './couple.component';
                 (click)="submitFormSheet()"
                 [disabled]="isSaving() || isUploadingImage() || saveSuccess()"
                 class="btn btn-primary inline-icon-row justify-center btn-save-morph"
+                style="background: linear-gradient(135deg, #10B981, #059669); border-color: transparent;"
                 [class.success]="saveSuccess()">
                 @if (saveSuccess()) {
                   <svg class="save-check-svg" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 } @else {
-                  <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+                  <lucide-icon name="check" [size]="16" [strokeWidth]="2.4" />
                   <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingId() ? 'บันทึกการแก้ไข' : 'บันทึกรายการ') }}</span>
                 }
               </button>
@@ -1478,7 +1798,12 @@ export class TrackerComponent implements OnInit {
     netBalance: 0
   });
 
-  activeTab = signal<'home' | 'stats' | 'budget' | 'couple'>('home');
+  activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'notifications' | 'settings'>('menu');
+  notifFilter = signal<'all' | 'budget' | 'goal' | 'other'>('all');
+  notificationsCleared = signal<boolean>(false);
+  sheetTransType = signal<'EXPENSE' | 'INCOME'>('EXPENSE');
+  duplicateConfirmed = signal<boolean>(false);
   coupleInitialMode = signal<'couple' | 'trip'>('couple');
   activeTrips = signal<TripLedger[]>([]);
   coupleStatus = signal<CoupleStatus | null>(null);
@@ -1788,11 +2113,247 @@ export class TrackerComponent implements OnInit {
   navPillCol = computed(() => {
     switch (this.activeTab()) {
       case 'stats': return 1;
-      case 'budget': return 3;
-      case 'couple': return 4;
+      case 'couple': return 3;
+      case 'more':
+      case 'budget': return 4;
       default: return 0;
     }
   });
+
+  monthOverMonthDelta = computed(() => {
+    const now = new Date();
+    const curPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    let curNet = 0;
+    let prevNet = 0;
+    for (const t of this.transactions()) {
+      const d = (t.transDate || '').slice(0, 7);
+      const signed = t.transType === 'INCOME' ? t.amount : -t.amount;
+      if (d === curPrefix) curNet += signed;
+      else if (d === prevPrefix) prevNet += signed;
+    }
+    return curNet - prevNet;
+  });
+
+  weeklyBarData = computed(() => {
+    const labels = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+    const now = new Date();
+    const todayIdx = now.getDay();
+    const sunday = new Date(now);
+    sunday.setDate(now.getDate() - todayIdx);
+
+    const totals = new Array<number>(7).fill(0);
+    const dayKeys = labels.map((_, i) => {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + i);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    });
+
+    for (const t of this.transactions()) {
+      if (t.transType !== 'EXPENSE') continue;
+      const idx = dayKeys.indexOf((t.transDate || '').slice(0, 10));
+      if (idx >= 0) totals[idx] += t.amount;
+    }
+
+    const maxVal = Math.max(1, ...totals);
+    return labels.map((label, i) => ({
+      label,
+      amount: totals[i],
+      pct: totals[i] > 0 ? Math.max(14, Math.round((totals[i] / maxVal) * 100)) : 8,
+      isToday: i === todayIdx
+    }));
+  });
+
+  weeklyBarTotal = computed(() =>
+    this.weeklyBarData().reduce((sum, d) => sum + d.amount, 0)
+  );
+
+  filteredSheetCategories = computed(() => {
+    const targetType = this.sheetTransType();
+    const filtered = this.categories().filter(c => c.transType === targetType);
+    return filtered.length > 0 ? filtered : this.categories();
+  });
+
+  sheetCategoryTiles = computed(() => {
+    const cats = this.filteredSheetCategories();
+    const fallbackId = cats[0] ? Number(cats[0].categoryID) : 1;
+    const findId = (keywords: string[]) => {
+      const hit = cats.find(c => keywords.some(k => c.categoryName.toLowerCase().includes(k)));
+      return hit ? Number(hit.categoryID) : fallbackId;
+    };
+
+    if (this.sheetTransType() === 'INCOME') {
+      const incomePalette = [
+        { bg: '#DCFCE7', fg: '#15803D', icon: 'banknote' },
+        { bg: '#DBEAFE', fg: '#1D4ED8', icon: 'briefcase' },
+        { bg: '#FEF3C7', fg: '#B45309', icon: 'gift' },
+        { bg: '#E0E7FF', fg: '#4338CA', icon: 'trending-up' }
+      ];
+      return cats.slice(0, 8).map((c, idx) => ({
+        label: c.categoryName,
+        categoryId: Number(c.categoryID),
+        ...incomePalette[idx % incomePalette.length]
+      }));
+    }
+
+    return [
+      { label: 'อาหาร', categoryId: findId(['อาหาร', 'กิน', 'เครื่องดื่ม', 'food']), icon: 'utensils', bg: '#FFEDD5', fg: '#EA580C' },
+      { label: 'ช้อปปิ้ง', categoryId: findId(['ช้อป', 'ซื้อ', 'เสื้อผ้า', 'shop']), icon: 'shopping-bag', bg: '#FCE7F3', fg: '#DB2777' },
+      { label: 'เดินทาง', categoryId: findId(['เดินทาง', 'รถไฟ', 'ขนส่ง', 'travel', 'bts']), icon: 'train-front', bg: '#DBEAFE', fg: '#2563EB' },
+      { label: 'ที่พัก', categoryId: findId(['บ้าน', 'ที่พัก', 'เช่า', 'น้ำ', 'ไฟ', 'home']), icon: 'home', bg: '#E0E7FF', fg: '#4F46E5' },
+      { label: 'ยานพาหนะ', categoryId: findId(['รถ', 'น้ำมัน', 'ยานพาหนะ', 'car']), icon: 'car', bg: '#DCFCE7', fg: '#16A34A' },
+      { label: 'ไอที', categoryId: findId(['ไอที', 'เทค', 'เน็ต', 'มือถือ', 'it', 'เกม']), icon: 'laptop', bg: '#F3E8FF', fg: '#7C3AED' },
+      { label: 'ของขวัญ', categoryId: findId(['ของขวัญ', 'แฟน', 'ให้', 'gift']), icon: 'gift', bg: '#FEE2E2', fg: '#DC2626' },
+      { label: 'อื่นๆ', categoryId: findId(['อื่น', 'ทั่วไป', 'other']), icon: 'layers', bg: '#F1F5F9', fg: '#475569' }
+    ];
+  });
+
+  sheetQuickTags = computed(() => {
+    const base = ['#มื้อเที่ยง', '#กาแฟ', '#เดินทาง'];
+    const merged = [...base];
+    for (const tag of this.popularHashtags()) {
+      if (!merged.includes(tag) && merged.length < 7) {
+        merged.push(tag);
+      }
+    }
+    return merged;
+  });
+
+  duplicateCandidate = computed<Transaction | null>(() => {
+    if (this.editingId() !== null) return null;
+    const desc = (this.sheetItem.description || '').trim().toLowerCase();
+    const amt = Number(this.sheetItem.amount || 0);
+    const date = (this.sheetItem.transDate || '').slice(0, 10);
+    if (!desc || amt <= 0 || !date) return null;
+
+    return this.transactions().find(t =>
+      (t.transDate || '').slice(0, 10) === date &&
+      Math.abs(Number(t.amount) - amt) < 0.01 &&
+      (t.description || '').trim().toLowerCase() === desc
+    ) ?? null;
+  });
+
+  notificationsList = computed(() => {
+    const items: Array<{
+      id: string;
+      category: 'budget' | 'goal' | 'other';
+      color: 'red' | 'green' | 'yellow' | 'blue';
+      icon: string;
+      title: string;
+      message: string;
+      time: string;
+      actionTab?: 'budget' | 'couple' | 'stats';
+      actionLabel?: string;
+    }> = [];
+
+    const curMonth = new Date().toISOString().slice(0, 7);
+    const monthTxs = this.transactions().filter(t => (t.transDate || '').startsWith(curMonth));
+
+    // 1. Duplicate Transaction Detection across same day + amount + description
+    const seen = new Map<string, Transaction>();
+    for (const t of this.transactions()) {
+      const key = `${(t.transDate || '').slice(0, 10)}|${Number(t.amount).toFixed(2)}|${(t.description || '').trim().toLowerCase()}`;
+      const first = seen.get(key);
+      if (first) {
+        items.push({
+          id: `dup-${t.transID}`,
+          category: 'other',
+          color: 'red',
+          icon: 'alert-circle',
+          title: 'ตรวจพบรายการที่อาจบันทึกซ้ำ',
+          message: `รายการ "${t.description}" ยอด ฿${t.amount.toLocaleString()} ซ้ำกันในวันที่ ${t.transDate}`,
+          time: t.transDate
+        });
+      } else {
+        seen.set(key, t);
+      }
+    }
+
+    // 2. Budget alerts
+    for (const b of this.budgetsList()) {
+      const spent = monthTxs
+        .filter(t => t.transType === 'EXPENSE' && Number(t.categoryID) === Number(b.categoryId))
+        .reduce((s, t) => s + t.amount, 0);
+      if (b.monthlyLimit > 0 && spent >= b.monthlyLimit * 0.8) {
+        const pct = Math.round((spent / b.monthlyLimit) * 100);
+        items.push({
+          id: `budget-${b.budgetId}`,
+          category: 'budget',
+          color: 'red',
+          icon: 'alert-triangle',
+          title: pct >= 100 ? `ใช้จ่ายเกินงบหมวด${b.categoryName}!` : `งบหมวด${b.categoryName}ใกล้เต็มแล้ว (${pct}%)`,
+          message: `ใช้ไปแล้ว ฿${spent.toLocaleString()} จากงบ ฿${b.monthlyLimit.toLocaleString()}`,
+          time: 'เดือนนี้',
+          actionTab: 'budget',
+          actionLabel: 'ดูงบประมาณ'
+        });
+      }
+    }
+
+    // 3. Recent income notifications
+    for (const inc of monthTxs.filter(t => t.transType === 'INCOME').slice(0, 2)) {
+      items.push({
+        id: `inc-${inc.transID}`,
+        category: 'other',
+        color: 'green',
+        icon: 'arrow-down-left',
+        title: `รายรับเข้า: ${inc.description || inc.categoryName}`,
+        message: `บันทึกยอด +฿${inc.amount.toLocaleString()} เรียบร้อยแล้ว`,
+        time: inc.transDate
+      });
+    }
+
+    // 4. Savings jar goal milestone
+    for (const jar of this.savingJarsList()) {
+      if (jar.targetAmount > 0 && jar.currentAmount >= jar.targetAmount * 0.8) {
+        const pct = Math.min(100, Math.round((jar.currentAmount / jar.targetAmount) * 100));
+        items.push({
+          id: `goal-${jar.jarId}`,
+          category: 'goal',
+          color: 'yellow',
+          icon: 'target',
+          title: pct >= 100 ? `เก็บเงินถึงเป้าหมาย "${jar.title}" แล้ว!` : `เป้าหมาย "${jar.title}" ใกล้สำเร็จ (${pct}%)`,
+          message: `สะสมได้ ฿${jar.currentAmount.toLocaleString()} / ฿${jar.targetAmount.toLocaleString()}`,
+          time: 'ตู้เซฟออมเงิน',
+          actionTab: 'couple',
+          actionLabel: 'เปิดดูเป้าหมาย'
+        });
+      }
+    }
+
+    // 5. AI Insight Tip
+    const expenseByCat = new Map<string, number>();
+    for (const t of monthTxs.filter(x => x.transType === 'EXPENSE')) {
+      expenseByCat.set(t.categoryName, (expenseByCat.get(t.categoryName) ?? 0) + t.amount);
+    }
+    const topCat = Array.from(expenseByCat.entries()).sort((a, b) => b[1] - a[1])[0];
+    if (topCat) {
+      items.push({
+        id: 'ai-insight-tip',
+        category: 'other',
+        color: 'blue',
+        icon: 'sparkles',
+        title: 'คำแนะนำจาก AI Insight',
+        message: `เดือนนี้คุณใช้จ่ายหมวด "${topCat[0]}" สูงที่สุด (฿${topCat[1].toLocaleString()}) ลองตั้งเป้าลดลง 15% ในเดือนถัดไป`,
+        time: 'AI วิเคราะห์',
+        actionTab: 'stats',
+        actionLabel: 'ดูสถิติ'
+      });
+    }
+
+    return items;
+  });
+
+  filteredNotifications = computed(() => {
+    const f = this.notifFilter();
+    const list = this.notificationsList();
+    return f === 'all' ? list : list.filter(n => n.category === f);
+  });
+
+  unreadAlertCount = computed(() =>
+    this.notificationsCleared() ? 0 : this.notificationsList().length
+  );
   private lastWalletAnim: { type: WalletFlowType; amount: number } = { type: 'รายรับ', amount: 500 };
 
   listAnimGen = signal<number>(0);
@@ -2241,15 +2802,91 @@ export class TrackerComponent implements OnInit {
     return !cat || cat.transType !== 'INCOME';
   }
 
-  switchTab(tab: 'home' | 'stats' | 'budget' | 'couple') {
+  switchTab(tab: 'home' | 'stats' | 'budget' | 'couple' | 'more') {
     this.closeSwipe();
     if (tab === 'couple') {
       this.coupleInitialMode.set('couple');
     }
-    this.activeTab.set(tab);
+    if (tab === 'budget') {
+      this.activeTab.set('more');
+      this.moreView.set('budget');
+    } else {
+      if (tab === 'more') {
+        this.moreView.set('menu');
+      }
+      this.activeTab.set(tab);
+    }
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  openMoreMenu() {
+    this.closeSwipe();
+    this.moreView.set('menu');
+    this.activeTab.set('more');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  openNotificationsCenter() {
+    this.closeSwipe();
+    this.activeTab.set('more');
+    this.moreView.set('notifications');
+    this.notificationsCleared.set(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  openAccountSettings() {
+    this.closeSwipe();
+    this.activeTab.set('more');
+    this.moreView.set('settings');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  openAllTransactionsModal() {
+    this.searchScope.set('all');
+    this.searchKeyword.set('');
+    this.isSearchOpen.set(true);
+    setTimeout(() => this.homeSearchInputRef()?.nativeElement.focus(), 60);
+  }
+
+  markAllNotificationsRead() {
+    this.notificationsCleared.set(true);
+    this.toastService.show('ทำเครื่องหมายว่าอ่านแจ้งเตือนทั้งหมดแล้ว', 'info');
+  }
+
+  onNotificationAction(n: { actionTab?: 'budget' | 'couple' | 'stats' }) {
+    if (n.actionTab) {
+      this.switchTab(n.actionTab);
+    }
+  }
+
+  setSheetTransType(type: 'EXPENSE' | 'INCOME') {
+    this.sheetTransType.set(type);
+    const match = this.categories().find(c => Number(c.categoryID) === Number(this.sheetItem.categoryID));
+    if (!match || match.transType !== type) {
+      const firstOfType = this.categories().find(c => c.transType === type);
+      if (firstOfType) {
+        this.sheetItem.categoryID = Number(firstOfType.categoryID);
+      }
+    }
+  }
+
+  selectQuickCategoryTile(categoryId: number) {
+    this.sheetItem.categoryID = categoryId;
+    this.onCategoryManualChange();
+  }
+
+  addCustomTagToInput(inputEl: HTMLInputElement) {
+    const current = (this.sheetItem.description || '').trim();
+    this.sheetItem.description = current ? `${current} #` : '#';
+    setTimeout(() => inputEl.focus(), 20);
   }
 
   openActiveTripLedger() {
@@ -3050,12 +3687,15 @@ export class TrackerComponent implements OnInit {
     this.editingOriginalItem.set(null);
     this.isCategoryManuallySet = false;
     this.splitWithPartner.set(false);
+    this.duplicateConfirmed.set(false);
     this.aiCategoryStatus.set('idle');
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);
     this.amountError.set(false);
     this.sheetItem = this.createEmptyForm();
+    this.sheetItem.paymentMethod = 'กระเป๋าสตางค์';
+    this.sheetTransType.set('EXPENSE');
     this.showFormSheet.set(true);
   }
 
@@ -3063,17 +3703,19 @@ export class TrackerComponent implements OnInit {
     this.editingId.set(item.transID);
     this.editingOriginalItem.set(item);
     this.isCategoryManuallySet = true;
+    this.duplicateConfirmed.set(false);
     this.aiCategoryStatus.set('idle');
     this.slipStatus.set(null);
     this.modalError.set(null);
     this.descError.set(false);
     this.amountError.set(false);
+    this.sheetTransType.set(item.transType === 'INCOME' ? 'INCOME' : 'EXPENSE');
     this.sheetItem = {
       transDate: item.transDate,
       categoryID: item.categoryID,
       description: item.description,
       amount: item.amount,
-      paymentMethod: item.paymentMethod || 'เงินสด',
+      paymentMethod: item.paymentMethod || 'กระเป๋าสตางค์',
       imageUrl: item.imageUrl ?? null,
       slipUrl: item.slipUrl ?? null
     };
@@ -3243,6 +3885,11 @@ export class TrackerComponent implements OnInit {
     if (!hasValidAmount) {
       this.amountError.set(true);
       this.modalError.set('กรุณาระบุจำนวนเงินที่มากกว่า 0 บาท');
+      return;
+    }
+
+    if (this.editingId() === null && this.duplicateCandidate() && !this.duplicateConfirmed()) {
+      this.modalError.set('ตรวจพบรายการซ้ำในวันนี้ กรุณากด "ยืนยันว่าไม่ได้ซ้ำ" ด้านบนก่อนบันทึก');
       return;
     }
 

@@ -24,8 +24,8 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
             <div class="budget-subtitle">แยกยอดเฉพาะทริป ไม่ปนกับงบรายเดือนปกติ</div>
           </div>
 
-          <button type="button" (click)="openCreateTripModal()" class="btn-budget-config inline-icon-row">
-            <lucide-icon name="plus" [size]="15" [strokeWidth]="2" />
+          <button type="button" (click)="openCreateTripModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 14px;font-size:12.5px;">
+            <lucide-icon name="plus" [size]="15" [strokeWidth]="2.4" />
             <span>สร้างทริปใหม่</span>
           </button>
         </div>
@@ -54,29 +54,30 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
       </section>
 
       @if (selectedTrip(); as trip) {
-        <!-- Trip Summary & Settlement -->
-        <section class="couple-card">
-          <div class="couple-section-header" style="margin-bottom: 10px;">
+        <!-- Emerald Trip Banner Card -->
+        <section class="emerald-hero-card" style="margin-bottom: 12px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
             <div>
-              <h3 class="budget-title">{{ trip.name }}</h3>
-              <div class="budget-subtitle">{{ trip.startDate }} ถึง {{ trip.endDate }}</div>
+              <div style="font-size:11.5px;color:#A7F3D0;font-weight:600;display:flex;align-items:center;gap:5px;">
+                <lucide-icon name="map-pin" [size]="13" [strokeWidth]="2.2" />
+                <span>ทริป & อีเวนต์</span>
+              </div>
+              <h3 style="margin:4px 0 2px;font-size:20px;font-weight:800;color:#fff;">{{ trip.name }}</h3>
+              <div style="font-size:12px;color:rgba(209,250,229,0.85);">{{ trip.startDate }} ถึง {{ trip.endDate }}</div>
             </div>
-            <div class="trip-head-actions">
-              <button type="button" (click)="openAddExpenseModal()" class="btn-budget-config inline-icon-row">
-                <lucide-icon name="plus" [size]="14" [strokeWidth]="2" />
-                <span>จดค่าทริป</span>
-              </button>
-            </div>
+            <button type="button" (click)="openAddExpenseModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 13px;font-size:12px;">
+              <lucide-icon name="plus" [size]="14" [strokeWidth]="2.4" />
+              <span>เพิ่มรายการ</span>
+            </button>
           </div>
 
-          <!-- Budget Progress -->
-          <div class="trip-budget-box">
-            <div class="trip-budget-top">
-              <span>ใช้ไปทั้งหมด <strong>{{ tripSummary().totalSpent | number:'1.2-2' }} ฿</strong></span>
-              <span>งบทริป {{ trip.budget | number:'1.2-2' }} ฿</span>
+          <div style="margin-top: 14px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:#ECFDF5;margin-bottom:6px;">
+              <span>ใช้ไป <strong>฿{{ tripSummary().totalSpent | number:'1.0-0' }}</strong></span>
+              <span>งบ ฿{{ trip.budget | number:'1.0-0' }} ({{ tripSummary().pct | number:'1.0-0' }}%)</span>
             </div>
             @if (trip.budget > 0) {
-              <div class="budget-bar-track" style="margin-top: 6px;">
+              <div class="budget-bar-track" style="background:rgba(255,255,255,0.18);">
                 <div
                   class="budget-bar-fill"
                   [class.safe]="tripSummary().pct < 80"
@@ -86,7 +87,28 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
               </div>
             }
           </div>
+        </section>
 
+        <!-- แถบสลับ รายการในทริป / สรุปทริป -->
+        <section class="couple-card">
+          <div class="emerald-type-switch" style="margin-bottom: 12px;" role="tablist">
+            <button
+              type="button"
+              (click)="tripViewMode.set('items')"
+              class="emerald-type-btn"
+              [class.active-income]="tripViewMode() === 'items'">
+              รายการในทริป ({{ trip.expenses.length }})
+            </button>
+            <button
+              type="button"
+              (click)="tripViewMode.set('summary')"
+              class="emerald-type-btn"
+              [class.active-income]="tripViewMode() === 'summary'">
+              สรุปทริป & เคลียร์ยอด
+            </button>
+          </div>
+
+          @if (tripViewMode() === 'summary') {
           <!-- Per-person paid & Settlement -->
           <div class="trip-settlement-box">
             <div class="trip-paid-grid">
@@ -127,10 +149,12 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
               }
             </div>
           </div>
+          }
 
+          @if (tripViewMode() === 'items') {
           <!-- Trip Expenses List -->
           @if (trip.expenses.length > 0) {
-            <div class="iou-list" style="margin-top: 12px;">
+            <div class="iou-list" style="margin-top: 4px;">
               @for (exp of trip.expenses; track exp.id) {
                 <div class="iou-item-row">
                   <div class="iou-item-info">
@@ -152,8 +176,9 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
             </div>
           } @else {
             <div class="budget-empty" style="margin-top: 10px;">
-              ยังไม่มีรายการในทริปนี้ — กด <strong>"จดค่าทริป"</strong> เพื่อเพิ่มรายการแรก
+              ยังไม่มีรายการในทริปนี้ — กด <strong>"+ เพิ่มรายการ"</strong> เพื่อเพิ่มรายการแรก
             </div>
+          }
           }
         </section>
       }
@@ -338,6 +363,7 @@ export class TripLedgerComponent implements OnInit {
 
   trips = signal<TripLedger[]>([]);
   selectedTripId = signal<number | null>(null);
+  tripViewMode = signal<'items' | 'summary'>('items');
   isLoading = signal<boolean>(false);
   isSaving = signal<boolean>(false);
 

@@ -21,8 +21,12 @@ import {
   CategoryScale,
   Chart,
   DoughnutController,
+  Filler,
   Legend,
   LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
   Tooltip
 } from 'chart.js';
 import { Transaction, WeeklyDigest, SpendingRoast, SpendingCoachResponse } from './transaction.model';
@@ -34,6 +38,10 @@ Chart.register(
   ArcElement,
   BarController,
   BarElement,
+  LineController,
+  LineElement,
+  PointElement,
+  Filler,
   CategoryScale,
   LinearScale,
   Tooltip,
@@ -62,7 +70,95 @@ const THAI_MONTHS_SHORT = [
   imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent],
   template: `
     <div class="charts-stack">
-      <!-- แถบปุ่มลัดเครื่องมือ AI (Default = ปิดทั้งหมด เพื่อให้เห็นกราฟและตารางทันที) -->
+      <!-- Modern Emerald Stats Header & 3-Mode Selector -->
+      <section class="emerald-card" style="padding: 14px 16px;">
+        <div class="emerald-card-header" style="margin-bottom: 10px;">
+          <h2 class="emerald-card-title" style="font-size: 18px; margin: 0;">สถิติ</h2>
+          <div class="month-picker-bar compact">
+            <button type="button" (click)="shiftMonth(-1)" class="month-nav-btn" aria-label="เดือนก่อนหน้า">
+              <lucide-icon name="chevron-left" [size]="15" [strokeWidth]="2" />
+            </button>
+            <input
+              type="month"
+              [ngModel]="selectedMonth()"
+              (ngModelChange)="onMonthChange($event)"
+              class="month-input"
+              aria-label="เลือกเดือน"
+            />
+            <button type="button" (click)="shiftMonth(1)" class="month-nav-btn" aria-label="เดือนถัดไป">
+              <lucide-icon name="chevron-right" [size]="15" [strokeWidth]="2" />
+            </button>
+          </div>
+        </div>
+
+        <div class="notif-filter-row" style="margin-bottom: 0;" role="tablist" aria-label="โหมดสถิติ">
+          <button
+            type="button"
+            (click)="statsMode.set('overview')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'overview'">
+            ภาพรวม
+          </button>
+          <button
+            type="button"
+            (click)="statsMode.set('ai')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'ai'">
+            วิเคราะห์ AI
+          </button>
+          <button
+            type="button"
+            (click)="statsMode.set('trends')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'trends'">
+            แนวโน้ม
+          </button>
+        </div>
+      </section>
+
+      @if (statsMode() === 'overview') {
+        <!-- 0. กราฟเส้นเปรียบเทียบ รายรับ vs รายจ่าย ตลอด 30 วัน -->
+        <section class="chart-card">
+          <div class="chart-card-header">
+            <div>
+              <h3 class="chart-title inline-icon-row">
+                <lucide-icon name="trending-up" [size]="17" [strokeWidth]="2" />
+                <span>รายรับ vs รายจ่าย (รายวัน)</span>
+              </h3>
+              <div class="chart-subtitle">{{ selectedMonthLabel() }}</div>
+            </div>
+          </div>
+          <div class="bar-wrap" style="height: 205px;">
+            <canvas #dailyLineCanvas></canvas>
+          </div>
+        </section>
+
+        <!-- AI Insight Quick Card -->
+        <section class="emerald-card" style="background: linear-gradient(135deg, rgba(16,185,129,0.1), rgba(6,40,37,0.06)); border-color: rgba(16,185,129,0.25);">
+          <div style="display:flex;align-items:flex-start;gap:12px;">
+            <div class="notif-icon-circle green" style="background: #10B981; color: #fff;">
+              <lucide-icon name="sparkles" [size]="18" [strokeWidth]="2.2" />
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:13.5px;font-weight:700;margin-bottom:3px;">AI Insight</div>
+              <p style="margin:0;font-size:12.5px;color:#475569;line-height:1.45;">
+                @if (monthlyExpenseBreakdown().items.length > 0) {
+                  คุณใช้จ่ายด้าน <strong>{{ monthlyExpenseBreakdown().items[0].categoryName }}</strong> มากที่สุด ({{ monthlyExpenseBreakdown().items[0].percentage }}%) แนะนำให้ลดลง 15% ในเดือนหน้า
+                } @else {
+                  บันทึกรายการในเดือนนี้เพื่อให้ AI วิเคราะห์จุดประหยัดให้อัตโนมัติ
+                }
+              </p>
+              <button type="button" (click)="statsMode.set('ai'); toggleAiTool('coach')" class="emerald-see-all-btn" style="padding:6px 0 0;">
+                <span>ดูคำแนะนำเพิ่มเติม</span>
+                <lucide-icon name="chevron-right" [size]="14" [strokeWidth]="2.2" />
+              </button>
+            </div>
+          </div>
+        </section>
+      }
+
+      @if (statsMode() === 'ai') {
+      <!-- แถบปุ่มลัดเครื่องมือ AI -->
       <div class="ai-tools-toggle-bar">
         <button
           type="button"
@@ -325,7 +421,9 @@ const THAI_MONTHS_SHORT = [
         }
       </section>
       }
+      }
 
+      @if (statsMode() === 'overview') {
       <!-- 1. กราฟโดนัท: สัดส่วนรายจ่ายตามหมวดหมู่ -->
       <section class="chart-card">
         <div class="chart-card-header">
@@ -388,7 +486,9 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+      }
 
+      @if (statsMode() === 'trends') {
       <!-- 2. กราฟแท่งเปรียบเทียบ: รายรับ vs รายจ่าย ย้อนหลัง 6 เดือน -->
       <section class="chart-card">
         <div class="chart-card-header">
@@ -414,9 +514,12 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+      }
 
       <!-- 3. ไทม์แมชชีนจำลองเงินเก็บ -->
-      <app-wealth-simulator />
+      @if (statsMode() !== 'overview') {
+        <app-wealth-simulator />
+      }
     </div>
 
     @if (showStoryModal()) {
@@ -512,15 +615,18 @@ export class StatsChartsComponent {
   isLoadingCoach = signal<boolean>(false);
   coachResult = signal<SpendingCoachResponse | null>(null);
   coachError = signal<string | null>(null);
-  activeAiTool = signal<'coach' | 'health' | 'roast' | null>(null);
+  statsMode = signal<'overview' | 'ai' | 'trends'>('overview');
+  activeAiTool = signal<'coach' | 'health' | 'roast' | null>('coach');
 
   toggleAiTool(key: 'coach' | 'health' | 'roast') {
     this.activeAiTool.set(this.activeAiTool() === key ? null : key);
   }
 
+  private dailyLineCanvas = viewChild<ElementRef<HTMLCanvasElement>>('dailyLineCanvas');
   private doughnutCanvas = viewChild<ElementRef<HTMLCanvasElement>>('doughnutCanvas');
   private barCanvas = viewChild<ElementRef<HTMLCanvasElement>>('barCanvas');
 
+  private dailyLineChart: Chart<'line'> | null = null;
   private doughnutChart: Chart<'doughnut'> | null = null;
   private barChart: Chart<'bar'> | null = null;
 
@@ -835,7 +941,94 @@ export class StatsChartsComponent {
       });
     });
 
+    effect(() => {
+      const canvasRef = this.dailyLineCanvas();
+      const monthPrefix = this.selectedMonth();
+      const txs = this.transactions();
+
+      if (this.dailyLineChart) {
+        this.dailyLineChart.destroy();
+        this.dailyLineChart = null;
+      }
+
+      if (!canvasRef) return;
+
+      const [yrStr, moStr] = monthPrefix.split('-');
+      const yr = Number(yrStr) || new Date().getFullYear();
+      const mo = Number(moStr) || (new Date().getMonth() + 1);
+      const daysInMonth = new Date(yr, mo, 0).getDate();
+      const labels = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
+      const incByDay = new Array<number>(daysInMonth).fill(0);
+      const expByDay = new Array<number>(daysInMonth).fill(0);
+
+      for (const t of txs) {
+        if (!(t.transDate || '').startsWith(monthPrefix)) continue;
+        const day = Number((t.transDate || '').slice(8, 10));
+        if (day >= 1 && day <= daysInMonth) {
+          if (t.transType === 'INCOME') incByDay[day - 1] += t.amount;
+          else expByDay[day - 1] += t.amount;
+        }
+      }
+
+      this.dailyLineChart = new Chart(canvasRef.nativeElement, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'รายรับ',
+              data: incByDay,
+              borderColor: '#10B981',
+              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              fill: true,
+              tension: 0.38,
+              pointRadius: 2,
+              borderWidth: 2.5
+            },
+            {
+              label: 'รายจ่าย',
+              data: expByDay,
+              borderColor: '#EF4444',
+              backgroundColor: 'rgba(239, 68, 68, 0.1)',
+              fill: true,
+              tension: 0.38,
+              pointRadius: 2,
+              borderWidth: 2.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'end',
+              labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 10, font: { size: 10 }, color: '#64748B' } },
+            y: {
+              beginAtZero: true,
+              grid: { color: 'rgba(148, 163, 184, 0.15)' },
+              ticks: {
+                font: { size: 10 },
+                color: '#64748B',
+                callback: (val) => {
+                  const n = Number(val);
+                  return n >= 1000 ? `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k` : `${n}`;
+                }
+              }
+            }
+          }
+        }
+      });
+    });
+
     this.destroyRef.onDestroy(() => {
+      this.dailyLineChart?.destroy();
       this.doughnutChart?.destroy();
       this.barChart?.destroy();
     });

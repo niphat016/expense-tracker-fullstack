@@ -26,4 +26,16 @@ namespace ExpenseTrackerAPI.Models
         public string Username { get; set; } = string.Empty;
         public int UserId { get; set; }
     }
+
+    public class ChangePasswordRequest
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+    }
+
+    public class UpdateProfileRequest
+    {
+        public string Username { get; set; } = string.Empty;
+        public string? DisplayName { get; set; }
+    }
 }

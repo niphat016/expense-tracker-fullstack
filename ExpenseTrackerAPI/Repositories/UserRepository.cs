@@ -40,6 +40,66 @@ namespace ExpenseTrackerAPI.Repositories
             return null;
         }
 
+        public async Task<UserEntity?> GetByIdAsync(int userId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                SELECT UserID, Username, PasswordHash, CreatedAt
+                FROM dbo.T_User
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new UserEntity
+                {
+                    UserID = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    PasswordHash = reader.GetString(2),
+                    CreatedAt = reader.GetDateTime(3)
+                };
+            }
+
+            return null;
+        }
+
+        public async Task UpdatePasswordHashAsync(int userId, string passwordHash)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                UPDATE dbo.T_User
+                SET PasswordHash = @PasswordHash
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            cmd.Parameters.AddWithValue("@PasswordHash", passwordHash);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task UpdateUsernameAsync(int userId, string username)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                UPDATE dbo.T_User
+                SET Username = @Username
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            cmd.Parameters.AddWithValue("@Username", username);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
         public async Task<int> CreateUserAsync(string username, string passwordHash)
         {
             using var conn = new SqlConnection(_connectionString);

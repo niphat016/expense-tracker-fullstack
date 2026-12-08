@@ -6,5 +6,7 @@ namespace ExpenseTrackerAPI.Services
     {
         Task<AuthResponseDto> RegisterAsync(RegisterRequest req);
         Task<AuthResponseDto> LoginAsync(LoginRequest req);
+        Task ChangePasswordAsync(int userId, ChangePasswordRequest req);
+        Task<AuthResponseDto> UpdateProfileAsync(int userId, UpdateProfileRequest req);
     }
 }

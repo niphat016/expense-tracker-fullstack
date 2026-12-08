@@ -18,6 +18,31 @@ namespace ExpenseTrackerAPI.Controllers
             _maxMB = configuration.GetValue<double?>("Database:MaxMB") ?? 1024.0;
         }
 
+        [AllowAnonymous]
+        [HttpGet("/api/health")]
+        public IActionResult HealthCheck()
+        {
+            return Ok(new { status = "ok", timestamp = DateTime.UtcNow });
+        }
+
+        [HttpDelete("/api/transactions/all")]
+        public async Task<IActionResult> ClearAllUserTransactions()
+        {
+            var claim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(claim, out var userId) || userId <= 0)
+            {
+                return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งาน" });
+            }
+
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            const string sql = @"DELETE FROM dbo.T_Transaction WHERE UserID = @UserID;";
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            var deleted = await cmd.ExecuteNonQueryAsync();
+            return Ok(new { deleted });
+        }
+
         [HttpGet("db-stats")]
         public async Task<IActionResult> GetDbStats()
         {

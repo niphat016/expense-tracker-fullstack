@@ -6,6 +6,7 @@ namespace ExpenseTrackerAPI.Repositories
     {
         Task<CoupleStatusDto> GetOrCreateStatusAsync(int userId);
         Task<CoupleStatusDto> JoinByInviteCodeAsync(int userId, string inviteCode);
+        Task UnlinkAsync(int userId);
         Task<CoupleIouSummaryDto> GetIousAsync(int userId);
         Task CreateIouAsync(int userId, CreateIouRequest req);
         Task SettleAllIousAsync(int userId);

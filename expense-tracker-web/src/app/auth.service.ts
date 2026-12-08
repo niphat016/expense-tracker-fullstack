@@ -36,6 +36,19 @@ export class AuthService {
       .pipe(tap(res => this.saveSession(res)));
   }
 
+  changePassword(currentPassword: string, newPassword: string): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${this.authUrl}/change-password`, {
+      currentPassword,
+      newPassword
+    });
+  }
+
+  updateProfile(username: string): Observable<AuthResponse> {
+    return this.http
+      .put<AuthResponse>(`${this.authUrl}/profile`, { username, displayName: username })
+      .pipe(tap(res => this.saveSession(res)));
+  }
+
   logout(): void {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USERNAME_KEY);

@@ -26,6 +26,42 @@ import { CoupleComponent } from './couple.component';
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
 
+    <!-- App Lock 4-Digit PIN Overlay -->
+    @if (isPinLocked()) {
+      <div class="fullscreen-search-modal fixed inset-0 z-[1200] flex flex-col" style="align-items:center;justify-content:center;padding:24px;">
+        <div style="width:100%;max-width:320px;text-align:center;">
+          <div class="more-hub-icon" style="width:56px;height:56px;margin:0 auto 14px;border-radius:18px;">
+            <lucide-icon name="lock" [size]="26" [strokeWidth]="2.2" />
+          </div>
+          <h2 style="margin:0 0 6px;font-size:20px;font-weight:800;">ปลดล็อกด้วยรหัส PIN</h2>
+          <p style="margin:0 0 18px;font-size:12.5px;color:#64748B;">กรอกรหัส PIN 4 หลักเพื่อเข้าใช้งาน Spendly</p>
+
+          <div style="display:flex;justify-content:center;gap:14px;margin-bottom:14px;">
+            @for (i of [0, 1, 2, 3]; track i) {
+              <span
+                style="width:16px;height:16px;border-radius:999px;border:2px solid #10B981;transition:all 0.15s;"
+                [style.background]="pinEntry().length > i ? '#10B981' : 'transparent'"></span>
+            }
+          </div>
+
+          @if (pinError()) {
+            <div style="color:#EF4444;font-size:12.5px;font-weight:600;margin-bottom:10px;">{{ pinError() }}</div>
+          }
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:260px;margin:0 auto;">
+            @for (d of ['1','2','3','4','5','6','7','8','9']; track d) {
+              <button type="button" (click)="tapPinDigit(d)" class="emerald-card" style="margin:0;padding:14px 0;font-size:20px;font-weight:700;cursor:pointer;text-align:center;">{{ d }}</button>
+            }
+            <div></div>
+            <button type="button" (click)="tapPinDigit('0')" class="emerald-card" style="margin:0;padding:14px 0;font-size:20px;font-weight:700;cursor:pointer;text-align:center;">0</button>
+            <button type="button" (click)="backspacePinDigit()" class="emerald-card" style="margin:0;padding:14px 0;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+              <lucide-icon name="arrow-left" [size]="18" [strokeWidth]="2.2" />
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <div
       class="bank-shell"
       (touchstart)="onPullStart($event)"
@@ -509,15 +545,31 @@ import { CoupleComponent } from './couple.component';
               aria-hidden="true"></div>
             <div class="balance-header-row">
               <div class="balance-caption">ยอดเงินคงเหลือสุทธิ (Net Balance)</div>
-              <button
-                type="button"
-                (click)="replayLastWalletAnimation()"
-                class="balance-wallet-btn"
-                title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
-                <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
-              </button>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button
+                  type="button"
+                  (click)="toggleStealthMode()"
+                  class="balance-wallet-btn"
+                  [title]="privacyHideAmounts() ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน (Stealth Mode)'"
+                  aria-label="ซ่อนหรือแสดงยอดเงิน">
+                  <lucide-icon [name]="privacyHideAmounts() ? 'eye-off' : 'eye'" [size]="16" [strokeWidth]="2" />
+                </button>
+                <button
+                  type="button"
+                  (click)="replayLastWalletAnimation()"
+                  class="balance-wallet-btn"
+                  title="แตะเพื่อดูอนิเมชั่นกระเป๋าตังค์">
+                  <lucide-icon name="wallet" [size]="17" [strokeWidth]="2" />
+                </button>
+              </div>
             </div>
-            <div class="balance-main spendly-total-num">฿{{ displayedSummary().netBalance | number:'1.2-2' }}</div>
+            <div class="balance-main spendly-total-num">
+              @if (privacyHideAmounts()) {
+                ฿ ••••••
+              } @else {
+                ฿{{ displayedSummary().netBalance | number:'1.2-2' }}
+              }
+            </div>
 
             <div class="emerald-delta-pill" [class.negative]="monthOverMonthDelta() < 0">
               <lucide-icon [name]="monthOverMonthDelta() >= 0 ? 'arrow-up-right' : 'arrow-down-right'" [size]="13" [strokeWidth]="2.4" />
@@ -530,14 +582,14 @@ import { CoupleComponent } from './couple.component';
                   <lucide-icon name="arrow-down-left" [size]="13" [strokeWidth]="2.4" />
                   <span>รายรับรวม</span>
                 </div>
-                <div class="emerald-hero-subval income">+฿{{ displayedSummary().totalIncome | number:'1.2-2' }}</div>
+                <div class="emerald-hero-subval income">{{ privacyHideAmounts() ? '+฿ •••••' : '+฿' + (displayedSummary().totalIncome | number:'1.2-2') }}</div>
               </div>
               <div class="emerald-hero-subcard">
                 <div class="emerald-hero-sublabel">
                   <lucide-icon name="arrow-up-right" [size]="13" [strokeWidth]="2.4" />
                   <span>รายจ่ายรวม</span>
                 </div>
-                <div class="emerald-hero-subval expense">-฿{{ displayedSummary().totalExpense | number:'1.2-2' }}</div>
+                <div class="emerald-hero-subval expense">{{ privacyHideAmounts() ? '-฿ •••••' : '-฿' + (displayedSummary().totalExpense | number:'1.2-2') }}</div>
               </div>
             </div>
           </section>
@@ -1091,21 +1143,21 @@ import { CoupleComponent } from './couple.component';
           <!-- ส่วนล่างสุด: ข้อมูลแอป & ออกจากระบบ -->
           <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">ข้อมูลบัญชีและระบบ</div>
           <div class="settings-menu-list">
-            <button type="button" (click)="openSettingsInfo('security')" class="settings-menu-row">
+            <button type="button" (click)="openSecurityView()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
                 <span>บัญชีและความปลอดภัย</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="openSettingsInfo('privacy')" class="settings-menu-row">
+            <button type="button" (click)="moreView.set('privacy')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="lock" [size]="17" [strokeWidth]="2" /></span>
                 <span>ความเป็นส่วนตัว</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="openSettingsInfo('about')" class="settings-menu-row">
+            <button type="button" (click)="openAboutDiagnostics()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="info" [size]="17" [strokeWidth]="2" /></span>
                 <span>เกี่ยวกับแอป (v2.0 • {{ signalrService.connected() ? 'เชื่อมต่อเซิร์ฟเวอร์ปกติ' : 'โหมดมาตรฐาน' }})</span>
@@ -1279,8 +1331,210 @@ import { CoupleComponent } from './couple.component';
             }
           </div>
         }
+
+        <!-- Subpage: บัญชีและความปลอดภัย -->
+        @if (moreView() === 'security') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">บัญชีและความปลอดภัย</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header"><span class="emerald-card-title">แก้ไขข้อมูลโปรไฟล์</span></div>
+            <div class="sheet-field" style="margin-bottom: 10px;">
+              <label>ชื่อผู้ใช้ที่แสดง</label>
+              <div style="display:flex;gap:8px;">
+                <input type="text" [(ngModel)]="profileNameInput" placeholder="ชื่อผู้ใช้" class="form-control" />
+                <button type="button" (click)="saveProfileName()" [disabled]="isSavingProfile()" class="emerald-primary-pill-btn" style="width:auto;padding:0 16px;">
+                  {{ isSavingProfile() ? 'กำลังบันทึก...' : 'บันทึก' }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">เปลี่ยนรหัสผ่าน</span>
+              <button type="button" (click)="showPwdFields.set(!showPwdFields())" class="emerald-see-all-btn">
+                <lucide-icon [name]="showPwdFields() ? 'eye-off' : 'eye'" [size]="15" [strokeWidth]="2" />
+                <span>{{ showPwdFields() ? 'ซ่อน' : 'แสดง' }}</span>
+              </button>
+            </div>
+            <div class="sheet-form" style="gap: 10px;">
+              <div class="sheet-field">
+                <label>รหัสผ่านปัจจุบัน</label>
+                <input [type]="showPwdFields() ? 'text' : 'password'" [(ngModel)]="currentPwdInput" placeholder="••••••••" class="form-control" />
+              </div>
+              <div class="sheet-field">
+                <label>รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label>
+                <input [type]="showPwdFields() ? 'text' : 'password'" [(ngModel)]="newPwdInput" placeholder="••••••••" class="form-control" />
+              </div>
+              <div class="sheet-field">
+                <label>ยืนยันรหัสผ่านใหม่</label>
+                <input [type]="showPwdFields() ? 'text' : 'password'" [(ngModel)]="confirmPwdInput" placeholder="••••••••" class="form-control" />
+              </div>
+              @if (pwdFeedback(); as fb) {
+                <div class="slip-status" [class.error]="fb.isError" [class.success]="!fb.isError" style="margin:0;">{{ fb.message }}</div>
+              }
+              <button type="button" (click)="submitChangePassword()" [disabled]="isChangingPwd()" class="emerald-primary-pill-btn">
+                {{ isChangingPwd() ? 'กำลังเปลี่ยนรหัสผ่าน...' : 'บันทึกรหัสผ่านใหม่' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">ล็อกแอปด้วยรหัส PIN 4 หลัก</span>
+              <span class="emerald-total-pill">{{ appPinCode() ? 'เปิดใช้งานอยู่' : 'ปิดอยู่' }}</span>
+            </div>
+            <div class="sheet-form" style="gap: 10px;">
+              <div class="sheet-field">
+                <label>ตั้งรหัส PIN 4 หลัก (เก็บในเครื่อง)</label>
+                <div style="display:flex;gap:8px;">
+                  <input type="tel" maxlength="4" [(ngModel)]="pinSetupInput" placeholder="เช่น 1234" class="form-control" />
+                  <button type="button" (click)="saveAppPin()" class="emerald-primary-pill-btn" style="width:auto;padding:0 16px;">เปิดใช้ PIN</button>
+                </div>
+              </div>
+              @if (appPinCode()) {
+                <button type="button" (click)="disableAppPin()" class="btn btn-secondary">ปิดการใช้งาน App Lock PIN</button>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Subpage: ความเป็นส่วนตัว & ข้อมูล -->
+        @if (moreView() === 'privacy') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">ความเป็นส่วนตัว &amp; ข้อมูล</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header"><span class="emerald-card-title">โหมดความเป็นส่วนตัว (Stealth Mode)</span></div>
+            <label class="couple-split-checkbox" style="justify-content:space-between;">
+              <span>ซ่อนตัวเลขยอดเงินบนหน้าหลัก (฿ ••••••)</span>
+              <input type="checkbox" [ngModel]="privacyHideAmounts()" (ngModelChange)="setStealthMode($event)" />
+            </label>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header"><span class="emerald-card-title">จัดการการเชื่อมต่อคู่รัก</span></div>
+            @if (coupleStatus()?.isLinked) {
+              <p style="margin:0 0 12px;font-size:13px;color:#64748B;">
+                กำลังเชื่อมต่อกับบัญชี: <strong>{{ coupleStatus()!.partnerUsername }}</strong>
+              </p>
+              <button type="button" (click)="showUnlinkConfirmModal.set(true)" class="settings-logout-btn">
+                ยกเลิกการเชื่อมต่อบัญชีคู่รัก
+              </button>
+            } @else {
+              <p style="margin:0;font-size:13px;color:#64748B;">ยังไม่ได้เชื่อมต่อกับบัญชีคู่รัก</p>
+            }
+          </div>
+
+          <div class="emerald-card" style="border-color: rgba(239,68,68,0.3);">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title" style="color:#DC2626;">โซนอันตราย (Danger Zone)</span>
+            </div>
+            <p style="margin:0 0 12px;font-size:12.5px;color:#64748B;">
+              การล้างข้อมูลธุรกรรมจะลบรายการรายรับ-รายจ่ายทั้งหมดในบัญชีนี้อย่างถาวร
+            </p>
+            <button type="button" (click)="clearConfirmInput = ''; showClearDataModal.set(true)" class="settings-logout-btn">
+              <lucide-icon name="trash-2" [size]="16" [strokeWidth]="2.2" />
+              <span>ล้างข้อมูลธุรกรรมทั้งหมดในบัญชี</span>
+            </button>
+          </div>
+        }
+
+        <!-- Subpage: เกี่ยวกับแอป & สถานะระบบ -->
+        @if (moreView() === 'about') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">เกี่ยวกับแอป &amp; สถานะระบบ</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            <div style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;">
+                <span style="color:#64748B;">เวอร์ชันแอป</span>
+                <strong>Spendly Emerald v2.0</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;">
+                <span style="color:#64748B;">สถานะ Backend API</span>
+                <strong [style.color]="apiHealthStatus().ok ? '#10B981' : '#EF4444'">{{ apiHealthStatus().text }}</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;">
+                <span style="color:#64748B;">จำนวนรายการธุรกรรม</span>
+                <strong>{{ transactions().length | number:'1.0-0' }} รายการ</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;">
+                <span style="color:#64748B;">SignalR Live Sync</span>
+                <strong>{{ signalrService.connected() ? 'เชื่อมต่อปกติ' : 'ไม่ได้เชื่อมต่อ' }}</strong>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+              <button type="button" (click)="pingBackendHealth()" class="btn btn-secondary inline-icon-row justify-center">
+                <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" />
+                <span>ทดสอบความเร็วเซิร์ฟเวอร์อีกครั้ง</span>
+              </button>
+              <button type="button" (click)="clearAppCacheAndReload()" class="emerald-primary-pill-btn">
+                <lucide-icon name="zap" [size]="16" [strokeWidth]="2.2" />
+                <span>ล้างแคชแอปและโหลดเวอร์ชันล่าสุด</span>
+              </button>
+            </div>
+          </div>
+        }
       }
     </div>
+
+    <!-- Modal ยืนยันยกเลิกเชื่อมต่อคู่รัก -->
+    @if (showUnlinkConfirmModal()) {
+      <div class="sheet-backdrop" style="z-index: 1050;" (click)="showUnlinkConfirmModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 style="color:#DC2626;">ยืนยันยกเลิกการเชื่อมต่อคู่รัก</h3>
+            <button type="button" (click)="showUnlinkConfirmModal.set(false)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+          </div>
+          <p style="margin:0 0 14px;font-size:13px;">ต้องการยกเลิกการเชื่อมต่อกับ <strong>{{ coupleStatus()?.partnerUsername }}</strong> ใช่หรือไม่?</p>
+          <div class="sheet-actions">
+            <button type="button" (click)="showUnlinkConfirmModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="confirmUnlinkCouple()" class="settings-logout-btn" style="flex:1;">ยืนยันยกเลิกเชื่อมต่อ</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal ยืนยันล้างข้อมูลธุรกรรมทั้งหมด -->
+    @if (showClearDataModal()) {
+      <div class="sheet-backdrop" style="z-index: 1050;" (click)="showClearDataModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 style="color:#DC2626;">ล้างข้อมูลธุรกรรมทั้งหมด</h3>
+            <button type="button" (click)="showClearDataModal.set(false)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+          </div>
+          <p style="margin:0 0 10px;font-size:13px;">พิมพ์คำว่า <strong>ยืนยัน</strong> เพื่อยืนยันการลบธุรกรรมทั้งหมดในบัญชี</p>
+          <input type="text" [(ngModel)]="clearConfirmInput" placeholder="พิมพ์คำว่า ยืนยัน" class="form-control" style="margin-bottom:12px;" />
+          <div class="sheet-actions">
+            <button type="button" (click)="showClearDataModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="confirmClearAllTransactions()" [disabled]="clearConfirmInput.trim() !== 'ยืนยัน'" class="settings-logout-btn" style="flex:1;">ลบข้อมูลทั้งหมด</button>
+          </div>
+        </div>
+      </div>
+    }
 
     <!-- Modal สำรองข้อมูลและกู้คืน -->
     @if (showBackupModal()) {
@@ -2046,7 +2300,28 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup'>('menu');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about'>('menu');
+  appPinCode = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('spendly_app_pin') : null);
+  isPinLocked = signal<boolean>(typeof localStorage !== 'undefined' && !!(localStorage.getItem('spendly_app_pin') || '').match(/^\d{4}$/));
+  pinEntry = signal<string>('');
+  pinError = signal<string | null>(null);
+  pinSetupInput = '';
+
+  privacyHideAmounts = signal<boolean>(typeof localStorage !== 'undefined' && localStorage.getItem('spendly_stealth_mode') === '1');
+  showUnlinkConfirmModal = signal<boolean>(false);
+  showClearDataModal = signal<boolean>(false);
+  clearConfirmInput = '';
+
+  profileNameInput = '';
+  isSavingProfile = signal<boolean>(false);
+  showPwdFields = signal<boolean>(false);
+  currentPwdInput = '';
+  newPwdInput = '';
+  confirmPwdInput = '';
+  isChangingPwd = signal<boolean>(false);
+  pwdFeedback = signal<{ message: string; isError: boolean } | null>(null);
+
+  apiHealthStatus = signal<{ ok: boolean; text: string }>({ ok: true, text: 'พร้อมตรวจสอบ' });
   partnerInviteInput = '';
   isJoiningCouple = signal<boolean>(false);
   localSnapshots = signal<Array<{ createdAt: string; count: number; transactions: Transaction[] }>>([]);
@@ -3333,6 +3608,171 @@ export class TrackerComponent implements OnInit {
     const merged = Array.from(new Set([...this.readNotificationIds(), ...allIds]));
     this.persistReadNotificationIds(merged);
     this.isNotificationOpen.set(true);
+  }
+
+  tapPinDigit(d: string) {
+    if (this.pinEntry().length >= 4) return;
+    const next = this.pinEntry() + d;
+    this.pinEntry.set(next);
+    this.pinError.set(null);
+    if (next.length === 4) {
+      if (next === this.appPinCode()) {
+        this.isPinLocked.set(false);
+        this.pinEntry.set('');
+      } else {
+        this.pinError.set('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
+        this.pinEntry.set('');
+      }
+    }
+  }
+
+  backspacePinDigit() {
+    this.pinEntry.set(this.pinEntry().slice(0, -1));
+    this.pinError.set(null);
+  }
+
+  saveAppPin() {
+    const digits = (this.pinSetupInput || '').trim();
+    if (!/^\d{4}$/.test(digits)) {
+      this.toastService.show('กรุณากรอกรหัส PIN ตัวเลข 4 หลัก', 'info');
+      return;
+    }
+    if (typeof localStorage !== 'undefined') localStorage.setItem('spendly_app_pin', digits);
+    this.appPinCode.set(digits);
+    this.pinSetupInput = '';
+    this.toastService.show('เปิดใช้งาน App Lock PIN 4 หลักแล้ว', 'success');
+  }
+
+  disableAppPin() {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem('spendly_app_pin');
+    this.appPinCode.set(null);
+    this.isPinLocked.set(false);
+    this.toastService.show('ปิดการใช้งาน App Lock PIN แล้ว', 'info');
+  }
+
+  toggleStealthMode() {
+    this.setStealthMode(!this.privacyHideAmounts());
+  }
+
+  setStealthMode(enabled: boolean) {
+    this.privacyHideAmounts.set(enabled);
+    if (typeof localStorage !== 'undefined') localStorage.setItem('spendly_stealth_mode', enabled ? '1' : '0');
+  }
+
+  openSecurityView() {
+    this.profileNameInput = this.authService.currentUsername() || '';
+    this.pwdFeedback.set(null);
+    this.currentPwdInput = '';
+    this.newPwdInput = '';
+    this.confirmPwdInput = '';
+    this.moreView.set('security');
+  }
+
+  saveProfileName() {
+    const name = this.profileNameInput.trim();
+    if (name.length < 3 || this.isSavingProfile()) {
+      this.toastService.show('ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร', 'info');
+      return;
+    }
+    this.isSavingProfile.set(true);
+    this.authService.updateProfile(name).subscribe({
+      next: () => {
+        this.isSavingProfile.set(false);
+        this.toastService.show('อัปเดตชื่อผู้ใช้เรียบร้อยแล้ว', 'success');
+      },
+      error: (err) => {
+        this.isSavingProfile.set(false);
+        this.toastService.show(err?.error?.message || 'ไม่สามารถอัปเดตชื่อผู้ใช้ได้', 'info');
+      }
+    });
+  }
+
+  submitChangePassword() {
+    this.pwdFeedback.set(null);
+    if (!this.currentPwdInput || this.newPwdInput.length < 6) {
+      this.pwdFeedback.set({ message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร', isError: true });
+      return;
+    }
+    if (this.newPwdInput !== this.confirmPwdInput) {
+      this.pwdFeedback.set({ message: 'รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน', isError: true });
+      return;
+    }
+    this.isChangingPwd.set(true);
+    this.authService.changePassword(this.currentPwdInput, this.newPwdInput).subscribe({
+      next: (res) => {
+        this.isChangingPwd.set(false);
+        this.currentPwdInput = '';
+        this.newPwdInput = '';
+        this.confirmPwdInput = '';
+        this.pwdFeedback.set({ message: res?.message || 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว', isError: false });
+      },
+      error: (err) => {
+        this.isChangingPwd.set(false);
+        this.pwdFeedback.set({ message: err?.error?.message || 'รหัสผ่านปัจจุบันไม่ถูกต้อง', isError: true });
+      }
+    });
+  }
+
+  confirmUnlinkCouple() {
+    this.transactionService.unlinkCouple().subscribe({
+      next: (status) => {
+        this.coupleStatus.set(status);
+        this.showUnlinkConfirmModal.set(false);
+        this.toastService.show('ยกเลิกการเชื่อมต่อบัญชีคู่รักแล้ว', 'info');
+      },
+      error: () => this.toastService.show('ไม่สามารถยกเลิกการเชื่อมต่อได้', 'info')
+    });
+  }
+
+  confirmClearAllTransactions() {
+    if (this.clearConfirmInput.trim() !== 'ยืนยัน') return;
+    this.transactionService.clearAllTransactions().subscribe({
+      next: () => {
+        this.showClearDataModal.set(false);
+        this.clearConfirmInput = '';
+        this.loadData();
+        this.loadSummary();
+        this.toastService.show('ล้างข้อมูลธุรกรรมทั้งหมดในบัญชีแล้ว', 'info');
+      },
+      error: () => this.toastService.show('ไม่สามารถล้างข้อมูลได้', 'info')
+    });
+  }
+
+  openAboutDiagnostics() {
+    this.moreView.set('about');
+    this.pingBackendHealth();
+  }
+
+  pingBackendHealth() {
+    const start = performance.now();
+    this.apiHealthStatus.set({ ok: true, text: 'กำลังทดสอบ...' });
+    this.transactionService.pingHealth().subscribe({
+      next: () => {
+        const ms = Math.max(1, Math.round(performance.now() - start));
+        this.apiHealthStatus.set({ ok: true, text: `เชื่อมต่อปกติ • ${ms} ms` });
+      },
+      error: () => {
+        this.apiHealthStatus.set({ ok: false, text: 'ไม่สามารถติดต่อเซิร์ฟเวอร์' });
+      }
+    });
+  }
+
+  async clearAppCacheAndReload() {
+    try {
+      if (typeof caches !== 'undefined') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
+    } catch {
+      // Ignore cache API errors
+    }
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   }
 
   copyInviteCode() {

@@ -72,6 +72,55 @@ namespace ExpenseTrackerAPI.Services
             };
         }
 
+        public async Task ChangePasswordAsync(int userId, ChangePasswordRequest req)
+        {
+            var currentPassword = req?.CurrentPassword ?? string.Empty;
+            var newPassword = req?.NewPassword ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(currentPassword) || newPassword.Length < 6)
+                throw new ArgumentException("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user == null)
+                throw new ArgumentException("ไม่พบข้อมูลผู้ใช้งาน");
+
+            var verifyResult = _passwordHasher.VerifyHashedPassword(new object(), user.PasswordHash, currentPassword);
+            if (verifyResult == PasswordVerificationResult.Failed)
+                throw new ArgumentException("รหัสผ่านปัจจุบันไม่ถูกต้อง");
+
+            var newHash = _passwordHasher.HashPassword(new object(), newPassword);
+            await _userRepository.UpdatePasswordHashAsync(userId, newHash);
+        }
+
+        public async Task<AuthResponseDto> UpdateProfileAsync(int userId, UpdateProfileRequest req)
+        {
+            var rawName = !string.IsNullOrWhiteSpace(req?.DisplayName) ? req.DisplayName : req?.Username;
+            var newUsername = rawName?.Trim() ?? string.Empty;
+
+            if (newUsername.Length < 3)
+                throw new ArgumentException("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
+
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user == null)
+                throw new ArgumentException("ไม่พบข้อมูลผู้ใช้งาน");
+
+            if (!string.Equals(user.Username, newUsername, StringComparison.OrdinalIgnoreCase))
+            {
+                var existing = await _userRepository.GetByUsernameAsync(newUsername);
+                if (existing != null && existing.UserID != userId)
+                    throw new ArgumentException("ชื่อผู้ใช้นี้ถูกใช้งานแล้ว กรุณาใช้ชื่ออื่น");
+            }
+
+            await _userRepository.UpdateUsernameAsync(userId, newUsername);
+            var token = GenerateJwtToken(userId, newUsername);
+            return new AuthResponseDto
+            {
+                Token = token,
+                Username = newUsername,
+                UserId = userId
+            };
+        }
+
         private string GenerateJwtToken(int userId, string username)
         {
             var jwtKey = _configuration["Jwt:Key"]

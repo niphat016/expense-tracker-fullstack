@@ -74,6 +74,15 @@ namespace ExpenseTrackerAPI.Controllers
             }
         }
 
+        [HttpPost("unlink")]
+        public async Task<IActionResult> Unlink()
+        {
+            var userId = GetCurrentUserId();
+            await _coupleRepository.UnlinkAsync(userId);
+            var status = await _coupleRepository.GetOrCreateStatusAsync(userId);
+            return Ok(status);
+        }
+
         [HttpGet("ious")]
         public async Task<IActionResult> GetIous()
         {

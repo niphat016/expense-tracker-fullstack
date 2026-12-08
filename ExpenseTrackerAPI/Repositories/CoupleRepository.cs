@@ -524,5 +524,20 @@ namespace ExpenseTrackerAPI.Repositories
             cmd.Parameters.AddWithValue("@CoupleID", (object?)coupleId ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
         }
+
+        public async Task UnlinkAsync(int userId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                UPDATE dbo.T_CoupleLink
+                SET User2ID = NULL
+                WHERE User1ID = @UserID OR User2ID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 }

@@ -178,6 +178,18 @@ export class TransactionService {
         return this.http.post<CoupleStatus>(`${this.baseUrl}/couple/join`, { inviteCode });
     }
 
+    unlinkCouple(): Observable<CoupleStatus> {
+        return this.http.post<CoupleStatus>(`${this.baseUrl}/couple/unlink`, {});
+    }
+
+    clearAllTransactions(): Observable<{ deleted: number }> {
+        return this.http.delete<{ deleted: number }>(`${this.baseUrl}/transactions/all`);
+    }
+
+    pingHealth(): Observable<{ status: string; timestamp: string }> {
+        return this.http.get<{ status: string; timestamp: string }>(`${this.baseUrl}/health`);
+    }
+
     getCoupleIous(): Observable<CoupleIouSummary> {
         return this.http.get<CoupleIouSummary>(`${this.baseUrl}/couple/ious`);
     }

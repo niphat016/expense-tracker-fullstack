@@ -69,5 +69,47 @@ namespace ExpenseTrackerAPI.Controllers
             await _userRepository.UpdatePromptPayIdAsync(userId, valueToSave);
             return Ok(new { promptPayId = valueToSave });
         }
+
+        [Authorize]
+        [HttpPost("change-password")]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdClaim, out var userId) || userId <= 0)
+            {
+                return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งานใน Token" });
+            }
+
+            try
+            {
+                await _authService.ChangePasswordAsync(userId, req);
+                return Ok(new { message = "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว" });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPut("profile")]
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest req)
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdClaim, out var userId) || userId <= 0)
+            {
+                return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งานใน Token" });
+            }
+
+            try
+            {
+                var updated = await _authService.UpdateProfileAsync(userId, req);
+                return Ok(updated);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
     }
 }

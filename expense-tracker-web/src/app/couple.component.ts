@@ -11,6 +11,7 @@ import { launchConfetti } from './confetti.util';
 import { BankVaultComponent } from './bank-vault.component';
 import { TripLedgerComponent } from './trip-ledger.component';
 import { SavingsGoalsComponent } from './savings-goals.component';
+import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
 import {
   generatePromptPayQR,
   maskPromptPayId,
@@ -22,7 +23,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
 @Component({
   selector: 'app-couple',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent, TripLedgerComponent, SavingsGoalsComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent, TripLedgerComponent, SavingsGoalsComponent, ThaiCalendarPickerComponent],
   template: `
     <div class="couple-stack">
       <!-- Mode Switcher: ตู้เซฟรวม / เป้าหมายการออม (Goals) / ทริป & อีเวนต์ -->
@@ -521,7 +522,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
 
             <div class="sheet-field">
               <label>วันที่</label>
-              <input type="date" [(ngModel)]="iouDate" class="form-control" />
+              <app-thai-calendar-picker mode="single" [startDate]="iouDate" (startDateChange)="iouDate = $event" />
             </div>
 
             @if (sheetError()) {

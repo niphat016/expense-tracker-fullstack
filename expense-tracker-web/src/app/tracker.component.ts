@@ -17,11 +17,12 @@ import { CashFlightOverlayComponent } from './cash-flight-overlay.component';
 import { SplitBillModalComponent, SplitSavePayload } from './split-bill-modal.component';
 import { CategoryIconPipe } from './category-icon.pipe';
 import { CoupleComponent } from './couple.component';
+import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent],
   template: `
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
@@ -1022,9 +1023,15 @@ import { CoupleComponent } from './couple.component';
               <option value="บัตรเครดิต">บัตรเครดิต</option>
             </select>
 
-            <div class="date-pair">
-              <input type="date" [ngModel]="filterStartDate()" (ngModelChange)="filterStartDate.set($event); bumpListAnim()" title="วันที่เริ่มต้น" class="form-control">
-              <input type="date" [ngModel]="filterEndDate()" (ngModelChange)="filterEndDate.set($event); bumpListAnim()" title="วันที่สิ้นสุด" class="form-control">
+            <div>
+              <app-thai-calendar-picker
+                mode="range"
+                [startDate]="filterStartDate()"
+                [endDate]="filterEndDate()"
+                [allowClear]="true"
+                placeholder="เลือกช่วงวันที่ (ตั้งแต่ - ถึง)"
+                (startDateChange)="filterStartDate.set($event); bumpListAnim()"
+                (endDateChange)="filterEndDate.set($event); bumpListAnim()" />
             </div>
 
             @if (hasActiveFilters()) {
@@ -2048,7 +2055,10 @@ import { CoupleComponent } from './couple.component';
                   <lucide-icon name="calendar" [size]="14" [strokeWidth]="2" />
                   <span>วันที่</span>
                 </label>
-                <input type="date" [(ngModel)]="sheetItem.transDate" (ngModelChange)="duplicateConfirmed.set(false)" class="form-control">
+                <app-thai-calendar-picker
+                  mode="single"
+                  [startDate]="sheetItem.transDate"
+                  (startDateChange)="sheetItem.transDate = $event; duplicateConfirmed.set(false)" />
               </div>
 
               <div class="sheet-field">

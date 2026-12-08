@@ -6,6 +6,7 @@ import { TransactionService } from './transaction.service';
 import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
 import { GoalAnalyticsItem } from './transaction.model';
+import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
 
 const THAI_MONTHS_SHORT = [
   'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
@@ -15,7 +16,7 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-savings-goals',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ThaiCalendarPickerComponent],
   template: `
     <div class="goals-stack">
       @if (!selectedGoal()) {
@@ -260,7 +261,7 @@ const THAI_MONTHS_SHORT = [
 
           <div class="form-group">
             <label class="form-label">วันที่ตั้งเป้า (ไม่บังคับ)</label>
-            <input type="date" [(ngModel)]="newTargetDate" class="form-control" />
+            <app-thai-calendar-picker mode="single" [startDate]="newTargetDate" [allowClear]="true" placeholder="เลือกวันที่เป้าหมาย" (startDateChange)="newTargetDate = $event" />
           </div>
 
           <div class="sheet-actions">

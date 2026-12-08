@@ -7,11 +7,12 @@ import { AuthService } from './auth.service';
 import { ToastService } from './toast.service';
 import { CoupleStatus, TripLedger } from './transaction.model';
 import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './promptpay.util';
+import { ThaiCalendarPickerComponent } from './thai-calendar-picker.component';
 
 @Component({
   selector: 'app-trip-ledger',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ThaiCalendarPickerComponent],
   template: `
     <div class="trip-ledger-stack">
       <section class="couple-card">
@@ -402,7 +403,7 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
 
           <div class="form-group">
             <label class="form-label">วันที่</label>
-            <input type="date" [(ngModel)]="expDateInput" class="form-control" />
+            <app-thai-calendar-picker mode="single" [startDate]="expDateInput" (startDateChange)="expDateInput = $event" />
           </div>
 
           <div class="sheet-actions">

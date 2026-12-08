@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
 import { Subject } from 'rxjs';
 import { AuthService } from './auth.service';
+import { environment } from '../environments/environment';
 
 export interface CoupleSyncEvent {
   type: string;
@@ -19,7 +20,7 @@ export interface CoupleSyncEvent {
 export class SignalrService {
   private authService = inject(AuthService);
   private hubConnection: signalR.HubConnection | null = null;
-  private readonly hubUrl = 'https://niphat-expense-api.runasp.net/hubs/couple-sync';
+  private readonly hubUrl = `${environment.apiUrl.replace(/\/api\/?$/, '')}/hubs/couple-sync`;
 
   connected = signal<boolean>(false);
   syncEvents$ = new Subject<CoupleSyncEvent>();

@@ -106,9 +106,19 @@ import { CoupleComponent } from './couple.component';
       <!-- 1. Modern Emerald Fintech Top Bar -->
       <header class="spendly-topbar">
           <div class="spendly-profile-group">
-            <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
-              <span>L{{ userLevel().level }}</span>
-            </div>
+            <button
+              type="button"
+              (click)="openAvatarEditor()"
+              class="spendly-level-avatar"
+              style="padding: 0; overflow: hidden; cursor: pointer;"
+              [title]="'จัดการโปรไฟล์ • Level ' + userLevel().level"
+              aria-label="จัดการรูปโปรไฟล์">
+              @if (authService.currentAvatarUrl(); as av) {
+                <img [src]="av" alt="โปรไฟล์" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;" />
+              } @else {
+                <span>L{{ userLevel().level }}</span>
+              }
+            </button>
             <div class="spendly-profile-meta">
               <div class="emerald-brand-row" style="margin-bottom: 2px;">
                 <span class="emerald-brand-logo" style="width:18px;height:18px;font-size:10px;border-radius:5px;">฿</span>
@@ -1172,7 +1182,18 @@ import { CoupleComponent } from './couple.component';
           <!-- ส่วนบนสุด: การ์ดโปรไฟล์ & ปุ่มสลับ Light/Dark Mode -->
           <div class="settings-profile-hero" style="justify-content: space-between;">
             <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
-              <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
+              <button
+                type="button"
+                (click)="openSecurityView()"
+                class="settings-avatar-lg"
+                style="padding: 0; overflow: hidden; cursor: pointer; flex-shrink: 0;"
+                aria-label="เปลี่ยนรูปโปรไฟล์">
+                @if (authService.currentAvatarUrl(); as av) {
+                  <img [src]="av" alt="โปรไฟล์" style="width:100%;height:100%;object-fit:cover;border-radius:14px;" />
+                } @else {
+                  <span>{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</span>
+                }
+              </button>
               <div style="flex: 1; min-width: 0;">
                 <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
                 <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</div>
@@ -1478,7 +1499,42 @@ import { CoupleComponent } from './couple.component';
           </div>
 
           <div class="emerald-card">
-            <div class="emerald-card-header"><span class="emerald-card-title">แก้ไขข้อมูลโปรไฟล์</span></div>
+            <div class="emerald-card-header"><span class="emerald-card-title">รูปโปรไฟล์ &amp; ข้อมูลผู้ใช้</span></div>
+
+            <!-- Avatar Uploader (256x256 auto square crop & resize) -->
+            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 14px;">
+              <div style="position:relative;width:88px;height:88px;">
+                <div
+                  style="width:88px;height:88px;border-radius:9999px;overflow:hidden;border:3px solid #10B981;background:linear-gradient(135deg,#062825,#0D4A42);color:#ECFDF5;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;">
+                  @if (avatarPreviewUrl() || authService.currentAvatarUrl(); as av) {
+                    <img [src]="av" alt="รูปโปรไฟล์" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;" />
+                  } @else {
+                    <span>{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</span>
+                  }
+                </div>
+                <label
+                  style="position:absolute;bottom:0;right:0;width:30px;height:30px;border-radius:9999px;background:#10B981;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.2);"
+                  title="เลือกรูปโปรไฟล์">
+                  <lucide-icon name="camera" [size]="15" [strokeWidth]="2.2" />
+                  <input type="file" accept="image/*" (change)="onAvatarFileSelected($event)" style="display:none;" />
+                </label>
+              </div>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                <label class="subpage-back-btn" style="cursor:pointer;">
+                  <lucide-icon name="camera" [size]="14" [strokeWidth]="2.2" />
+                  <span>{{ isSavingProfile() ? 'กำลังอัปโหลด...' : 'เปลี่ยนรูปโปรไฟล์' }}</span>
+                  <input type="file" accept="image/*" (change)="onAvatarFileSelected($event)" [disabled]="isSavingProfile()" style="display:none;" />
+                </label>
+                @if (avatarPreviewUrl() || authService.currentAvatarUrl()) {
+                  <button type="button" (click)="removeAvatar()" [disabled]="isSavingProfile()" class="subpage-back-btn" style="color:#DC2626;">
+                    <lucide-icon name="trash-2" [size]="14" [strokeWidth]="2" />
+                    <span>ลบรูป (กลับไปใช้ตัวอักษรย่อ)</span>
+                  </button>
+                }
+              </div>
+            </div>
+
             <div class="sheet-field" style="margin-bottom: 10px;">
               <label>ชื่อผู้ใช้ที่แสดง</label>
               <div style="display:flex;gap:8px;">
@@ -2447,6 +2503,7 @@ export class TrackerComponent implements OnInit {
   clearConfirmInput = '';
 
   profileNameInput = '';
+  avatarPreviewUrl = signal<string | null>(null);
   isSavingProfile = signal<boolean>(false);
   showPwdFields = signal<boolean>(false);
   currentPwdInput = '';
@@ -3329,6 +3386,7 @@ export class TrackerComponent implements OnInit {
 
   ngOnInit() {
     this.initTheme();
+    this.authService.refreshProfile().subscribe({ error: () => { } });
     this.loadCategories();
     this.loadData();
     this.loadSummary();
@@ -3559,7 +3617,7 @@ export class TrackerComponent implements OnInit {
     if (next === 'couple' && this.coupleStatus()?.isLinked) {
       this.transactionService.getCoupleIous().subscribe({
         next: (res) => this.coupleHighlightIous.set({ netBalance: res.netBalance, items: res.items || [] }),
-        error: () => {}
+        error: () => { }
       });
     }
   }
@@ -3855,13 +3913,90 @@ export class TrackerComponent implements OnInit {
     if (typeof localStorage !== 'undefined') localStorage.setItem('spendly_stealth_mode', enabled ? '1' : '0');
   }
 
+  openAvatarEditor() {
+    this.switchTab('more');
+    this.openSecurityView();
+  }
+
   openSecurityView() {
     this.profileNameInput = this.authService.currentUsername() || '';
+    this.avatarPreviewUrl.set(this.authService.currentAvatarUrl());
     this.pwdFeedback.set(null);
     this.currentPwdInput = '';
     this.newPwdInput = '';
     this.confirmPwdInput = '';
     this.moreView.set('security');
+  }
+
+  async onAvatarFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.isSavingProfile()) return;
+
+    try {
+      const dataUrl = await this.resizeAndCropAvatar(file);
+      this.avatarPreviewUrl.set(dataUrl);
+      this.isSavingProfile.set(true);
+      const name = (this.profileNameInput || this.authService.currentUsername() || '').trim();
+      this.authService.updateProfile(name, dataUrl, false).subscribe({
+        next: () => {
+          this.isSavingProfile.set(false);
+          this.toastService.show('อัปเดตรูปโปรไฟล์เรียบร้อยแล้ว', 'success');
+        },
+        error: () => {
+          this.isSavingProfile.set(false);
+          this.toastService.show('ไม่สามารถบันทึกรูปโปรไฟล์ได้', 'info');
+        }
+      });
+    } catch {
+      this.toastService.show('ไม่สามารถอ่านไฟล์รูปภาพนี้ได้', 'info');
+    }
+  }
+
+  removeAvatar() {
+    if (this.isSavingProfile()) return;
+    this.isSavingProfile.set(true);
+    const name = (this.profileNameInput || this.authService.currentUsername() || '').trim();
+    this.authService.updateProfile(name, null, true).subscribe({
+      next: () => {
+        this.avatarPreviewUrl.set(null);
+        this.isSavingProfile.set(false);
+        this.toastService.show('ลบรูปโปรไฟล์แล้ว', 'info');
+      },
+      error: () => {
+        this.isSavingProfile.set(false);
+        this.toastService.show('ไม่สามารถลบรูปโปรไฟล์ได้', 'info');
+      }
+    });
+  }
+
+  private resizeAndCropAvatar(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Read error'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Image error'));
+        img.onload = () => {
+          const size = Math.min(img.width, img.height);
+          const sx = (img.width - size) / 2;
+          const sy = (img.height - size) / 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas context unavailable'));
+            return;
+          }
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, 256, 256);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   saveProfileName() {

@@ -68,7 +68,8 @@ namespace ExpenseTrackerAPI.Services
             {
                 Token = token,
                 Username = user.Username,
-                UserId = user.UserID
+                UserId = user.UserID,
+                AvatarUrl = user.AvatarUrl
             };
         }
 
@@ -94,15 +95,15 @@ namespace ExpenseTrackerAPI.Services
 
         public async Task<AuthResponseDto> UpdateProfileAsync(int userId, UpdateProfileRequest req)
         {
-            var rawName = !string.IsNullOrWhiteSpace(req?.DisplayName) ? req.DisplayName : req?.Username;
-            var newUsername = rawName?.Trim() ?? string.Empty;
-
-            if (newUsername.Length < 3)
-                throw new ArgumentException("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
-
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
                 throw new ArgumentException("ไม่พบข้อมูลผู้ใช้งาน");
+
+            var rawName = !string.IsNullOrWhiteSpace(req?.DisplayName) ? req.DisplayName : req?.Username;
+            var newUsername = string.IsNullOrWhiteSpace(rawName) ? user.Username : rawName.Trim();
+
+            if (newUsername.Length < 3)
+                throw new ArgumentException("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
 
             if (!string.Equals(user.Username, newUsername, StringComparison.OrdinalIgnoreCase))
             {
@@ -111,13 +112,20 @@ namespace ExpenseTrackerAPI.Services
                     throw new ArgumentException("ชื่อผู้ใช้นี้ถูกใช้งานแล้ว กรุณาใช้ชื่ออื่น");
             }
 
-            await _userRepository.UpdateUsernameAsync(userId, newUsername);
+            bool updateAvatar = req?.ClearAvatar == true || req?.AvatarUrl != null;
+            string? nextAvatar = req?.ClearAvatar == true
+                ? null
+                : (string.IsNullOrWhiteSpace(req?.AvatarUrl) ? null : req.AvatarUrl.Trim());
+
+            await _userRepository.UpdateProfileAsync(userId, newUsername, nextAvatar, updateAvatar);
+            var finalAvatar = updateAvatar ? nextAvatar : user.AvatarUrl;
             var token = GenerateJwtToken(userId, newUsername);
             return new AuthResponseDto
             {
                 Token = token,
                 Username = newUsername,
-                UserId = userId
+                UserId = userId,
+                AvatarUrl = finalAvatar
             };
         }
 

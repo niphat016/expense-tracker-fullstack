@@ -44,9 +44,10 @@ namespace ExpenseTrackerAPI.Controllers
                 return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งานใน Token" });
             }
 
-            var username = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+            var user = await _userRepository.GetByIdAsync(userId);
+            var username = user?.Username ?? User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
             var promptPayId = await _userRepository.GetPromptPayIdAsync(userId);
-            return Ok(new { userId, username, promptPayId });
+            return Ok(new { userId, username, avatarUrl = user?.AvatarUrl, promptPayId });
         }
 
         [Authorize]

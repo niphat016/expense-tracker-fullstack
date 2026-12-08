@@ -8,6 +8,7 @@ export interface AuthResponse {
   token: string;
   username: string;
   userId: number;
+  avatarUrl?: string | null;
 }
 
 @Injectable({
@@ -20,8 +21,10 @@ export class AuthService {
 
   private readonly TOKEN_KEY = 'et_jwt_token';
   private readonly USERNAME_KEY = 'et_username';
+  private readonly AVATAR_KEY = 'et_avatar_url';
 
   currentUsername = signal<string | null>(localStorage.getItem(this.USERNAME_KEY));
+  currentAvatarUrl = signal<string | null>(localStorage.getItem(this.AVATAR_KEY));
   isAuthenticated = signal<boolean>(!!localStorage.getItem(this.TOKEN_KEY));
 
   login(username: string, password: string): Observable<AuthResponse> {
@@ -43,16 +46,43 @@ export class AuthService {
     });
   }
 
-  updateProfile(username: string): Observable<AuthResponse> {
+  updateProfile(username: string, avatarUrl?: string | null, clearAvatar = false): Observable<AuthResponse> {
     return this.http
-      .put<AuthResponse>(`${this.authUrl}/profile`, { username, displayName: username })
+      .put<AuthResponse>(`${this.authUrl}/profile`, {
+        username,
+        displayName: username,
+        ...(avatarUrl !== undefined ? { avatarUrl } : {}),
+        clearAvatar
+      })
       .pipe(tap(res => this.saveSession(res)));
+  }
+
+  refreshProfile(): Observable<{ userId: number; username: string; avatarUrl?: string | null }> {
+    return this.http
+      .get<{ userId: number; username: string; avatarUrl?: string | null }>(`${this.authUrl}/profile`)
+      .pipe(
+        tap(res => {
+          if (res.username) {
+            localStorage.setItem(this.USERNAME_KEY, res.username);
+            this.currentUsername.set(res.username);
+          }
+          if (res.avatarUrl) {
+            localStorage.setItem(this.AVATAR_KEY, res.avatarUrl);
+            this.currentAvatarUrl.set(res.avatarUrl);
+          } else {
+            localStorage.removeItem(this.AVATAR_KEY);
+            this.currentAvatarUrl.set(null);
+          }
+        })
+      );
   }
 
   logout(): void {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USERNAME_KEY);
+    localStorage.removeItem(this.AVATAR_KEY);
     this.currentUsername.set(null);
+    this.currentAvatarUrl.set(null);
     this.isAuthenticated.set(false);
     this.router.navigate(['/login']);
   }
@@ -65,6 +95,13 @@ export class AuthService {
     localStorage.setItem(this.TOKEN_KEY, res.token);
     localStorage.setItem(this.USERNAME_KEY, res.username);
     this.currentUsername.set(res.username);
+    if (res.avatarUrl) {
+      localStorage.setItem(this.AVATAR_KEY, res.avatarUrl);
+      this.currentAvatarUrl.set(res.avatarUrl);
+    } else if (res.avatarUrl === null) {
+      localStorage.removeItem(this.AVATAR_KEY);
+      this.currentAvatarUrl.set(null);
+    }
     this.isAuthenticated.set(true);
   }
 }

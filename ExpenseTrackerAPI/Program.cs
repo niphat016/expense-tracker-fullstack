@@ -207,6 +207,10 @@ try
                     DepositDate DATE NOT NULL DEFAULT CAST(GETDATE() AS DATE),
                     CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE()
                 );
+            END
+            IF OBJECT_ID('dbo.T_User', 'U') IS NOT NULL AND COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NULL
+            BEGIN
+                ALTER TABLE dbo.T_User ADD AvatarUrl NVARCHAR(MAX) NULL;
             END";
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();

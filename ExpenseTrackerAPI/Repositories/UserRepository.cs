@@ -18,7 +18,8 @@ namespace ExpenseTrackerAPI.Repositories
             await conn.OpenAsync();
 
             const string sql = @"
-                SELECT UserID, Username, PasswordHash, CreatedAt
+                SELECT UserID, Username, PasswordHash, CreatedAt,
+                       CASE WHEN COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NOT NULL THEN AvatarUrl ELSE NULL END AS AvatarUrl
                 FROM dbo.T_User
                 WHERE Username = @Username;";
 
@@ -33,7 +34,8 @@ namespace ExpenseTrackerAPI.Repositories
                     UserID = reader.GetInt32(0),
                     Username = reader.GetString(1),
                     PasswordHash = reader.GetString(2),
-                    CreatedAt = reader.GetDateTime(3)
+                    CreatedAt = reader.GetDateTime(3),
+                    AvatarUrl = reader.IsDBNull(4) ? null : reader.GetString(4)
                 };
             }
 
@@ -46,7 +48,8 @@ namespace ExpenseTrackerAPI.Repositories
             await conn.OpenAsync();
 
             const string sql = @"
-                SELECT UserID, Username, PasswordHash, CreatedAt
+                SELECT UserID, Username, PasswordHash, CreatedAt,
+                       CASE WHEN COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NOT NULL THEN AvatarUrl ELSE NULL END AS AvatarUrl
                 FROM dbo.T_User
                 WHERE UserID = @UserID;";
 
@@ -61,7 +64,8 @@ namespace ExpenseTrackerAPI.Repositories
                     UserID = reader.GetInt32(0),
                     Username = reader.GetString(1),
                     PasswordHash = reader.GetString(2),
-                    CreatedAt = reader.GetDateTime(3)
+                    CreatedAt = reader.GetDateTime(3),
+                    AvatarUrl = reader.IsDBNull(4) ? null : reader.GetString(4)
                 };
             }
 
@@ -97,6 +101,33 @@ namespace ExpenseTrackerAPI.Repositories
             using var cmd = new SqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@UserID", userId);
             cmd.Parameters.AddWithValue("@Username", username);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task UpdateProfileAsync(int userId, string username, string? avatarUrl, bool updateAvatar)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string ensureCol = @"
+                IF COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NULL
+                    ALTER TABLE dbo.T_User ADD AvatarUrl NVARCHAR(MAX) NULL;";
+            using (var ensureCmd = new SqlCommand(ensureCol, conn))
+            {
+                await ensureCmd.ExecuteNonQueryAsync();
+            }
+
+            const string sql = @"
+                UPDATE dbo.T_User
+                SET Username = @Username,
+                    AvatarUrl = CASE WHEN @UpdateAvatar = 1 THEN @AvatarUrl ELSE AvatarUrl END
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            cmd.Parameters.AddWithValue("@Username", username);
+            cmd.Parameters.AddWithValue("@UpdateAvatar", updateAvatar ? 1 : 0);
+            cmd.Parameters.AddWithValue("@AvatarUrl", (object?)avatarUrl ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
         }
 

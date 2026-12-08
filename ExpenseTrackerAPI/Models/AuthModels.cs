@@ -5,6 +5,7 @@ namespace ExpenseTrackerAPI.Models
         public int UserID { get; set; }
         public string Username { get; set; } = string.Empty;
         public string PasswordHash { get; set; } = string.Empty;
+        public string? AvatarUrl { get; set; }
         public DateTime CreatedAt { get; set; }
     }
 
@@ -25,6 +26,7 @@ namespace ExpenseTrackerAPI.Models
         public string Token { get; set; } = string.Empty;
         public string Username { get; set; } = string.Empty;
         public int UserId { get; set; }
+        public string? AvatarUrl { get; set; }
     }
 
     public class ChangePasswordRequest
@@ -37,5 +39,7 @@ namespace ExpenseTrackerAPI.Models
     {
         public string Username { get; set; } = string.Empty;
         public string? DisplayName { get; set; }
+        public string? AvatarUrl { get; set; }
+        public bool ClearAvatar { get; set; }
     }
 }

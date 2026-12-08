@@ -270,9 +270,9 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
 
           <div class="sheet-actions">
             <button type="button" (click)="showCreateTripModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
-            <button type="button" (click)="submitCreateTrip()" [disabled]="isSaving()" class="btn btn-primary inline-icon-row justify-center">
+            <button type="button" (click)="submitCreateTrip()" [disabled]="isSaving()" class="btn emerald-save-btn inline-icon-row justify-center">
               <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
-              <span>{{ isSaving() ? 'กำลังสร้าง...' : 'สร้างทริป' }}</span>
+              <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingTripId() ? 'บันทึกการแก้ไขทริป' : 'สร้างทริป') }}</span>
             </button>
           </div>
         </div>
@@ -318,13 +318,40 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
 
           <div class="form-group">
             <label class="form-label">ใครเป็นคนจ่าย</label>
-            <div class="iou-payer-toggle">
-              <button type="button" (click)="expPaidByInput = trip.userId" [class.active]="expPaidByInput === trip.userId">
-                {{ trip.ownerUsername }}
+            <div class="emerald-payer-grid">
+              <button
+                type="button"
+                (click)="expPaidByInput = trip.userId"
+                class="emerald-payer-card"
+                [class.active]="expPaidByInput === trip.userId">
+                <span style="display:flex;align-items:center;gap:9px;min-width:0;">
+                  <span class="emerald-payer-avatar" style="background:#10B981;">{{ (trip.ownerUsername || 'U').slice(0,1).toUpperCase() }}</span>
+                  <span style="min-width:0;">
+                    <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ trip.ownerUsername }}</div>
+                    <div style="font-size:10.5px;opacity:0.75;">คนออกเงิน</div>
+                  </span>
+                </span>
+                @if (expPaidByInput === trip.userId) {
+                  <lucide-icon name="check" [size]="16" [strokeWidth]="2.5" style="color:#10B981;flex-shrink:0;" />
+                }
               </button>
+
               @if (trip.partnerUserId) {
-                <button type="button" (click)="expPaidByInput = trip.partnerUserId!" [class.active]="expPaidByInput === trip.partnerUserId">
-                  {{ trip.partnerUsername || 'คู่รัก' }}
+                <button
+                  type="button"
+                  (click)="expPaidByInput = trip.partnerUserId!"
+                  class="emerald-payer-card"
+                  [class.active]="expPaidByInput === trip.partnerUserId">
+                  <span style="display:flex;align-items:center;gap:9px;min-width:0;">
+                    <span class="emerald-payer-avatar" style="background:#EC4899;">{{ (trip.partnerUsername || 'P').slice(0,1).toUpperCase() }}</span>
+                    <span style="min-width:0;">
+                      <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ trip.partnerUsername || 'คู่รัก' }}</div>
+                      <div style="font-size:10.5px;opacity:0.75;">คนออกเงิน</div>
+                    </span>
+                  </span>
+                  @if (expPaidByInput === trip.partnerUserId) {
+                    <lucide-icon name="check" [size]="16" [strokeWidth]="2.5" style="color:#10B981;flex-shrink:0;" />
+                  }
                 </button>
               }
             </div>
@@ -332,10 +359,10 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
 
           <div class="form-group">
             <label class="form-label">รูปแบบการหาร</label>
-            <div class="receipt-split-pills">
-              <button type="button" (click)="expSplitTypeInput = 'EQUAL'" [class.active]="expSplitTypeInput === 'EQUAL'">หาร 2</button>
-              <button type="button" (click)="expSplitTypeInput = 'OWNER_ONLY'" [class.active]="expSplitTypeInput === 'OWNER_ONLY'">{{ trip.ownerUsername }} จ่ายเอง</button>
-              <button type="button" (click)="expSplitTypeInput = 'PARTNER_ONLY'" [class.active]="expSplitTypeInput === 'PARTNER_ONLY'">{{ trip.partnerUsername || 'คู่รัก' }} จ่ายเอง</button>
+            <div class="emerald-split-grid">
+              <button type="button" (click)="expSplitTypeInput = 'EQUAL'" class="emerald-split-btn" [class.active]="expSplitTypeInput === 'EQUAL'">หาร 2</button>
+              <button type="button" (click)="expSplitTypeInput = 'OWNER_ONLY'" class="emerald-split-btn" [class.active]="expSplitTypeInput === 'OWNER_ONLY'">{{ trip.ownerUsername }} จ่ายเอง</button>
+              <button type="button" (click)="expSplitTypeInput = 'PARTNER_ONLY'" class="emerald-split-btn" [class.active]="expSplitTypeInput === 'PARTNER_ONLY'">{{ trip.partnerUsername || 'คู่รัก' }} จ่ายเอง</button>
             </div>
           </div>
 
@@ -346,9 +373,9 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
 
           <div class="sheet-actions">
             <button type="button" (click)="showAddExpenseModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
-            <button type="button" (click)="submitAddExpense()" [disabled]="isSaving()" class="btn btn-primary inline-icon-row justify-center">
+            <button type="button" (click)="submitAddExpense()" [disabled]="isSaving()" class="btn emerald-save-btn inline-icon-row justify-center">
               <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
-              <span>{{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกรายการทริป' }}</span>
+              <span>{{ isSaving() ? 'กำลังบันทึก...' : (editingExpenseId() ? 'บันทึกการแก้ไข' : 'บันทึกรายการทริป') }}</span>
             </button>
           </div>
         </div>

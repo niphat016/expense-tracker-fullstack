@@ -67,53 +67,8 @@ import { CoupleComponent } from './couple.component';
           </span>
         </div>
       }
-      <!-- 1. Spendly Gamification Top Bar / Inline Header Search Bar -->
-      <header class="spendly-topbar" [class.search-mode]="isSearchOpen()" [class.menu-open]="showSettingsMenu()">
-        @if (isSearchOpen()) {
-          <div class="header-inline-search">
-            <div class="header-search-input-wrap">
-              <lucide-icon name="search" [size]="16" [strokeWidth]="2.2" class="search-box-icon" />
-              <input
-                #homeSearchInput
-                type="text"
-                [ngModel]="searchKeyword()"
-                (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
-                placeholder="ค้นหาร้านค้า, โน้ต, ยอดเงิน หรือ #แท็ก..."
-                class="search-input-bare"
-              />
-              @if (searchKeyword()) {
-                <button
-                  type="button"
-                  (click)="clearSearch()"
-                  class="search-clear-btn"
-                  aria-label="ล้างคำค้นหา">
-                  <lucide-icon name="x" [size]="14" [strokeWidth]="2.2" />
-                </button>
-              }
-            </div>
-            <div class="search-scope-pills compact" role="group" aria-label="ขอบเขตการค้นหา">
-              <button
-                type="button"
-                (click)="searchScope.set('month'); bumpListAnim()"
-                [class.active]="searchScope() === 'month'">
-                เดือนนี้
-              </button>
-              <button
-                type="button"
-                (click)="searchScope.set('all'); bumpListAnim()"
-                [class.active]="searchScope() === 'all'">
-                ทั้งหมด
-              </button>
-            </div>
-            <button
-              type="button"
-              (click)="closeTopSearch()"
-              class="header-search-close"
-              aria-label="ปิดค้นหา">
-              <lucide-icon name="x" [size]="16" [strokeWidth]="2.2" />
-            </button>
-          </div>
-        } @else {
+      <!-- 1. Spendly Gamification Top Bar -->
+      <header class="spendly-topbar" [class.menu-open]="showSettingsMenu()">
           <div class="spendly-profile-group">
             <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
               <span>L{{ userLevel().level }}</span>
@@ -210,33 +165,147 @@ import { CoupleComponent } from './couple.component';
               }
             </div>
           </div>
-        }
       </header>
 
+      <!-- Full-Screen Search Modal (fixed inset-0 z-[999]) -->
       @if (isSearchOpen()) {
-        <div class="header-search-subbar">
-          @if (popularHashtags().length > 0) {
-            <div class="quick-tag-chips-bar">
-              @for (tag of popularHashtags(); track tag) {
+        <div class="fullscreen-search-modal fixed inset-0 z-[999] flex flex-col" role="dialog" aria-modal="true" aria-label="ค้นหารายการธุรกรรม">
+          <!-- Fixed Top Bar inside Modal -->
+          <div class="search-modal-topbar">
+            <div class="search-modal-input-row">
+              <button
+                type="button"
+                (click)="closeTopSearch()"
+                class="search-modal-back-btn"
+                aria-label="ปิดหน้าต่างค้นหา">
+                <lucide-icon name="chevron-left" [size]="20" [strokeWidth]="2.2" />
+              </button>
+
+              <div class="search-modal-input-wrap">
+                <lucide-icon name="search" [size]="17" [strokeWidth]="2" class="search-box-icon" />
+                <input
+                  #homeSearchInput
+                  type="text"
+                  [ngModel]="searchKeyword()"
+                  (ngModelChange)="searchKeyword.set($event)"
+                  (keydown.enter)="focusModalSearch()"
+                  placeholder="ค้นหาชื่อรายการ, หมวดหมู่, ยอดเงิน หรือ #แท็ก..."
+                  class="search-input-bare"
+                />
+                @if (searchKeyword()) {
+                  <button
+                    type="button"
+                    (click)="clearSearch()"
+                    class="search-clear-btn"
+                    aria-label="ล้างคำค้นหา">
+                    <lucide-icon name="x" [size]="15" [strokeWidth]="2.2" />
+                  </button>
+                }
+              </div>
+
+              <button
+                type="button"
+                (click)="focusModalSearch()"
+                class="search-modal-submit-btn">
+                ค้นหา
+              </button>
+            </div>
+
+            <div class="search-modal-scope-row">
+              <div class="search-scope-pills" role="group" aria-label="ขอบเขตการค้นหา">
                 <button
                   type="button"
-                  (click)="selectQuickTag(tag)"
-                  class="quick-tag-chip"
-                  [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
-                  {{ tag }}
+                  (click)="searchScope.set('month')"
+                  [class.active]="searchScope() === 'month'">
+                  เดือนนี้
                 </button>
-              }
-            </div>
-          }
-          @if (searchKeyword().trim() !== '') {
-            <div class="live-search-summary-banner compact">
-              <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
-              <div class="live-search-totals">
-                <span class="inc">รับ +{{ filteredSummary().totalIncome | number:'1.0-0' }} ฿</span>
-                <span class="exp">จ่าย -{{ filteredSummary().totalExpense | number:'1.0-0' }} ฿</span>
+                <button
+                  type="button"
+                  (click)="searchScope.set('all')"
+                  [class.active]="searchScope() === 'all'">
+                  ทั้งหมดทุกเดือน
+                </button>
               </div>
             </div>
-          }
+
+            @if (popularHashtags().length > 0) {
+              <div class="quick-tag-chips-bar" style="padding-bottom: 2px;">
+                @for (tag of popularHashtags(); track tag) {
+                  <button
+                    type="button"
+                    (click)="selectQuickTag(tag)"
+                    class="quick-tag-chip"
+                    [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
+                    {{ tag }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Summary Card -->
+          <div class="search-modal-summary-wrap">
+            <div class="live-search-summary-banner" style="margin-bottom: 0;">
+              <div class="live-search-count">พบ <strong>{{ modalSearchSummary().count }}</strong> รายการ</div>
+              <div class="live-search-totals">
+                <span class="inc">+{{ modalSearchSummary().totalIncome | number:'1.2-2' }} ฿</span>
+                <span class="exp">-{{ modalSearchSummary().totalExpense | number:'1.2-2' }} ฿</span>
+                <span
+                  class="net"
+                  [class.positive]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense >= 0"
+                  [class.negative]="modalSearchSummary().totalIncome - modalSearchSummary().totalExpense < 0">
+                  สุทธิ {{ (modalSearchSummary().totalIncome - modalSearchSummary().totalExpense) | number:'1.2-2' }} ฿
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scrollable Results List -->
+          <div class="search-modal-results flex-1 overflow-y-auto">
+            @if (modalSearchResults().length > 0) {
+              <div class="statement-card">
+                @for (item of modalSearchResults(); track item.transID) {
+                  <div
+                    class="statement-item"
+                    [class.income]="item.transType === 'INCOME'"
+                    [class.expense]="item.transType !== 'INCOME'"
+                    (click)="closeTopSearch(); openEditSheet(item)">
+                    <div class="cat-avatar" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
+                      <lucide-icon [name]="item.categoryName | categoryIcon:item.transType" [size]="20" [strokeWidth]="2" />
+                    </div>
+
+                    <div class="statement-body">
+                      <div class="statement-title">
+                        <span class="statement-title-text">
+                          @for (tok of splitDescriptionTokens(item.description || item.categoryName); track $index) {
+                            @if (tok.isTag) {
+                              <button
+                                type="button"
+                                (click)="$event.stopPropagation(); selectQuickTag(tok.text)"
+                                class="tx-hashtag-pill">{{ tok.text }}</button>
+                            } @else {
+                              <span>{{ tok.text }}</span>
+                            }
+                          }
+                        </span>
+                      </div>
+                      <div class="statement-meta">
+                        {{ item.categoryName }} • {{ item.paymentMethod || 'เงินสด' }} • {{ formatShortDate(item.transDate) }}
+                      </div>
+                    </div>
+
+                    <div class="statement-amount" [class.income]="item.transType === 'INCOME'" [class.expense]="item.transType !== 'INCOME'">
+                      {{ item.transType === 'INCOME' ? '+' : '-' }}{{ item.amount | number:'1.2-2' }} ฿
+                    </div>
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="budget-empty" style="margin-top: 24px;">
+                ไม่พบรายการที่ตรงกับคำค้นหา "{{ searchKeyword() }}"
+              </div>
+            }
+          </div>
         </div>
       }
 
@@ -1511,6 +1580,42 @@ export class TrackerComponent implements OnInit {
     });
   });
 
+  modalSearchResults = computed(() => {
+    const kw = this.searchKeyword().trim().toLowerCase();
+    const scope = this.searchScope();
+    const curMonthPrefix = new Date().toISOString().slice(0, 7);
+
+    return this.transactions().filter(t => {
+      if (scope === 'month' && !(t.transDate || '').startsWith(curMonthPrefix)) {
+        return false;
+      }
+      if (!kw) return true;
+      const desc = (t.description || '').toLowerCase();
+      const cat = (t.categoryName || '').toLowerCase();
+      const pay = (t.paymentMethod || '').toLowerCase();
+      const amtStr = String(t.amount);
+      const amtFixed = t.amount.toFixed(2);
+      return (
+        desc.includes(kw) ||
+        cat.includes(kw) ||
+        pay.includes(kw) ||
+        amtStr.includes(kw) ||
+        amtFixed.includes(kw)
+      );
+    });
+  });
+
+  modalSearchSummary = computed(() => {
+    const list = this.modalSearchResults();
+    let totalIncome = 0;
+    let totalExpense = 0;
+    for (const item of list) {
+      if (item.transType === 'INCOME') totalIncome += item.amount;
+      else totalExpense += item.amount;
+    }
+    return { count: list.length, totalIncome, totalExpense };
+  });
+
   filteredSummary = computed(() => {
     const list = this.filteredTransactions();
     let totalIncome = 0;
@@ -1938,6 +2043,11 @@ export class TrackerComponent implements OnInit {
 
   toggleStoryAlert(key: 'alert' | 'tip' | 'success' | 'couple') {
     this.activeStoryKey.set(this.activeStoryKey() === key ? null : key);
+  }
+
+  focusModalSearch() {
+    const el = this.homeSearchInputRef()?.nativeElement;
+    if (el) el.focus();
   }
 
   toggleTopSearch() {

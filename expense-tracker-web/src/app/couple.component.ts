@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -145,7 +145,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
               </div>
               <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
             </div>
-            <button type="button" (click)="scrollToVaultSection()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+            <button type="button" (click)="openVaultDepositModal()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
               <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
               <span>ฝากเงิน</span>
             </button>
@@ -315,7 +315,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
               </div>
               <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
             </div>
-            <button type="button" (click)="scrollToVaultSection()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
+            <button type="button" (click)="openVaultDepositModal()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
               <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
               <span>ฝากเงิน</span>
             </button>
@@ -783,6 +783,78 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
       </div>
     }
 
+    <!-- Modal ตู้เซฟออมเงินฟิสิกส์ & ฝากเงิน (Physics Bank Vault Deposit Modal) -->
+    @if (showVaultDepositModal()) {
+      <div class="sheet-backdrop" style="z-index: 1050;" (click)="showVaultDepositModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
+              <span>ตู้เซฟออมเงินฟิสิกส์ (ฝากเงินออม)</span>
+            </h3>
+            <button type="button" (click)="showVaultDepositModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          @if (savingJars().length === 0) {
+            <div class="budget-empty" style="margin: 12px 0;">
+              ยังไม่มีกระปุกออมสิน — สร้างกระปุกแรกเพื่อเริ่มหยอดเหรียญฟิสิกส์ 3 มิติ
+            </div>
+            <button type="button" (click)="showVaultDepositModal.set(false); openJarSheet()" class="emerald-primary-pill-btn">
+              <lucide-icon name="plus" [size]="16" [strokeWidth]="2.4" />
+              <span>สร้างกระปุกออมสินแรก</span>
+            </button>
+          } @else {
+            @if (selectedVaultJar(); as vJar) {
+              <div class="sheet-form" style="gap: 12px;">
+                @if (savingJars().length > 1) {
+                  <div class="sheet-field">
+                    <label>เลือกกระปุกออมสิน</label>
+                    <select [ngModel]="selectedVaultJarId()" (ngModelChange)="selectedVaultJarId.set(+$event)" class="form-control">
+                      @for (j of savingJars(); track j.jarId) {
+                        <option [ngValue]="j.jarId">{{ j.title }} (฿{{ j.currentAmount | number:'1.0-0' }} / ฿{{ j.targetAmount | number:'1.0-0' }})</option>
+                      }
+                    </select>
+                  </div>
+                }
+
+                <app-bank-vault
+                  [jarId]="vJar.jarId"
+                  [currentAmount]="vJar.currentAmount"
+                  [targetAmount]="vJar.targetAmount"
+                  [title]="vJar.title" />
+
+                <div class="sheet-field">
+                  <label>จำนวนเงินที่ต้องการฝาก (บาท)</label>
+                  <input type="number" [(ngModel)]="vaultDepositAmount" placeholder="เช่น 500" class="form-control" />
+                  <div style="display:flex;gap:8px;margin-top:6px;">
+                    <button type="button" (click)="vaultDepositAmount = 100" class="jar-quick-chip">+100</button>
+                    <button type="button" (click)="vaultDepositAmount = 500" class="jar-quick-chip">+500</button>
+                    <button type="button" (click)="vaultDepositAmount = 1000" class="jar-quick-chip">+1,000</button>
+                  </div>
+                </div>
+
+                <div class="sheet-actions">
+                  <button type="button" (click)="showVaultDepositModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+                  <button
+                    type="button"
+                    (click)="submitVaultDeposit()"
+                    [disabled]="isSubmitting() || vaultDepositAmount <= 0"
+                    class="emerald-primary-pill-btn"
+                    style="flex:1;">
+                    <lucide-icon name="coins" [size]="16" [strokeWidth]="2.2" />
+                    <span>{{ isSubmitting() ? 'กำลังฝากเงิน...' : 'ยืนยันฝากเงิน' }}</span>
+                  </button>
+                </div>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    }
+
     <!-- Modal: การ์ดสรุปบิลเคลียร์ยอดค้างพร้อม QR Code พร้อมเพย์ -->
     @if (showSettlementModal()) {
       <div class="sheet-backdrop" (click)="showSettlementModal.set(false)">
@@ -963,13 +1035,49 @@ export class CoupleComponent implements OnInit {
   activeTripsChanged = output<TripLedger[]>();
 
   showIouDetails = signal<boolean>(true);
+  showVaultDepositModal = signal<boolean>(false);
+  selectedVaultJarId = signal<number | null>(null);
+  vaultDepositAmount = 500;
   coupleSubMode = signal<'couple' | 'goals' | 'trip'>('couple');
 
-  scrollToVaultSection() {
-    if (typeof document !== 'undefined') {
-      const el = document.querySelector('app-bank-vault');
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  selectedVaultJar = computed(() => {
+    const jars = this.savingJars();
+    if (jars.length === 0) return null;
+    const id = this.selectedVaultJarId();
+    return jars.find(j => j.jarId === id) ?? jars[0];
+  });
+
+  openVaultDepositModal() {
+    const jars = this.savingJars();
+    if (jars.length > 0 && !this.selectedVaultJarId()) {
+      this.selectedVaultJarId.set(jars[0].jarId);
     }
+    this.vaultDepositAmount = 500;
+    this.showVaultDepositModal.set(true);
+  }
+
+  submitVaultDeposit() {
+    const jar = this.selectedVaultJar();
+    const amount = Number(this.vaultDepositAmount || 0);
+    if (!jar || amount <= 0 || this.isSubmitting()) return;
+    this.isSubmitting.set(true);
+    this.transactionService.depositSavingJar(jar.jarId, amount, true).subscribe({
+      next: () => {
+        this.isSubmitting.set(false);
+        this.showVaultDepositModal.set(false);
+        this.toastService.show(`ฝากเงินออม +฿${amount.toLocaleString()} เข้า "${jar.title}" แล้ว!`, 'success');
+        this.loadSavingJars();
+        this.balanceChanged.emit();
+      },
+      error: () => {
+        this.isSubmitting.set(false);
+        this.toastService.show('ไม่สามารถฝากเงินได้ กรุณาลองใหม่', 'info');
+      }
+    });
+  }
+
+  scrollToVaultSection() {
+    this.openVaultDepositModal();
   }
   private modeSyncEffect = effect(() => {
     this.coupleSubMode.set(this.initialMode());

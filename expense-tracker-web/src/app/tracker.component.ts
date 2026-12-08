@@ -1148,7 +1148,7 @@ import { CoupleComponent } from './couple.component';
 
       <!-- Tab 2: สถิติ & กราฟ -->
       @if (activeTab() === 'stats') {
-        <app-stats-charts [transactions]="transactions()" [streakCount]="streakInfo().count" />
+        <app-stats-charts #statsComp [transactions]="transactions()" [streakCount]="streakInfo().count" />
       }
 
       <!-- Tab 3: งบประมาณรายเดือน (Direct route fallback) -->
@@ -1159,6 +1159,7 @@ import { CoupleComponent } from './couple.component';
       <!-- Tab 4: คู่รัก & ออมเงิน -->
       @if (activeTab() === 'couple') {
         <app-couple
+          #coupleComp
           [initialMode]="coupleInitialMode()"
           (statusChanged)="coupleStatus.set($event)"
           (balanceChanged)="loadData(); loadSummary()"
@@ -2614,7 +2615,7 @@ export class TrackerComponent implements OnInit {
       keywords: ['กระปุก', 'ออมเงิน', 'ตู้เซฟ', 'เก็บเงิน', 'vault', 'savings'],
       action: () => {
         this.switchTab('couple');
-        setTimeout(() => document.querySelector('app-bank-vault')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+        setTimeout(() => this.coupleComp()?.activeCoupleModal.set('jars'), 120);
       }
     },
     {
@@ -2634,7 +2635,10 @@ export class TrackerComponent implements OnInit {
       location: 'แท็บ คู่รัก & ออม • Couple 3D QR Settlement',
       icon: 'qr-code',
       keywords: ['พร้อมเพย์', 'qr', 'เคลียร์ยอด', 'หารเงิน', 'โอนคืน', 'แฟน', 'คู่รัก', 'promptpay'],
-      action: () => this.switchTab('couple')
+      action: () => {
+        this.switchTab('couple');
+        setTimeout(() => this.coupleComp()?.openSettlementCard(), 150);
+      }
     },
     {
       id: 'trip',
@@ -2658,7 +2662,10 @@ export class TrackerComponent implements OnInit {
       location: 'แท็บ สถิติ • AI Spending Coach',
       icon: 'sparkles',
       keywords: ['พยากรณ์', 'สิ้นเดือน', 'ai', 'วิเคราะห์', 'เช็กสภาพกระเป๋า', 'roast', 'ประหยัด'],
-      action: () => this.switchTab('stats')
+      action: () => {
+        this.switchTab('stats');
+        setTimeout(() => this.statsComp()?.statsMode.set('ai'), 120);
+      }
     },
     {
       id: 'budget',
@@ -2971,6 +2978,8 @@ export class TrackerComponent implements OnInit {
   private cashFlight = viewChild<CashFlightOverlayComponent>('cashFlight');
   private balanceCardRef = viewChild<ElementRef<HTMLElement>>('balanceCard');
   private homeSearchInputRef = viewChild<ElementRef<HTMLInputElement>>('homeSearchInput');
+  private coupleComp = viewChild<CoupleComponent>('coupleComp');
+  private statsComp = viewChild<StatsChartsComponent>('statsComp');
   isSearchOpen = signal<boolean>(false);
   homePeriod = signal<'week' | 'month'>('month');
   activeStoryKey = signal<'alert' | 'tip' | 'success' | 'couple' | null>(null);
@@ -3561,15 +3570,14 @@ export class TrackerComponent implements OnInit {
   }
 
   toggleTopSearch() {
-    if (this.activeTab() !== 'home') {
-      this.switchTab('home');
-      this.isSearchOpen.set(true);
-    } else if (this.isSearchOpen()) {
+    if (this.isSearchOpen()) {
       this.closeTopSearch();
       return;
-    } else {
-      this.isSearchOpen.set(true);
     }
+    this.isNotificationOpen.set(false);
+    this.activeStoryKey.set(null);
+    this.showFabSheet.set(false);
+    this.isSearchOpen.set(true);
     setTimeout(() => {
       const el = this.homeSearchInputRef()?.nativeElement;
       if (el) {
@@ -3753,6 +3761,10 @@ export class TrackerComponent implements OnInit {
 
   switchTab(tab: 'home' | 'stats' | 'budget' | 'couple' | 'more') {
     this.closeSwipe();
+    this.isSearchOpen.set(false);
+    this.isNotificationOpen.set(false);
+    this.activeStoryKey.set(null);
+    this.showFabSheet.set(false);
     if (tab === 'couple') {
       this.coupleInitialMode.set('couple');
     }
@@ -3772,6 +3784,10 @@ export class TrackerComponent implements OnInit {
 
   openMoreMenu() {
     this.closeSwipe();
+    this.isSearchOpen.set(false);
+    this.isNotificationOpen.set(false);
+    this.activeStoryKey.set(null);
+    this.showFabSheet.set(false);
     this.moreView.set('menu');
     this.activeTab.set('more');
     if (typeof window !== 'undefined') {
@@ -3781,6 +3797,9 @@ export class TrackerComponent implements OnInit {
 
   openNotificationsOverlay() {
     this.closeSwipe();
+    this.isSearchOpen.set(false);
+    this.activeStoryKey.set(null);
+    this.showFabSheet.set(false);
     const allIds = this.notificationsList().map(n => n.id);
     const merged = Array.from(new Set([...this.readNotificationIds(), ...allIds]));
     this.persistReadNotificationIds(merged);

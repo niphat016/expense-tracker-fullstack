@@ -56,39 +56,41 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
       @if (selectedTrip(); as trip) {
         <!-- Emerald Trip Banner Card -->
         <section class="emerald-hero-card" style="margin-bottom: 12px;">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="font-size:11.5px;color:#A7F3D0;font-weight:600;display:flex;align-items:center;gap:5px;">
-                <lucide-icon name="map-pin" [size]="13" [strokeWidth]="2.2" />
-                <span>ทริป & อีเวนต์</span>
-              </div>
-              <h3 style="margin:4px 0 2px;font-size:20px;font-weight:800;color:#fff;">{{ trip.name }}</h3>
-              <div style="font-size:12px;color:rgba(209,250,229,0.85);">{{ trip.startDate }} ถึง {{ trip.endDate }}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="font-size:11.5px;color:#A7F3D0;font-weight:600;display:flex;align-items:center;gap:5px;white-space:nowrap;">
+              <lucide-icon name="map-pin" [size]="13" [strokeWidth]="2.2" />
+              <span>ทริป & อีเวนต์</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <button
                 type="button"
                 (click)="openEditTripModal(trip)"
                 class="theme-toggle-btn"
-                style="width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
+                style="width:30px;height:30px;border-radius:9px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
                 title="แก้ไขทริป"
                 aria-label="แก้ไขทริป">
-                <lucide-icon name="pencil" [size]="14" [strokeWidth]="2.2" />
+                <lucide-icon name="pencil" [size]="13" [strokeWidth]="2.2" />
               </button>
               <button
                 type="button"
                 (click)="deletingTrip.set(trip)"
                 class="theme-toggle-btn"
-                style="width:32px;height:32px;border-radius:10px;background:rgba(239,68,68,0.22);border:1px solid rgba(248,113,113,0.35);color:#FECACA;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
+                style="width:30px;height:30px;border-radius:9px;background:rgba(239,68,68,0.22);border:1px solid rgba(248,113,113,0.35);color:#FECACA;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"
                 title="ลบทริป"
                 aria-label="ลบทริป">
-                <lucide-icon name="trash-2" [size]="14" [strokeWidth]="2.2" />
+                <lucide-icon name="trash-2" [size]="13" [strokeWidth]="2.2" />
               </button>
-              <button type="button" (click)="openAddExpenseModal()" class="emerald-primary-pill-btn" style="width:auto;padding:8px 12px;font-size:12px;">
-                <lucide-icon name="plus" [size]="14" [strokeWidth]="2.4" />
+              <button type="button" (click)="openAddExpenseModal()" class="emerald-primary-pill-btn" style="width:auto;padding:6px 12px;font-size:12px;">
+                <lucide-icon name="plus" [size]="13" [strokeWidth]="2.4" />
                 <span>เพิ่มรายการ</span>
               </button>
             </div>
+          </div>
+
+          <h3 style="margin:8px 0 4px;font-size:20px;font-weight:800;color:#fff;line-height:1.25;">{{ trip.name }}</h3>
+          <div style="font-size:12.5px;color:rgba(209,250,229,0.9);white-space:nowrap;display:inline-flex;align-items:center;gap:5px;">
+            <lucide-icon name="calendar" [size]="13" [strokeWidth]="2.2" />
+            <span>{{ formatThaiDateRange(trip.startDate, trip.endDate) }}</span>
           </div>
 
           <div style="margin-top: 14px;">
@@ -552,6 +554,26 @@ export class TripLedgerComponent implements OnInit {
       },
       error: () => this.isLoading.set(false)
     });
+  }
+
+  formatThaiDateRange(startStr: string, endStr: string): string {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const parse = (raw: string) => {
+      const m = (raw || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      return { y: Number(m[1]) + 543, m: Number(m[2]) - 1, d: Number(m[3]) };
+    };
+    const s = parse(startStr);
+    const e = parse(endStr);
+    if (!s || !e) return `${startStr || ''} - ${endStr || ''}`.trim();
+    if (s.y === e.y && s.m === e.m) {
+      if (s.d === e.d) return `${s.d} ${months[s.m]} ${s.y}`;
+      return `${s.d} - ${e.d} ${months[s.m]} ${s.y}`;
+    }
+    if (s.y === e.y) {
+      return `${s.d} ${months[s.m]} - ${e.d} ${months[e.m]} ${e.y}`;
+    }
+    return `${s.d} ${months[s.m]} ${s.y} - ${e.d} ${months[e.m]} ${e.y}`;
   }
 
   openCreateTripModal(): void {

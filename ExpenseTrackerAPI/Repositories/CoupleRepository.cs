@@ -82,7 +82,7 @@ namespace ExpenseTrackerAPI.Repositories
             return new string(chars);
         }
 
-        private async Task<(int CoupleId, int User1Id, int? User2Id, string InviteCode, string? PartnerUsername)?> GetLinkRowAsync(SqlConnection conn, int userId)
+        private async Task<(int CoupleId, int User1Id, int? User2Id, string InviteCode, string? PartnerUsername, string? PromptPayId, string? PartnerPromptPayId)?> GetLinkRowAsync(SqlConnection conn, int userId)
         {
             const string sql = @"
                 SELECT TOP 1
@@ -93,7 +93,15 @@ namespace ExpenseTrackerAPI.Repositories
                     CASE
                         WHEN c.User1ID = @UserID THEN u2.Username
                         ELSE u1.Username
-                    END AS PartnerUsername
+                    END AS PartnerUsername,
+                    CASE
+                        WHEN c.User1ID = @UserID THEN u1.PromptPayId
+                        ELSE u2.PromptPayId
+                    END AS MyPromptPayId,
+                    CASE
+                        WHEN c.User1ID = @UserID THEN u2.PromptPayId
+                        ELSE u1.PromptPayId
+                    END AS PartnerPromptPayId
                 FROM dbo.T_CoupleLink c
                 LEFT JOIN dbo.T_User u1 ON c.User1ID = u1.UserID
                 LEFT JOIN dbo.T_User u2 ON c.User2ID = u2.UserID
@@ -111,8 +119,19 @@ namespace ExpenseTrackerAPI.Repositories
                 reader.GetInt32(1),
                 reader.IsDBNull(2) ? null : reader.GetInt32(2),
                 reader.GetString(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)
             );
+        }
+
+        private static async Task<string?> GetUserPromptPayIdAsync(SqlConnection conn, int userId)
+        {
+            const string sql = @"SELECT PromptPayId FROM dbo.T_User WHERE UserID = @UserID;";
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            var res = await cmd.ExecuteScalarAsync();
+            return res == null || res == DBNull.Value ? null : res.ToString();
         }
 
         public async Task<CoupleStatusDto> GetOrCreateStatusAsync(int userId)
@@ -143,7 +162,8 @@ namespace ExpenseTrackerAPI.Repositories
                             CoupleId = coupleId,
                             InviteCode = inviteCode,
                             IsLinked = false,
-                            CurrentUserId = userId
+                            CurrentUserId = userId,
+                            PromptPayId = await GetUserPromptPayIdAsync(conn, userId)
                         };
                     }
                     catch (SqlException ex) when (ex.Number is 2601 or 2627)
@@ -167,7 +187,9 @@ namespace ExpenseTrackerAPI.Repositories
                 IsLinked = isLinked,
                 CurrentUserId = userId,
                 PartnerUserId = partnerId,
-                PartnerUsername = row.PartnerUsername
+                PartnerUsername = row.PartnerUsername,
+                PromptPayId = row.PromptPayId,
+                PartnerPromptPayId = row.PartnerPromptPayId
             };
         }
 

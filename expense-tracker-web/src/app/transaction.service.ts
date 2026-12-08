@@ -182,6 +182,14 @@ export class TransactionService {
         return this.http.post(`${this.baseUrl}/couple/ious/settle`, {});
     }
 
+    getAuthProfile(): Observable<{ userId: number; username: string; promptPayId?: string | null }> {
+        return this.http.get<{ userId: number; username: string; promptPayId?: string | null }>(`${this.baseUrl}/auth/profile`);
+    }
+
+    updatePromptPayId(promptPayId: string | null): Observable<{ promptPayId?: string | null }> {
+        return this.http.put<{ promptPayId?: string | null }>(`${this.baseUrl}/auth/profile/promptpay`, { promptPayId });
+    }
+
     getSavingsGoals(): Observable<SavingsGoal[]> {
         return this.http.get<SavingsGoal[]>(`${this.baseUrl}/couple/goals`);
     }

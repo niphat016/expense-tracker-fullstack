@@ -57,5 +57,39 @@ namespace ExpenseTrackerAPI.Repositories
             var result = await cmd.ExecuteScalarAsync();
             return Convert.ToInt32(result);
         }
+
+        public async Task<string?> GetPromptPayIdAsync(int userId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                SELECT PromptPayId
+                FROM dbo.T_User
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+
+            var result = await cmd.ExecuteScalarAsync();
+            return result == null || result == DBNull.Value ? null : result.ToString();
+        }
+
+        public async Task UpdatePromptPayIdAsync(int userId, string? promptPayId)
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+
+            const string sql = @"
+                UPDATE dbo.T_User
+                SET PromptPayId = @PromptPayId
+                WHERE UserID = @UserID;";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@UserID", userId);
+            cmd.Parameters.AddWithValue("@PromptPayId", (object?)promptPayId ?? DBNull.Value);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 }

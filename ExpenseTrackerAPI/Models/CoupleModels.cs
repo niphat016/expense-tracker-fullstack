@@ -8,6 +8,13 @@ namespace ExpenseTrackerAPI.Models
         public int CurrentUserId { get; set; }
         public int? PartnerUserId { get; set; }
         public string? PartnerUsername { get; set; }
+        public string? PromptPayId { get; set; }
+        public string? PartnerPromptPayId { get; set; }
+    }
+
+    public class UpdatePromptPayRequest
+    {
+        public string? PromptPayId { get; set; }
     }
 
     public class JoinCoupleRequest

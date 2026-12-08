@@ -3,6 +3,7 @@ using ExpenseTrackerAPI.Middleware;
 using ExpenseTrackerAPI.Repositories;
 using ExpenseTrackerAPI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -144,5 +145,27 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<CoupleSyncHub>("/hubs/couple-sync");
+
+// Ensure T_User.PromptPayId exists on startup
+try
+{
+    var startupConnStr = app.Configuration.GetConnectionString("DefaultConnection");
+    if (!string.IsNullOrWhiteSpace(startupConnStr))
+    {
+        using var conn = new SqlConnection(startupConnStr);
+        conn.Open();
+        const string ensurePromptPayColSql = @"
+            IF COL_LENGTH('dbo.T_User', 'PromptPayId') IS NULL
+            BEGIN
+                ALTER TABLE dbo.T_User ADD PromptPayId NVARCHAR(20) NULL;
+            END";
+        using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
+        cmd.ExecuteNonQuery();
+    }
+}
+catch
+{
+    // Ignore startup schema check failure if DB is temporarily unreachable
+}
 
 app.Run();

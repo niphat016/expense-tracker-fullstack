@@ -5609,3 +5609,185 @@ html.dark-theme .wealth-milestone-chip.unlocked {
   border-color: rgba(52, 211, 153, 0.5);
   color: #6EE7B7;
 }
+
+
+/* ============================================================
+   Couple Settlement Card & PromptPay QR
+   ============================================================ */
+.iou-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-settlement-qr {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+  color: #FBBF24;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.btn-settlement-qr:active {
+  transform: scale(0.95);
+}
+
+.promptpay-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 460px) {
+  .promptpay-fields-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.settlement-sheet-dialog {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.settlement-card-preview {
+  background: linear-gradient(155deg, #0B1120 0%, #0F172A 55%, #1E293B 100%);
+  border: 1.5px solid rgba(245, 158, 11, 0.42);
+  border-radius: 20px;
+  padding: 18px 16px;
+  color: #F8FAFC;
+  text-align: center;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.45);
+}
+
+.settlement-card-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #FBBF24;
+}
+
+.settlement-card-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: #94A3B8;
+  margin-top: 2px;
+}
+
+.settlement-transfer-pill {
+  margin: 12px auto 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  font-size: 13px;
+  color: #E2E8F0;
+}
+
+.settlement-net-amount {
+  font-size: 32px;
+  font-weight: 800;
+  color: #4ADE80;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settlement-qr-box {
+  background: #FFFFFF;
+  border-radius: 16px;
+  overflow: hidden;
+  padding-bottom: 12px;
+  max-width: 240px;
+  margin: 0 auto;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.settlement-qr-header {
+  background: #0F3D6E;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 7px 10px;
+  letter-spacing: 0.03em;
+}
+
+.settlement-qr-img {
+  width: 180px;
+  height: 180px;
+  display: block;
+  margin: 8px auto 4px;
+}
+
+.settlement-qr-id {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.settlement-qr-missing {
+  padding: 14px 12px 4px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settlement-qr-missing p {
+  margin: 0 0 8px;
+}
+
+.settlement-inline-pp {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.settlement-items-box {
+  margin-top: 14px;
+  text-align: left;
+  border-top: 1px dashed rgba(148, 163, 184, 0.3);
+  padding-top: 10px;
+}
+
+.settlement-items-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94A3B8;
+  margin-bottom: 6px;
+}
+
+.settlement-item-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  margin-bottom: 4px;
+  color: #E2E8F0;
+}
+
+.settlement-item-line strong {
+  color: #FBBF24;
+  white-space: nowrap;
+}
+
+.settlement-actions-stack {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settlement-share-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

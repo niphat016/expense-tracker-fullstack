@@ -116,6 +116,11 @@ import { CoupleComponent } from './couple.component';
                   <span class="settings-username">{{ authService.currentUsername() }}</span>
                 </div>
                 <div class="settings-divider"></div>
+                <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
+                  <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
+                  <span>ตั้งค่าพร้อมเพย์</span>
+                </button>
+                <div class="settings-divider"></div>
                 <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
                   <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
                   <span>ถังขยะ (เก็บไว้ 1 ชม.)</span>
@@ -1026,6 +1031,40 @@ import { CoupleComponent } from './couple.component';
       </div>
     }
 
+    <!-- Modal ตั้งค่าพร้อมเพย์ -->
+    @if (showPromptPayModal()) {
+      <div class="sheet-backdrop" (click)="showPromptPayModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+              <span>ตั้งค่าเลขพร้อมเพย์ของฉัน</span>
+            </h3>
+            <button type="button" (click)="showPromptPayModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+          <div class="form-group">
+            <label class="form-label">เบอร์โทรศัพท์ (10 หลัก) หรือ เลขบัตรประชาชน (13 หลัก)</label>
+            <input
+              type="tel"
+              [(ngModel)]="settingsPromptPayInput"
+              placeholder="เช่น 0812345678"
+              class="form-control"
+            />
+          </div>
+          <div class="sheet-actions">
+            <button type="button" (click)="showPromptPayModal.set(false)" class="btn btn-secondary">ยกเลิก</button>
+            <button type="button" (click)="saveSettingsPromptPay()" [disabled]="isSavingPromptPay()" class="btn btn-primary inline-icon-row justify-center">
+              <lucide-icon name="save" [size]="16" [strokeWidth]="2" />
+              <span>{{ isSavingPromptPay() ? 'กำลังบันทึก...' : 'บันทึก' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <!-- Modal ถังขยะ (กู้คืนรายการภายใน 1 ชั่วโมง) -->
     @if (showTrashModal()) {
       <div class="sheet-backdrop" (click)="closeTrashModal()">
@@ -1313,6 +1352,9 @@ export class TrackerComponent implements OnInit {
   undoToast = signal<{ transID: number; label: string } | null>(null);
   isRestoring = signal<boolean>(false);
   showTrashModal = signal<boolean>(false);
+  showPromptPayModal = signal<boolean>(false);
+  settingsPromptPayInput = '';
+  isSavingPromptPay = signal<boolean>(false);
   isLoadingTrash = signal<boolean>(false);
   trashItems = signal<TrashTransaction[]>([]);
   trashError = signal<string | null>(null);
@@ -2120,6 +2162,45 @@ export class TrackerComponent implements OnInit {
       this.quickAiText.set(spoken);
       this.submitQuickAiText();
     }
+  }
+
+  openPromptPayModal() {
+    const fallback = typeof localStorage !== 'undefined' ? (localStorage.getItem('et_my_promptpay') || '') : '';
+    this.settingsPromptPayInput = this.coupleStatus()?.promptPayId || fallback;
+    this.showPromptPayModal.set(true);
+    this.transactionService.getAuthProfile().subscribe({
+      next: (prof) => {
+        if (prof.promptPayId) {
+          this.settingsPromptPayInput = prof.promptPayId;
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  saveSettingsPromptPay() {
+    const digits = (this.settingsPromptPayInput || '').replace(/\D/g, '');
+    if (digits && digits.length !== 10 && digits.length !== 13) {
+      this.toastService.show('กรุณากรอกเบอร์โทร 10 หลัก หรือเลขบัตรฯ 13 หลัก', 'info');
+      return;
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('et_my_promptpay', digits);
+    }
+    this.isSavingPromptPay.set(true);
+    this.transactionService.updatePromptPayId(digits || null).subscribe({
+      next: () => {
+        this.isSavingPromptPay.set(false);
+        this.showPromptPayModal.set(false);
+        this.loadCoupleStatus();
+        this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
+      },
+      error: () => {
+        this.isSavingPromptPay.set(false);
+        this.showPromptPayModal.set(false);
+        this.toastService.show('บันทึกพร้อมเพย์ลงเครื่องแล้ว', 'info');
+      }
+    });
   }
 
   submitQuickAiText() {

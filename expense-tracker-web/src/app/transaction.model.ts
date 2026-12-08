@@ -82,6 +82,8 @@ export interface CoupleStatus {
     currentUserId: number;
     partnerUserId: number | null;
     partnerUsername: string | null;
+    promptPayId?: string | null;
+    partnerPromptPayId?: string | null;
 }
 
 export interface CoupleIouItem {

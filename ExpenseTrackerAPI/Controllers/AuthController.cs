@@ -1,6 +1,9 @@
 using ExpenseTrackerAPI.Models;
+using ExpenseTrackerAPI.Repositories;
 using ExpenseTrackerAPI.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace ExpenseTrackerAPI.Controllers
 {
@@ -9,10 +12,12 @@ namespace ExpenseTrackerAPI.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IAuthService _authService;
+        private readonly IUserRepository _userRepository;
 
-        public AuthController(IAuthService authService)
+        public AuthController(IAuthService authService, IUserRepository userRepository)
         {
             _authService = authService;
+            _userRepository = userRepository;
         }
 
         [HttpPost("register")]
@@ -27,6 +32,42 @@ namespace ExpenseTrackerAPI.Controllers
         {
             var result = await _authService.LoginAsync(req);
             return Ok(result);
+        }
+
+        [Authorize]
+        [HttpGet("profile")]
+        public async Task<IActionResult> GetProfile()
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdClaim, out var userId) || userId <= 0)
+            {
+                return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งานใน Token" });
+            }
+
+            var username = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+            var promptPayId = await _userRepository.GetPromptPayIdAsync(userId);
+            return Ok(new { userId, username, promptPayId });
+        }
+
+        [Authorize]
+        [HttpPut("profile/promptpay")]
+        public async Task<IActionResult> UpdatePromptPay([FromBody] UpdatePromptPayRequest req)
+        {
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!int.TryParse(userIdClaim, out var userId) || userId <= 0)
+            {
+                return Unauthorized(new { message = "ไม่พบข้อมูลผู้ใช้งานใน Token" });
+            }
+
+            var digits = new string((req?.PromptPayId ?? string.Empty).Where(char.IsDigit).ToArray());
+            if (!string.IsNullOrEmpty(digits) && digits.Length != 10 && digits.Length != 13)
+            {
+                return BadRequest(new { message = "กรุณากรอกเบอร์โทรศัพท์ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก" });
+            }
+
+            var valueToSave = string.IsNullOrEmpty(digits) ? null : digits;
+            await _userRepository.UpdatePromptPayIdAsync(userId, valueToSave);
+            return Ok(new { promptPayId = valueToSave });
         }
     }
 }

@@ -4,10 +4,17 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LucideAngularModule } from 'lucide-angular';
 import { TransactionService } from './transaction.service';
+import { AuthService } from './auth.service';
 import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
 import { BankVaultComponent } from './bank-vault.component';
+import {
+  generatePromptPayQR,
+  maskPromptPayId,
+  normalizePromptPayId,
+  renderSettlementCardPng
+} from './promptpay.util';
 import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './transaction.model';
 
 @Component({
@@ -73,6 +80,47 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
             </div>
           }
         </section>
+
+        <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
+        <section class="couple-card promptpay-config-card">
+          <div class="couple-section-header" style="margin-bottom: 8px;">
+            <div>
+              <h3 class="budget-title inline-icon-row">
+                <lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" />
+                <span>พร้อมเพย์สำหรับเคลียร์ยอด</span>
+              </h3>
+              <div class="budget-subtitle">ใช้สร้าง QR Code โอนเงินเข้าบัญชีอัตโนมัติ</div>
+            </div>
+            <button
+              type="button"
+              (click)="savePromptPaySettings()"
+              [disabled]="isSavingPromptPay()"
+              class="btn-budget-config inline-icon-row">
+              <lucide-icon name="save" [size]="14" [strokeWidth]="2" />
+              <span>{{ isSavingPromptPay() ? 'กำลังบันทึก...' : 'บันทึก' }}</span>
+            </button>
+          </div>
+          <div class="promptpay-fields-grid">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">พร้อมเพย์ของฉัน (เบอร์ / บัตรฯ)</label>
+              <input
+                type="tel"
+                [(ngModel)]="myPromptPayInput"
+                placeholder="เช่น 0812345678"
+                class="form-control"
+              />
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">พร้อมเพย์ของ {{ status()!.partnerUsername || 'คู่รัก' }} (สำรอง)</label>
+              <input
+                type="tel"
+                [(ngModel)]="partnerPromptPayInput"
+                placeholder="กรอกเผื่ออีกฝั่งยังไม่ตั้งค่า"
+                class="form-control"
+              />
+            </div>
+          </div>
+        </section>
       }
 
       <!-- ส่วนที่ 1: ยอดค้างระหว่างเรา (Couple IOU Tracker) -->
@@ -111,14 +159,25 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
             </div>
 
             @if (iouSummary().items.length > 0) {
-              <button
-                type="button"
-                (click)="settleAll()"
-                [disabled]="isSettling()"
-                class="btn-settle-all inline-icon-row">
-                <lucide-icon name="circle-check" [size]="15" [strokeWidth]="2" />
-                <span>{{ isSettling() ? 'กำลังเคลียร์...' : 'เคลียร์ยอดทั้งหมด' }}</span>
-              </button>
+              <div class="iou-banner-actions">
+                @if (iouSummary().netBalance !== 0) {
+                  <button
+                    type="button"
+                    (click)="openSettlementCard()"
+                    class="btn-settlement-qr inline-icon-row">
+                    <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
+                    <span>สร้างการ์ด QR เคลียร์ยอด</span>
+                  </button>
+                }
+                <button
+                  type="button"
+                  (click)="settleAll()"
+                  [disabled]="isSettling()"
+                  class="btn-settle-all inline-icon-row">
+                  <lucide-icon name="circle-check" [size]="15" [strokeWidth]="2" />
+                  <span>{{ isSettling() ? 'กำลังเคลียร์...' : 'เคลียร์ยอดทั้งหมด' }}</span>
+                </button>
+              </div>
             }
           </div>
 
@@ -147,6 +206,47 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
               ยังไม่มีรายการรอเคลียร์ — กด <strong>"เพิ่มรายการหาร"</strong> หรือติ๊กหาร 2 ตอนจดรายจ่ายได้ทันที
             </div>
           }
+        </section>
+
+        <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
+        <section class="couple-card promptpay-config-card">
+          <div class="couple-section-header" style="margin-bottom: 8px;">
+            <div>
+              <h3 class="budget-title inline-icon-row">
+                <lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" />
+                <span>พร้อมเพย์สำหรับเคลียร์ยอด</span>
+              </h3>
+              <div class="budget-subtitle">ใช้สร้าง QR Code โอนเงินเข้าบัญชีอัตโนมัติ</div>
+            </div>
+            <button
+              type="button"
+              (click)="savePromptPaySettings()"
+              [disabled]="isSavingPromptPay()"
+              class="btn-budget-config inline-icon-row">
+              <lucide-icon name="save" [size]="14" [strokeWidth]="2" />
+              <span>{{ isSavingPromptPay() ? 'กำลังบันทึก...' : 'บันทึก' }}</span>
+            </button>
+          </div>
+          <div class="promptpay-fields-grid">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">พร้อมเพย์ของฉัน (เบอร์ / บัตรฯ)</label>
+              <input
+                type="tel"
+                [(ngModel)]="myPromptPayInput"
+                placeholder="เช่น 0812345678"
+                class="form-control"
+              />
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">พร้อมเพย์ของ {{ status()!.partnerUsername || 'คู่รัก' }} (สำรอง)</label>
+              <input
+                type="tel"
+                [(ngModel)]="partnerPromptPayInput"
+                placeholder="กรอกเผื่ออีกฝั่งยังไม่ตั้งค่า"
+                class="form-control"
+              />
+            </div>
+          </div>
         </section>
       }
 
@@ -567,10 +667,121 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog } from './trans
         </div>
       </div>
     }
+
+    <!-- Modal: การ์ดสรุปบิลเคลียร์ยอดค้างพร้อม QR Code พร้อมเพย์ -->
+    @if (showSettlementModal()) {
+      <div class="sheet-backdrop" (click)="showSettlementModal.set(false)">
+        <div class="sheet-dialog settlement-sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
+              <span>การ์ดสรุปบิลเคลียร์ยอด</span>
+            </h3>
+            <button type="button" (click)="showSettlementModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <div class="settlement-card-preview">
+            <div class="settlement-card-top">
+              <div class="settlement-card-title">สรุปยอดเคลียร์บิลคู่รัก</div>
+              <div class="settlement-card-date">{{ settlementDateLabel() }}</div>
+            </div>
+
+            <div class="settlement-transfer-pill">
+              <strong>{{ settlementInfo().payerName }}</strong>
+              <span>โอนให้</span>
+              <strong>{{ settlementInfo().receiverName }}</strong>
+            </div>
+
+            <div class="settlement-net-amount">
+              {{ settlementInfo().netAmount | number:'1.2-2' }} ฿
+            </div>
+
+            <div class="settlement-qr-box">
+              <div class="settlement-qr-header">Thai QR Payment • PromptPay</div>
+              @if (settlementQrUrl()) {
+                <img [src]="settlementQrUrl()!" alt="PromptPay QR Code" class="settlement-qr-img" />
+                <div class="settlement-qr-id">
+                  พร้อมเพย์: {{ maskedReceiverPromptPay() }}
+                </div>
+              } @else {
+                <div class="settlement-qr-missing">
+                  <p>ยังไม่มีเลขพร้อมเพย์ของ {{ settlementInfo().receiverName }}</p>
+                  <div class="settlement-inline-pp">
+                    <input
+                      type="tel"
+                      [(ngModel)]="inlineReceiverPromptPay"
+                      placeholder="กรอกเบอร์ 10 หลัก หรือเลขบัตร 13 หลัก"
+                      class="form-control"
+                    />
+                    <button type="button" (click)="applyInlinePromptPay()" class="btn btn-primary btn-sm">
+                      สร้าง QR
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (settlementRecentItems().length > 0) {
+              <div class="settlement-items-box">
+                <div class="settlement-items-label">รายการค้างล่าสุด ({{ settlementRecentItems().length }} รายการ)</div>
+                @for (item of settlementRecentItems(); track item.iouId) {
+                  <div class="settlement-item-line">
+                    <span>{{ item.description }}</span>
+                    <strong>{{ item.splitAmount | number:'1.2-2' }} ฿</strong>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          @if (settlementError()) {
+            <div class="slip-status error inline-icon-row" style="margin-top: 10px; margin-bottom: 0;">
+              <lucide-icon name="alert-triangle" [size]="15" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ settlementError() }}</span>
+            </div>
+          }
+
+          <div class="settlement-actions-stack">
+            <div class="settlement-share-row">
+              <button
+                type="button"
+                (click)="shareSettlementCard()"
+                [disabled]="isExportingCard() || !settlementQrUrl()"
+                class="btn btn-secondary inline-icon-row justify-center">
+                <lucide-icon name="share-2" [size]="15" [strokeWidth]="2" />
+                <span>แชร์ส่งเข้าแชท</span>
+              </button>
+              <button
+                type="button"
+                (click)="downloadSettlementCard()"
+                [disabled]="isExportingCard() || !settlementQrUrl()"
+                class="btn btn-secondary inline-icon-row justify-center">
+                <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
+                <span>บันทึกรูปภาพ</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              (click)="settleFromCard()"
+              [disabled]="isSettling()"
+              class="btn btn-primary inline-icon-row justify-center"
+              style="width: 100%; background: linear-gradient(135deg, #059669, #10B981); border-color: #059669;">
+              <lucide-icon name="circle-check" [size]="16" [strokeWidth]="2" />
+              <span>{{ isSettling() ? 'กำลังเคลียร์ยอด...' : 'โอนแล้ว — เคลียร์ยอดเป็น 0.00 ฿' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `
 })
 export class CoupleComponent implements OnInit {
   private transactionService = inject(TransactionService);
+  private authService = inject(AuthService);
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
   signalrService = inject(SignalrService);
@@ -611,6 +822,16 @@ export class CoupleComponent implements OnInit {
   isSettling = signal<boolean>(false);
   coupleError = signal<string | null>(null);
 
+  // PromptPay & Settlement Card state
+  myPromptPayInput = '';
+  partnerPromptPayInput = '';
+  isSavingPromptPay = signal<boolean>(false);
+  showSettlementModal = signal<boolean>(false);
+  settlementQrUrl = signal<string | null>(null);
+  settlementError = signal<string | null>(null);
+  inlineReceiverPromptPay = '';
+  isExportingCard = signal<boolean>(false);
+
   // Sheet state
   showIouSheet = signal<boolean>(false);
   isSubmitting = signal<boolean>(false);
@@ -624,6 +845,10 @@ export class CoupleComponent implements OnInit {
   iouDate = new Date().toISOString().split('T')[0];
 
   ngOnInit() {
+    if (typeof localStorage !== 'undefined') {
+      this.myPromptPayInput = localStorage.getItem('et_my_promptpay') || '';
+      this.partnerPromptPayInput = localStorage.getItem('et_partner_promptpay') || '';
+    }
     this.signalrService.start();
     this.signalrService.syncEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -643,6 +868,14 @@ export class CoupleComponent implements OnInit {
     this.transactionService.getCoupleStatus().subscribe({
       next: (st) => {
         this.status.set(st);
+        if (st.promptPayId) {
+          this.myPromptPayInput = st.promptPayId;
+          if (typeof localStorage !== 'undefined') localStorage.setItem('et_my_promptpay', st.promptPayId);
+        }
+        if (st.partnerPromptPayId) {
+          this.partnerPromptPayInput = st.partnerPromptPayId;
+          if (typeof localStorage !== 'undefined') localStorage.setItem('et_partner_promptpay', st.partnerPromptPayId);
+        }
         this.statusChanged.emit(st);
         if (st.isLinked) {
           this.loadIous();
@@ -798,6 +1031,203 @@ export class CoupleComponent implements OnInit {
         this.isSettling.set(false);
         this.loadIous();
         launchConfetti();
+      },
+      error: () => this.isSettling.set(false)
+    });
+  }
+
+  savePromptPaySettings() {
+    const myDigits = normalizePromptPayId(this.myPromptPayInput);
+    const partnerDigits = normalizePromptPayId(this.partnerPromptPayInput);
+    if (myDigits && myDigits.length !== 10 && myDigits.length !== 13) {
+      this.toastService.show('พร้อมเพย์ของฉันต้องเป็นเบอร์ 10 หลัก หรือบัตรฯ 13 หลัก', 'info');
+      return;
+    }
+    if (partnerDigits && partnerDigits.length !== 10 && partnerDigits.length !== 13) {
+      this.toastService.show('พร้อมเพย์ของคู่รักต้องเป็นเบอร์ 10 หลัก หรือบัตรฯ 13 หลัก', 'info');
+      return;
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('et_my_promptpay', myDigits);
+      localStorage.setItem('et_partner_promptpay', partnerDigits);
+    }
+    this.myPromptPayInput = myDigits;
+    this.partnerPromptPayInput = partnerDigits;
+
+    this.isSavingPromptPay.set(true);
+    this.transactionService.updatePromptPayId(myDigits || null).subscribe({
+      next: () => {
+        this.isSavingPromptPay.set(false);
+        this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
+      },
+      error: () => {
+        this.isSavingPromptPay.set(false);
+        this.toastService.show('บันทึกพร้อมเพย์ลงเครื่องแล้ว', 'info');
+      }
+    });
+  }
+
+  settlementInfo() {
+    const net = this.iouSummary().netBalance;
+    const me = this.authService.currentUsername() || 'ฉัน';
+    const partner = this.status()?.partnerUsername || 'คู่รัก';
+    const iOwePartner = net < 0;
+    const payerName = iOwePartner ? me : partner;
+    const receiverName = iOwePartner ? partner : me;
+    const receiverPromptPay = iOwePartner
+      ? normalizePromptPayId(this.status()?.partnerPromptPayId || this.partnerPromptPayInput || '')
+      : normalizePromptPayId(this.status()?.promptPayId || this.myPromptPayInput || '');
+    return {
+      iOwePartner,
+      payerName,
+      receiverName,
+      netAmount: Math.abs(net),
+      receiverPromptPay
+    };
+  }
+
+  settlementDateLabel(): string {
+    return new Date().toLocaleDateString('th-TH', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
+
+  settlementRecentItems() {
+    return (this.iouSummary().items || []).slice(0, 5);
+  }
+
+  maskedReceiverPromptPay(): string {
+    return maskPromptPayId(this.settlementInfo().receiverPromptPay || this.inlineReceiverPromptPay);
+  }
+
+  async openSettlementCard() {
+    this.settlementError.set(null);
+    this.settlementQrUrl.set(null);
+    this.inlineReceiverPromptPay = '';
+    this.showSettlementModal.set(true);
+
+    const info = this.settlementInfo();
+    if (info.receiverPromptPay) {
+      await this.regenerateSettlementQr(info.receiverPromptPay, info.netAmount);
+    }
+  }
+
+  async applyInlinePromptPay() {
+    const digits = normalizePromptPayId(this.inlineReceiverPromptPay);
+    if (digits.length !== 10 && digits.length !== 13) {
+      this.settlementError.set('กรุณากรอกเบอร์โทรศัพท์ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก');
+      return;
+    }
+
+    const info = this.settlementInfo();
+    if (info.iOwePartner) {
+      this.partnerPromptPayInput = digits;
+      if (typeof localStorage !== 'undefined') localStorage.setItem('et_partner_promptpay', digits);
+    } else {
+      this.myPromptPayInput = digits;
+      if (typeof localStorage !== 'undefined') localStorage.setItem('et_my_promptpay', digits);
+      this.transactionService.updatePromptPayId(digits).subscribe({ error: () => {} });
+    }
+    await this.regenerateSettlementQr(digits, info.netAmount);
+  }
+
+  private async regenerateSettlementQr(promptPayId: string, amount: number) {
+    try {
+      this.settlementError.set(null);
+      const url = await generatePromptPayQR(promptPayId, amount);
+      this.settlementQrUrl.set(url);
+    } catch (err: unknown) {
+      this.settlementError.set(err instanceof Error ? err.message : 'ไม่สามารถสร้าง QR Code ได้');
+    }
+  }
+
+  private async buildSettlementPngFile(): Promise<File> {
+    const info = this.settlementInfo();
+    const promptPayId = info.receiverPromptPay || normalizePromptPayId(this.inlineReceiverPromptPay);
+    const qrUrl = this.settlementQrUrl();
+    if (!qrUrl || !promptPayId) {
+      throw new Error('กรุณาระบุเลขพร้อมเพย์เพื่อสร้าง QR Code ก่อน');
+    }
+
+    const blob = await renderSettlementCardPng({
+      payerName: info.payerName,
+      receiverName: info.receiverName,
+      netAmount: info.netAmount,
+      dateLabel: this.settlementDateLabel(),
+      promptPayId,
+      qrDataUrl: qrUrl,
+      items: this.settlementRecentItems().map(i => ({
+        title: i.description,
+        amount: i.splitAmount,
+        subtitle: i.iouDate
+      }))
+    });
+
+    return new File([blob], `couple-settlement-${Date.now()}.png`, { type: 'image/png' });
+  }
+
+  async shareSettlementCard() {
+    this.isExportingCard.set(true);
+    this.settlementError.set(null);
+    try {
+      const file = await this.buildSettlementPngFile();
+      const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({
+          files: [file],
+          title: 'สรุปยอดเคลียร์บิลคู่รัก'
+        });
+        this.toastService.show('เปิดหน้าต่างแชร์รูปภาพแล้ว', 'couple');
+      } else {
+        this.triggerPngDownload(file);
+        this.toastService.show('อุปกรณ์นี้ไม่รองรับแชร์ไฟล์โดยตรง — บันทึกรูปภาพแทนแล้ว', 'info');
+      }
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name !== 'AbortError') {
+        this.settlementError.set(err instanceof Error ? err.message : 'ไม่สามารถแชร์รูปภาพได้');
+      }
+    } finally {
+      this.isExportingCard.set(false);
+    }
+  }
+
+  async downloadSettlementCard() {
+    this.isExportingCard.set(true);
+    this.settlementError.set(null);
+    try {
+      const file = await this.buildSettlementPngFile();
+      this.triggerPngDownload(file);
+      this.toastService.show('บันทึกรูปภาพการ์ดเคลียร์ยอดแล้ว', 'success');
+    } catch (err: unknown) {
+      this.settlementError.set(err instanceof Error ? err.message : 'ไม่สามารถบันทึกรูปภาพได้');
+    } finally {
+      this.isExportingCard.set(false);
+    }
+  }
+
+  private triggerPngDownload(file: File) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  settleFromCard() {
+    this.isSettling.set(true);
+    this.transactionService.settleCoupleIous().subscribe({
+      next: () => {
+        this.isSettling.set(false);
+        this.showSettlementModal.set(false);
+        this.loadIous();
+        launchConfetti();
+        this.toastService.show('เคลียร์ยอดค้างเป็น 0.00 ฿ เรียบร้อย!', 'couple');
       },
       error: () => this.isSettling.set(false)
     });

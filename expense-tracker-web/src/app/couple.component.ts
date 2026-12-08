@@ -117,41 +117,6 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
           }
         </section>
 
-        <!-- การ์ดคู่ 2 คอลัมน์: สแกนจ่ายเคลียร์ยอด & ตู้เซฟออมเงิน -->
-        <div class="more-hub-grid">
-          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <span class="more-hub-icon" style="width:34px;height:34px;">
-                  <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
-                </span>
-                <strong style="font-size:13.5px;">สแกนจ่ายเคลียร์ยอด</strong>
-              </div>
-              <p style="margin:0;font-size:11.5px;color:#64748B;">เปิดการ์ด QR พร้อมเพย์ 3 มิติ + ประทับตรา PAID</p>
-            </div>
-            <button type="button" (click)="openSettlementCard()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
-              <lucide-icon name="qr-code" [size]="14" [strokeWidth]="2.2" />
-              <span>ใช้ QR นี้</span>
-            </button>
-          </div>
-
-          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <span class="more-hub-icon" style="width:34px;height:34px;">
-                  <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-                </span>
-                <strong style="font-size:13.5px;">ตู้เซฟออมเงิน</strong>
-              </div>
-              <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
-            </div>
-            <button type="button" (click)="openVaultDepositModal()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
-              <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
-              <span>ฝากเงิน</span>
-            </button>
-          </div>
-        </div>
-
         <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
         <section class="couple-card promptpay-config-card">
           <div class="couple-section-header" style="margin-bottom: 8px;">
@@ -245,7 +210,7 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
                     (click)="openSettlementCard()"
                     class="btn-settlement-qr inline-icon-row">
                     <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
-                    <span>สร้างการ์ด QR เคลียร์ยอด</span>
+                    <span>สแกน QR เคลียร์ยอด</span>
                   </button>
                 }
                 <button
@@ -286,41 +251,6 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
             </div>
           }
         </section>
-
-        <!-- การ์ดคู่ 2 คอลัมน์: สแกนจ่ายเคลียร์ยอด & ตู้เซฟออมเงิน -->
-        <div class="more-hub-grid">
-          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <span class="more-hub-icon" style="width:34px;height:34px;">
-                  <lucide-icon name="qr-code" [size]="18" [strokeWidth]="2" />
-                </span>
-                <strong style="font-size:13.5px;">สแกนจ่ายเคลียร์ยอด</strong>
-              </div>
-              <p style="margin:0;font-size:11.5px;color:#64748B;">เปิดการ์ด QR พร้อมเพย์ 3 มิติ + ประทับตรา PAID</p>
-            </div>
-            <button type="button" (click)="openSettlementCard()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
-              <lucide-icon name="qr-code" [size]="14" [strokeWidth]="2.2" />
-              <span>ใช้ QR นี้</span>
-            </button>
-          </div>
-
-          <div class="emerald-card" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-                <span class="more-hub-icon" style="width:34px;height:34px;">
-                  <lucide-icon name="piggy-bank" [size]="18" [strokeWidth]="2" />
-                </span>
-                <strong style="font-size:13.5px;">ตู้เซฟออมเงิน</strong>
-              </div>
-              <p style="margin:0;font-size:11.5px;color:#64748B;">หยอดเหรียญฟิสิกส์ 3 มิติเข้ากระปุกออมสิน</p>
-            </div>
-            <button type="button" (click)="openVaultDepositModal()" class="emerald-primary-pill-btn" style="padding:8px 12px;font-size:12.5px;">
-              <lucide-icon name="coins" [size]="14" [strokeWidth]="2.2" />
-              <span>ฝากเงิน</span>
-            </button>
-          </div>
-        </div>
 
         <!-- ตั้งค่าพร้อมเพย์คู่รัก -->
         <section class="couple-card promptpay-config-card">

@@ -15,6 +15,18 @@ namespace ExpenseTrackerAPI.Controllers
         public string Icon { get; set; } = "target";
         public decimal TargetAmount { get; set; }
         public string? TargetDate { get; set; }
+        public decimal? MonthlyTarget { get; set; }
+    }
+
+    public class UpdateGoalStatusDto
+    {
+        public string Status { get; set; } = "Active";
+    }
+
+    public class UpdateGoalPlanDto
+    {
+        public decimal? MonthlyTarget { get; set; }
+        public string? TargetDate { get; set; }
     }
 
     public class DepositGoalDto
@@ -47,6 +59,8 @@ namespace ExpenseTrackerAPI.Controllers
         public decimal CurrentAmount { get; set; }
         public string? TargetDate { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string Status { get; set; } = "Active";
+        public decimal? MonthlyTarget { get; set; }
         public List<GoalDepositDto> Deposits { get; set; } = [];
     }
 
@@ -108,6 +122,10 @@ namespace ExpenseTrackerAPI.Controllers
                         ALTER TABLE dbo.T_SavingsGoal ADD TargetDate DATE NULL;
                 END
 
+                IF COL_LENGTH('dbo.T_SavingsGoal', 'Status') IS NULL
+                    ALTER TABLE dbo.T_SavingsGoal ADD Status NVARCHAR(20) NOT NULL CONSTRAINT DF_Goal_Status2 DEFAULT N'Active';
+                IF COL_LENGTH('dbo.T_SavingsGoal', 'MonthlyTarget') IS NULL
+                    ALTER TABLE dbo.T_SavingsGoal ADD MonthlyTarget DECIMAL(18,2) NULL;
                 IF OBJECT_ID(N'dbo.T_GoalDeposit', N'U') IS NULL
                 BEGIN
                     CREATE TABLE dbo.T_GoalDeposit (
@@ -139,7 +157,8 @@ namespace ExpenseTrackerAPI.Controllers
                     GoalID, UserID, PartnerUserId, GoalName,
                     ISNULL(Category, N'ทั่วไป') AS Category,
                     ISNULL(IconName, N'target') AS IconName,
-                    TargetAmount, CurrentAmount, TargetDate, CreatedAt
+                    TargetAmount, CurrentAmount, TargetDate, CreatedAt,
+                    ISNULL(Status, N'Active') AS Status, MonthlyTarget
                 FROM dbo.T_SavingsGoal
                 WHERE UserID = @UserId
                    OR PartnerUserId = @UserId
@@ -166,7 +185,9 @@ namespace ExpenseTrackerAPI.Controllers
                         TargetAmount = reader.GetDecimal(6),
                         CurrentAmount = reader.GetDecimal(7),
                         TargetDate = reader.IsDBNull(8) ? null : reader.GetDateTime(8).ToString("yyyy-MM-dd"),
-                        CreatedAt = reader.GetDateTime(9)
+                        CreatedAt = reader.GetDateTime(9),
+                        Status = reader.IsDBNull(10) ? "Active" : reader.GetString(10),
+                        MonthlyTarget = reader.IsDBNull(11) ? null : reader.GetDecimal(11)
                     });
                 }
             }
@@ -311,6 +332,55 @@ namespace ExpenseTrackerAPI.Controllers
             }
 
             return Ok(new { id, currentAmount });
+        }
+
+        [HttpPatch("{id:int}/status")]
+        public async Task<IActionResult> UpdateGoalStatus(int id, [FromBody] UpdateGoalStatusDto req)
+        {
+            var userId = GetCurrentUserId();
+            var couple = await _coupleRepository.GetOrCreateStatusAsync(userId);
+            var status = req?.Status?.Trim() ?? "Active";
+            if (status is not ("Active" or "Paused" or "Completed" or "Archived"))
+                return BadRequest(new { message = "สถานะเป้าหมายไม่ถูกต้อง" });
+
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await EnsureGoalTablesAsync(conn);
+            const string sql = @"
+                UPDATE dbo.T_SavingsGoal
+                SET Status = @Status
+                WHERE GoalID = @GoalId
+                  AND (UserID = @UserId OR PartnerUserId = @UserId OR (@CoupleId IS NOT NULL AND CoupleID = @CoupleId));";
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@Status", status);
+            cmd.Parameters.AddWithValue("@GoalId", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            cmd.Parameters.AddWithValue("@CoupleId", (object?)couple.CoupleId ?? DBNull.Value);
+            return await cmd.ExecuteNonQueryAsync() > 0 ? Ok(new { status }) : NotFound();
+        }
+
+        [HttpPatch("{id:int}/plan")]
+        public async Task<IActionResult> UpdateGoalPlan(int id, [FromBody] UpdateGoalPlanDto req)
+        {
+            var userId = GetCurrentUserId();
+            var couple = await _coupleRepository.GetOrCreateStatusAsync(userId);
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            await EnsureGoalTablesAsync(conn);
+            DateTime? parsedDate = DateTime.TryParse(req?.TargetDate, out var dt) ? dt.Date : null;
+            const string sql = @"
+                UPDATE dbo.T_SavingsGoal
+                SET MonthlyTarget = @MonthlyTarget,
+                    TargetDate = COALESCE(@TargetDate, TargetDate)
+                WHERE GoalID = @GoalId
+                  AND (UserID = @UserId OR PartnerUserId = @UserId OR (@CoupleId IS NOT NULL AND CoupleID = @CoupleId));";
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@MonthlyTarget", (object?)req?.MonthlyTarget ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@TargetDate", (object?)parsedDate ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@GoalId", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            cmd.Parameters.AddWithValue("@CoupleId", (object?)couple.CoupleId ?? DBNull.Value);
+            return await cmd.ExecuteNonQueryAsync() > 0 ? Ok(new { updated = true }) : NotFound();
         }
 
         [HttpDelete("{id:int}")]

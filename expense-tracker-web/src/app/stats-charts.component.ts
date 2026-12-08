@@ -31,11 +31,12 @@ import {
   PointElement,
   Tooltip
 } from 'chart.js';
-import { Transaction, WeeklyDigest, SpendingRoast, SpendingCoachResponse } from './transaction.model';
+import { Category, Transaction, WeeklyDigest, SpendingRoast, SpendingCoachResponse } from './transaction.model';
 import { TransactionService } from './transaction.service';
 import { StoryCardData, StoryCardModalComponent } from './story-card-modal.component';
 import { SpendingCalendarComponent } from './spending-calendar.component';
 import { MonthlyReportComponent } from './monthly-report.component';
+import { IntelligenceCenterComponent } from './intelligence-center.component';
 
 Chart.register(
   DoughnutController,
@@ -71,7 +72,7 @@ const THAI_MONTHS_SHORT = [
 @Component({
   selector: 'app-stats-charts',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent, SpendingCalendarComponent, MonthlyReportComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent, SpendingCalendarComponent, MonthlyReportComponent, IntelligenceCenterComponent],
   template: `
     <div class="charts-stack">
       <!-- Modern Emerald Stats Header & 3-Mode Selector -->
@@ -130,6 +131,13 @@ const THAI_MONTHS_SHORT = [
             class="notif-filter-pill"
             [class.active]="statsMode() === 'report'">
             รายงานเดือน
+          </button>
+          <button
+            type="button"
+            (click)="statsMode.set('intelligence')"
+            class="notif-filter-pill"
+            [class.active]="statsMode() === 'intelligence'">
+            ศูนย์ AI
           </button>
         </div>
       </section>
@@ -551,6 +559,12 @@ const THAI_MONTHS_SHORT = [
         }
       }
 
+      @if (statsMode() === 'intelligence') {
+        @defer (when statsMode() === 'intelligence') {
+          <app-intelligence-center [categories]="categories()" />
+        }
+      }
+
       @if (statsMode() === 'ai' || statsMode() === 'trends') {
         <app-wealth-simulator />
       }
@@ -649,11 +663,13 @@ export class StatsChartsComponent {
   isLoadingCoach = signal<boolean>(false);
   coachResult = signal<SpendingCoachResponse | null>(null);
   coachError = signal<string | null>(null);
+  categories = input<Category[]>([]);
+
   @Output() requestAddForDate = new EventEmitter<string>();
   @Output() requestEditTx = new EventEmitter<Transaction>();
   @Output() requestDeleteTx = new EventEmitter<Transaction>();
 
-  statsMode = signal<'overview' | 'ai' | 'trends' | 'calendar' | 'report'>('overview');
+  statsMode = signal<'overview' | 'ai' | 'trends' | 'calendar' | 'report' | 'intelligence'>('overview');
   activeAiTool = signal<'coach' | 'health' | 'roast' | null>('coach');
 
   toggleAiTool(key: 'coach' | 'health' | 'roast') {

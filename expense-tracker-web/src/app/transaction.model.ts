@@ -292,6 +292,8 @@ export interface GoalAnalyticsItem {
     currentAmount: number;
     targetDate?: string | null;
     createdAt: string;
+    status?: 'Active' | 'Paused' | 'Completed' | 'Archived';
+    monthlyTarget?: number | null;
     deposits: GoalDepositItem[];
 }
 

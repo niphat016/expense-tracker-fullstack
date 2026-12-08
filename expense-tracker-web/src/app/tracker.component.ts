@@ -22,13 +22,18 @@ import { RecurringTransactionsComponent, RecurringRule } from './recurring-trans
 import { ReconciliationComponent } from './reconciliation.component';
 import { SubscriptionTrackerComponent, SubscriptionItem } from './subscription-tracker.component';
 import { SyncMonitorComponent } from './sync-monitor.component';
+import { IntelligenceCenterComponent } from './intelligence-center.component';
+import { BillRemindersComponent } from './bill-reminders.component';
+import { DashboardCustomizerComponent, DashboardWidgetConfig } from './dashboard-customizer.component';
+import { AutomationRulesComponent } from './automation-rules.component';
+import { ReceiptVaultComponent } from './receipt-vault.component';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent, IntelligenceCenterComponent, BillRemindersComponent, DashboardCustomizerComponent, AutomationRulesComponent, ReceiptVaultComponent],
   template: `
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
@@ -678,6 +683,17 @@ import { environment } from '../environments/environment';
             </div>
           }
 
+          @if (slipStatus() && !showFormSheet()) {
+            <div class="slip-status inline-icon-row" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
+              <lucide-icon [name]="slipStatus()!.isError ? 'alert-triangle' : 'circle-check'" [size]="16" [strokeWidth]="2" class="shrink-0" />
+              <span>{{ slipStatus()!.message }}</span>
+            </div>
+          }
+
+          <!-- Dynamic Customizable Home Dashboard Widgets -->
+          @for (w of orderedDashboardWidgets(); track w.id) {
+            @switch (w.id) {
+              @case ('balance_summary') {
           <!-- 2. Modern Emerald Hero Balance Card -->
           <section
             #balanceCard
@@ -743,6 +759,8 @@ import { environment } from '../environments/environment';
               </div>
             </div>
           </section>
+              }
+              @case ('weekly_chart') {
 
           <!-- 2.1 Weekly / Monthly Financial Summary Bar Chart Card -->
           <section class="emerald-card">
@@ -905,13 +923,30 @@ import { environment } from '../environments/environment';
               </div>
             }
           </section>
-
-          @if (slipStatus() && !showFormSheet()) {
-            <div class="slip-status inline-icon-row" [class.success]="!slipStatus()!.isError" [class.error]="slipStatus()!.isError">
-              <lucide-icon [name]="slipStatus()!.isError ? 'alert-triangle' : 'circle-check'" [size]="16" [strokeWidth]="2" class="shrink-0" />
-              <span>{{ slipStatus()!.message }}</span>
-            </div>
-          }
+              }
+              @case ('quick_intel') {
+                <section class="emerald-card" (click)="switchTab('more'); moreView.set('intelligence')" style="cursor:pointer;">
+                  <div class="emerald-card-header" style="margin-bottom:0;">
+                    <span class="emerald-card-title inline-icon-row">
+                      <lucide-icon name="sparkles" [size]="16" [strokeWidth]="2.2" />
+                      <span>Spendly AI &amp; พยากรณ์เงินสด</span>
+                    </span>
+                    <span class="emerald-see-all-btn">เปิดศูนย์ AI →</span>
+                  </div>
+                </section>
+              }
+              @case ('upcoming_bills') {
+                <section class="emerald-card" (click)="switchTab('more'); moreView.set('bills')" style="cursor:pointer;">
+                  <div class="emerald-card-header" style="margin-bottom:0;">
+                    <span class="emerald-card-title inline-icon-row">
+                      <lucide-icon name="bell" [size]="16" [strokeWidth]="2.2" />
+                      <span>บิล &amp; ค่าสมาชิกใกล้ถึงกำหนด</span>
+                    </span>
+                    <span class="emerald-total-pill">{{ upcomingRecurring().length + upcomingSubscriptions().length }} รายการ</span>
+                  </div>
+                </section>
+              }
+              @case ('recent_transactions') {
 
           <!-- ช่องค้นหา + ปุ่มตัวกรองแบบพับได้ -->
           @if (transactions().length === 0) {
@@ -1167,12 +1202,16 @@ import { environment } from '../environments/environment';
         }
           }
         }
+              }
+            }
+          }
       }
 
       <!-- Tab 2: สถิติ & กราฟ -->
       @if (activeTab() === 'stats') {
         <app-stats-charts #statsComp
           [transactions]="transactions()"
+          [categories]="categories()"
           [streakCount]="streakInfo().count"
           (requestAddForDate)="openAddSheetForDate($event)"
           (requestEditTx)="openEditSheet($event)"
@@ -1296,6 +1335,41 @@ import { environment } from '../environments/environment';
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="check-circle-2" [size]="17" [strokeWidth]="2" /></span>
                 <span>กระทบยอดบัญชี (Reconciliation)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('intelligence')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" /></span>
+                <span>ศูนย์ AI &amp; พยากรณ์กระแสเงินสด</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('bills')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
+                <span>ศูนย์แจ้งเตือนบิล (Bill Reminders)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('rules')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="zap" [size]="17" [strokeWidth]="2" /></span>
+                <span>กฎคำแนะนำอัตโนมัติ (Automation Rules)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('vault')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
+                <span>คลังใบเสร็จ &amp; ประกันสินค้า (Private Vault)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('dashboard-layout')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="layers" [size]="17" [strokeWidth]="2" /></span>
+                <span>ปรับแต่งหน้าหลัก (Customize Dashboard)</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
@@ -1431,6 +1505,73 @@ import { environment } from '../environments/environment';
             <app-sync-monitor
               [transactions]="transactions()"
               (transactionsChanged)="loadData(); loadSummary()" />
+          }
+        }
+
+        @if (moreView() === 'intelligence') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">Spendly Intelligence Center</span>
+          </div>
+          @defer (when moreView() === 'intelligence') {
+            <app-intelligence-center [categories]="categories()" />
+          }
+        }
+
+        @if (moreView() === 'bills') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">ศูนย์แจ้งเตือนบิล</span>
+          </div>
+          @defer (when moreView() === 'bills') {
+            <app-bill-reminders [categories]="categories()" (transactionsChanged)="loadData(); loadSummary()" />
+          }
+        }
+
+        @if (moreView() === 'rules') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">กฎคำแนะนำอัตโนมัติ</span>
+          </div>
+          @defer (when moreView() === 'rules') {
+            <app-automation-rules [categories]="categories()" />
+          }
+        }
+
+        @if (moreView() === 'vault') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">คลังใบเสร็จ &amp; ประกันสินค้า</span>
+          </div>
+          @defer (when moreView() === 'vault') {
+            <app-receipt-vault />
+          }
+        }
+
+        @if (moreView() === 'dashboard-layout') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">ปรับแต่งหน้าหลัก</span>
+          </div>
+          @defer (when moreView() === 'dashboard-layout') {
+            <app-dashboard-customizer
+              [widgets]="dashboardWidgets()"
+              (layoutUpdated)="dashboardWidgets.set($event)" />
           }
         }
 
@@ -2609,9 +2750,21 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync'>('menu');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync' | 'intelligence' | 'bills' | 'rules' | 'vault' | 'dashboard-layout'>('menu');
   upcomingRecurring = signal<RecurringRule[]>([]);
   upcomingSubscriptions = signal<SubscriptionItem[]>([]);
+  dashboardWidgets = signal<DashboardWidgetConfig[]>([]);
+  orderedDashboardWidgets = computed<DashboardWidgetConfig[]>(() => {
+    const raw = this.dashboardWidgets();
+    const list = raw && raw.length > 0 ? raw : [
+      { id: 'balance_summary', title: 'ยอดเงินคงเหลือ & สรุปเดือนนี้', visible: true, size: 'full' as const, order: 1 },
+      { id: 'weekly_chart', title: 'สรุปการเงินสัปดาห์นี้ (7 วัน)', visible: true, size: 'full' as const, order: 2 },
+      { id: 'quick_intel', title: 'Spendly AI & พยากรณ์เงินสด', visible: true, size: 'compact' as const, order: 3 },
+      { id: 'upcoming_bills', title: 'บิล & ค่าสมาชิกใกล้ถึงกำหนด', visible: true, size: 'compact' as const, order: 4 },
+      { id: 'recent_transactions', title: 'รายการธุรกรรมล่าสุด', visible: true, size: 'full' as const, order: 5 }
+    ];
+    return [...list].filter(w => w.visible).sort((a, b) => a.order - b.order);
+  });
   appPinCode = signal<string | null>(
     typeof localStorage !== 'undefined'
       ? (localStorage.getItem('spendly_app_pin_hash') || localStorage.getItem('spendly_app_pin'))
@@ -3563,6 +3716,10 @@ export class TrackerComponent implements OnInit {
         });
         this.http.get<{ upcomingRenewals?: SubscriptionItem[] }>(`${environment.apiUrl}/Subscriptions`).subscribe({
           next: (ov) => this.upcomingSubscriptions.set(ov?.upcomingRenewals || []),
+          error: () => {}
+        });
+        this.http.get<{ widgets?: DashboardWidgetConfig[] }>(`${environment.apiUrl}/dashboard-layout`).subscribe({
+          next: (dl) => this.dashboardWidgets.set(dl?.widgets || []),
           error: () => {}
         });
       },

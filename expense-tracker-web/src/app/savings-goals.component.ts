@@ -1,7 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { LucideAngularModule } from 'lucide-angular';
+import { environment } from '../environments/environment';
 import { TransactionService } from './transaction.service';
 import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
@@ -147,6 +149,47 @@ const THAI_MONTHS_SHORT = [
           <div class="budget-bar-track" style="height: 12px; margin-top: 10px;">
             <div class="budget-bar-fill safe" [style.width.%]="getBarWidth(goal)">
               <span class="budget-bar-shimmer"></span>
+            </div>
+          </div>
+
+          <!-- Milestones (25%, 50%, 75%, 100%) -->
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;">
+            @for (ms of [25, 50, 75, 100]; track ms) {
+              <div style="text-align:center;font-size:11px;padding:4px;border-radius:8px;border:1px solid rgba(16,185,129,0.25);"
+                   [style.background]="getPct(goal) >= ms ? 'rgba(16,185,129,0.18)' : 'transparent'"
+                   [style.color]="getPct(goal) >= ms ? '#10B981' : '#94A3B8'">
+                {{ getPct(goal) >= ms ? '✓' : '' }} {{ ms }}%
+              </div>
+            }
+          </div>
+
+          <!-- Planner Status & Scenario Simulator -->
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;">
+              <span>สถานะ: <strong>{{ goal.status || 'Active' }}</strong></span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                @if ((goal.status || 'Active') !== 'Active') {
+                  <button type="button" (click)="setGoalStatus(goal.id, 'Active')" style="padding:4px 8px;border-radius:8px;border:1px solid #10B981;background:transparent;color:#10B981;font-size:11px;cursor:pointer;">▶ ออมต่อ</button>
+                }
+                @if ((goal.status || 'Active') === 'Active') {
+                  <button type="button" (click)="setGoalStatus(goal.id, 'Paused')" style="padding:4px 8px;border-radius:8px;border:1px solid #F59E0B;background:transparent;color:#D97706;font-size:11px;cursor:pointer;">⏸ พักไว้</button>
+                  <button type="button" (click)="setGoalStatus(goal.id, 'Completed')" style="padding:4px 8px;border-radius:8px;border:1px solid #10B981;background:transparent;color:#10B981;font-size:11px;cursor:pointer;">✓ สำเร็จ</button>
+                }
+                @if ((goal.status || 'Active') !== 'Archived') {
+                  <button type="button" (click)="setGoalStatus(goal.id, 'Archived')" style="padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.4);background:transparent;color:#64748B;font-size:11px;cursor:pointer;">เก็บถาวร</button>
+                }
+              </div>
+            </div>
+
+            <div style="font-size:11.5px;color:#64748B;display:flex;flex-direction:column;gap:4px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span>จำลองออมเดือนละ (฿):</span>
+                <input type="number" [(ngModel)]="simMonthlyContribution" min="100" step="500"
+                       style="width:110px;padding:4px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;font-size:12px;" />
+              </div>
+              <div>
+                ประมาณการเวลาถึงเป้า (เป็นการคำนวณวางแผน): <strong>{{ simulateGoalEta(goal) }}</strong>
+              </div>
             </div>
           </div>
         </section>
@@ -562,6 +605,28 @@ export class SavingsGoalsComponent implements OnInit {
         this.loadGoals();
       }
     });
+  }
+
+  private http = inject(HttpClient);
+  simMonthlyContribution = 2000;
+
+  setGoalStatus(goalId: number, status: 'Active' | 'Paused' | 'Completed' | 'Archived'): void {
+    this.http.patch(`${environment.apiUrl}/goals/${goalId}/status`, { status }).subscribe({
+      next: () => {
+        this.toastService.show(`อัปเดตสถานะเป้าหมายเป็น ${status} แล้ว`, 'info');
+        this.loadGoals();
+      }
+    });
+  }
+
+  simulateGoalEta(g: GoalAnalyticsItem): string {
+    const rem = Math.max(0, g.targetAmount - g.currentAmount);
+    if (rem <= 0) return 'ถึงเป้าหมายแล้ว 🎉';
+    const monthly = Math.max(100, Number(this.simMonthlyContribution || 2000));
+    const months = Math.ceil(rem / monthly);
+    const eta = new Date();
+    eta.setMonth(eta.getMonth() + months);
+    return `อีก ${months} เดือน (${THAI_MONTHS_SHORT[eta.getMonth()]} ${eta.getFullYear() + 543})`;
   }
 
   private playCoinSound(): void {

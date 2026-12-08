@@ -88,8 +88,9 @@ import { CoupleComponent } from './couple.component';
         <div class="bank-user-group">
           <button
             type="button"
-            (click)="focusQuickSearch()"
+            (click)="toggleTopSearch()"
             class="theme-toggle-btn"
+            [class.active-search-btn]="isSearchOpen()"
             title="ค้นหารายการด่วน & #แท็ก"
             aria-label="ค้นหารายการด่วน">
             <lucide-icon name="search" [size]="17" [strokeWidth]="2" />
@@ -492,86 +493,87 @@ import { CoupleComponent } from './couple.component';
               </div>
             </section>
           } @else {
-          <div class="search-bar-row">
-          <div class="search-input-box">
-            <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
-            <input
-              #homeSearchInput
-              type="text"
-              [ngModel]="searchKeyword()"
-              (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
-              placeholder="ค้นหาชื่อร้าน, โน้ต, ยอดเงิน หรือ #แท็ก..."
-              class="search-input-bare"
-            />
-            @if (searchKeyword()) {
+        @if (isSearchOpen()) {
+          <div class="search-expand-drawer">
+            <div class="search-bar-row">
+              <div class="search-input-box">
+                <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
+                <input
+                  #homeSearchInput
+                  type="text"
+                  [ngModel]="searchKeyword()"
+                  (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
+                  placeholder="ค้นหาชื่อร้าน, โน้ต, ยอดเงิน หรือ #แท็ก..."
+                  class="search-input-bare"
+                />
+                @if (searchKeyword()) {
+                  <button
+                    type="button"
+                    (click)="clearSearch()"
+                    class="search-clear-btn"
+                    aria-label="ล้างคำค้นหา">
+                    <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
+                  </button>
+                }
+              </div>
+              <div class="search-scope-pills" role="group" aria-label="ขอบเขตการค้นหา">
+                <button
+                  type="button"
+                  (click)="searchScope.set('month'); bumpListAnim()"
+                  [class.active]="searchScope() === 'month'">
+                  เดือนนี้
+                </button>
+                <button
+                  type="button"
+                  (click)="searchScope.set('all'); bumpListAnim()"
+                  [class.active]="searchScope() === 'all'">
+                  ทั้งหมดทุกเดือน
+                </button>
+              </div>
               <button
                 type="button"
-                (click)="clearSearch()"
-                class="search-clear-btn"
-                aria-label="ล้างคำค้นหา">
-                <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
+                (click)="closeTopSearch()"
+                class="search-drawer-close-btn inline-icon-row">
+                <lucide-icon name="x" [size]="13" [strokeWidth]="2.2" />
+                <span>ปิดค้นหา</span>
               </button>
-            }
-          </div>
-          <div class="search-scope-pills" role="group" aria-label="ขอบเขตการค้นหา">
-            <button
-              type="button"
-              (click)="searchScope.set('month'); bumpListAnim()"
-              [class.active]="searchScope() === 'month'">
-              เดือนนี้
-            </button>
-            <button
-              type="button"
-              (click)="searchScope.set('all'); bumpListAnim()"
-              [class.active]="searchScope() === 'all'">
-              ทั้งหมดทุกเดือน
-            </button>
-          </div>
-          <button
-            (click)="showFilters.set(!showFilters())"
-            class="filter-toggle-btn inline-icon-row"
-            [class.active]="showFilters() || hasActiveFilters()">
-            <lucide-icon name="sliders-horizontal" [size]="15" [strokeWidth]="2" />
-            <span>ตัวกรอง</span>
-            @if (hasActiveFilters()) {
-              <span class="filter-dot" title="กำลังใช้ตัวกรอง"></span>
-            }
-          </button>
-        </div>
-
-        <!-- แถบปุ่ม #แท็ก ยอดนิยม (Quick Tag Chips) -->
-        @if (popularHashtags().length > 0) {
-          <div class="quick-tag-chips-bar">
-            @for (tag of popularHashtags(); track tag) {
-              <button
-                type="button"
-                (click)="selectQuickTag(tag)"
-                class="quick-tag-chip"
-                [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
-                {{ tag }}
-              </button>
-            }
-          </div>
-        }
-
-        <!-- การ์ดสรุปยอดรวมเฉพาะคำที่ค้นหา (Live Search Summary Banner) -->
-        @if (searchKeyword().trim() !== '') {
-          <div class="live-search-summary-banner">
-            <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
-            <div class="live-search-totals">
-              <span class="inc">+{{ filteredSummary().totalIncome | number:'1.2-2' }} ฿</span>
-              <span class="exp">-{{ filteredSummary().totalExpense | number:'1.2-2' }} ฿</span>
-              <span
-                class="net"
-                [class.positive]="filteredSummary().totalIncome - filteredSummary().totalExpense >= 0"
-                [class.negative]="filteredSummary().totalIncome - filteredSummary().totalExpense < 0">
-                สุทธิ {{ (filteredSummary().totalIncome - filteredSummary().totalExpense) | number:'1.2-2' }} ฿
-              </span>
             </div>
+
+            <!-- แถบปุ่ม #แท็ก ยอดนิยม (Quick Tag Chips) -->
+            @if (popularHashtags().length > 0) {
+              <div class="quick-tag-chips-bar">
+                @for (tag of popularHashtags(); track tag) {
+                  <button
+                    type="button"
+                    (click)="selectQuickTag(tag)"
+                    class="quick-tag-chip"
+                    [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
+                    {{ tag }}
+                  </button>
+                }
+              </div>
+            }
+
+            <!-- การ์ดสรุปยอดรวมเฉพาะคำที่ค้นหา (Live Search Summary Banner) -->
+            @if (searchKeyword().trim() !== '') {
+              <div class="live-search-summary-banner">
+                <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
+                <div class="live-search-totals">
+                  <span class="inc">+{{ filteredSummary().totalIncome | number:'1.2-2' }} ฿</span>
+                  <span class="exp">-{{ filteredSummary().totalExpense | number:'1.2-2' }} ฿</span>
+                  <span
+                    class="net"
+                    [class.positive]="filteredSummary().totalIncome - filteredSummary().totalExpense >= 0"
+                    [class.negative]="filteredSummary().totalIncome - filteredSummary().totalExpense < 0">
+                    สุทธิ {{ (filteredSummary().totalIncome - filteredSummary().totalExpense) | number:'1.2-2' }} ฿
+                  </span>
+                </div>
+              </div>
+            }
           </div>
         }
 
-        <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มส่งออก CSV -->
+        <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มตัวกรอง + หารบิล / ส่งออก CSV -->
         <div class="feed-toolbar-row">
           <div class="type-pill-group">
             <span class="type-pill-slider" [style.transform]="typeSliderTransform()"></span>
@@ -599,6 +601,17 @@ import { CoupleComponent } from './couple.component';
           </div>
 
           <div class="feed-action-btns">
+            <button
+              type="button"
+              (click)="showFilters.set(!showFilters())"
+              class="filter-toggle-btn inline-icon-row"
+              [class.active]="showFilters() || hasActiveFilters()">
+              <lucide-icon name="sliders-horizontal" [size]="15" [strokeWidth]="2" />
+              <span>ตัวกรอง</span>
+              @if (hasActiveFilters()) {
+                <span class="filter-dot" title="กำลังใช้ตัวกรอง"></span>
+              }
+            </button>
             <button
               type="button"
               (click)="showSplitBillModal.set(true)"
@@ -1672,6 +1685,7 @@ export class TrackerComponent implements OnInit {
   private cashFlight = viewChild<CashFlightOverlayComponent>('cashFlight');
   private balanceCardRef = viewChild<ElementRef<HTMLElement>>('balanceCard');
   private homeSearchInputRef = viewChild<ElementRef<HTMLInputElement>>('homeSearchInput');
+  isSearchOpen = signal<boolean>(false);
   homePeriod = signal<'week' | 'month'>('month');
   activeStoryKey = signal<'alert' | 'tip' | 'success' | 'couple' | null>(null);
   budgetsList = signal<Budget[]>([]);
@@ -1939,9 +1953,15 @@ export class TrackerComponent implements OnInit {
     this.activeStoryKey.set(this.activeStoryKey() === key ? null : key);
   }
 
-  focusQuickSearch() {
+  toggleTopSearch() {
     if (this.activeTab() !== 'home') {
       this.switchTab('home');
+      this.isSearchOpen.set(true);
+    } else if (this.isSearchOpen()) {
+      this.closeTopSearch();
+      return;
+    } else {
+      this.isSearchOpen.set(true);
     }
     setTimeout(() => {
       const el = this.homeSearchInputRef()?.nativeElement;
@@ -1950,6 +1970,14 @@ export class TrackerComponent implements OnInit {
         el.focus();
       }
     }, 80);
+  }
+
+  closeTopSearch() {
+    this.isSearchOpen.set(false);
+    if (this.searchKeyword()) {
+      this.searchKeyword.set('');
+      this.bumpListAnim();
+    }
   }
 
   loadHomeBudgetsAndJars() {
@@ -2715,6 +2743,7 @@ export class TrackerComponent implements OnInit {
   }
 
   selectQuickTag(tag: string) {
+    this.isSearchOpen.set(true);
     const current = this.searchKeyword().trim().toLowerCase();
     if (current === tag.toLowerCase()) {
       this.searchKeyword.set('');

@@ -8122,13 +8122,50 @@ html.dark-theme body {
   z-index: 40;
   width: calc(100% + 32px);
   margin: 0 -16px 14px;
-  padding: calc(env(safe-area-inset-top) + 10px) 16px 12px;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px 12px;
   background: linear-gradient(135deg, #062825 0%, #0D4A42 100%) !important;
   color: #FFFFFF !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 8px 24px -10px rgba(6, 40, 37, 0.55);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+.spendly-topbar .spendly-profile-group {
+  min-width: 0;
+  flex: 1;
+}
+
+.spendly-topbar .spendly-profile-meta {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.spendly-topbar .spendly-greeting {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spendly-topbar .bank-user-group {
+  display: flex;
+  align-items: center;
+  gap: 6px !important;
+  flex-shrink: 0 !important;
+}
+
+.spendly-topbar .theme-toggle-btn {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  flex-shrink: 0;
+}
+
+.spendly-topbar .streak-badge {
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  gap: 3px !important;
+  flex-shrink: 0;
 }
 
 .spendly-topbar.menu-open {
@@ -8449,7 +8486,7 @@ html.dark-theme .emerald-see-all-btn {
   color: #34D399;
 }
 
-/* Bottom Navigation Bar - Floating Capsule & 5 Symmetric Columns */
+/* Bottom Navigation Bar - Single Clean Floating Capsule (5 Symmetric Columns) */
 .bottom-nav {
   position: fixed !important;
   bottom: calc(env(safe-area-inset-bottom) + 1rem) !important;
@@ -8457,47 +8494,26 @@ html.dark-theme .emerald-see-all-btn {
   transform: translateX(-50%) !important;
   width: calc(100% - 2rem) !important;
   max-width: 28rem !important;
-  z-index: 50 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  display: block !important;
-  overflow: visible !important;
-}
-
-.bottom-nav-pill {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  transform: none !important;
-  width: 100% !important;
   height: 64px !important;
   padding: 0 8px !important;
+  margin: 0 !important;
+  z-index: 50 !important;
   border-radius: 9999px !important;
-  background: rgba(255, 255, 255, 0.95) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
   border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 20px 38px -10px rgba(15, 23, 42, 0.22) !important;
+  box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.22) !important;
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   align-items: center !important;
   justify-items: center !important;
   gap: 0 !important;
-  pointer-events: auto !important;
   overflow: visible !important;
 }
 
 html.dark-theme .bottom-nav {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-html.dark-theme .bottom-nav-pill {
-  background: rgba(15, 23, 42, 0.95) !important;
+  background: rgba(15, 23, 42, 0.96) !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 22px 44px -10px rgba(0, 0, 0, 0.65) !important;
 }
@@ -8535,7 +8551,7 @@ html.dark-theme .bottom-nav-pill {
   border-radius: 9999px !important;
   background: #10B981 !important;
   color: #FFFFFF !important;
-  border: 3px solid #FFFFFF !important;
+  border: none !important;
   box-shadow: 0 10px 25px rgba(16, 185, 129, 0.38) !important;
   display: flex !important;
   align-items: center !important;
@@ -8544,10 +8560,6 @@ html.dark-theme .bottom-nav-pill {
 
 .bottom-nav-fab:hover {
   background: #34D399 !important;
-}
-
-html.dark-theme .bottom-nav-fab {
-  border-color: #0F172A !important;
 }
 
 /* Add/Edit Sheet - Modern Emerald Controls */

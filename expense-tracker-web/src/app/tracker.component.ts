@@ -92,11 +92,11 @@ import { CoupleComponent } from './couple.component';
           <div class="bank-user-group">
             <button
               type="button"
-              (click)="openNotificationsCenter()"
+              (click)="openNotificationsCenter(true)"
               class="theme-toggle-btn"
               title="ศูนย์รวมการแจ้งเตือน"
               aria-label="ศูนย์รวมการแจ้งเตือน">
-              <lucide-icon name="bell" [size]="17" [strokeWidth]="2" />
+              <lucide-icon name="bell" [size]="16" [strokeWidth]="2" />
               @if (unreadAlertCount() > 0) {
                 <span class="notif-dot-badge">{{ unreadAlertCount() > 9 ? '9+' : unreadAlertCount() }}</span>
               }
@@ -108,7 +108,7 @@ import { CoupleComponent } from './couple.component';
               class="theme-toggle-btn"
               title="ค้นหารายการด่วน & #แท็ก"
               aria-label="ค้นหารายการด่วน">
-              <lucide-icon name="search" [size]="17" [strokeWidth]="2" />
+              <lucide-icon name="search" [size]="16" [strokeWidth]="2" />
             </button>
 
             <button
@@ -147,7 +147,7 @@ import { CoupleComponent } from './couple.component';
                     <span class="settings-username">{{ authService.currentUsername() }}</span>
                   </div>
                   <div class="settings-divider"></div>
-                  <button type="button" (click)="showSettingsMenu.set(false); openAccountSettings()" class="settings-menu-btn">
+                  <button type="button" (click)="showSettingsMenu.set(false); openAccountSettings(true)" class="settings-menu-btn">
                     <lucide-icon name="shield-check" [size]="15" [strokeWidth]="2" />
                     <span>หน้าตั้งค่าบัญชีทั้งหมด</span>
                   </button>
@@ -1073,7 +1073,7 @@ import { CoupleComponent } from './couple.component';
 
         @if (moreView() === 'notifications') {
           <div class="subpage-back-bar">
-            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+            <button type="button" (click)="goBackFromSubpage()" class="subpage-back-btn">
               <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
               <span>กลับ</span>
             </button>
@@ -1120,7 +1120,7 @@ import { CoupleComponent } from './couple.component';
 
         @if (moreView() === 'settings') {
           <div class="subpage-back-bar">
-            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+            <button type="button" (click)="goBackFromSubpage()" class="subpage-back-btn">
               <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
               <span>กลับ</span>
             </button>
@@ -1140,7 +1140,7 @@ import { CoupleComponent } from './couple.component';
           </div>
 
           <div class="settings-menu-list">
-            <button type="button" (click)="toastService.show('บัญชีของคุณได้รับการปกป้องด้วย JWT & PIN/Biometric Ready', 'info')" class="settings-menu-row">
+            <button type="button" (click)="openSettingsInfo('security')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
                 <span>บัญชีและความปลอดภัย</span>
@@ -1154,28 +1154,28 @@ import { CoupleComponent } from './couple.component';
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="downloadOfflineBackup()" class="settings-menu-row">
+            <button type="button" (click)="showBackupModal.set(true)" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="database" [size]="17" [strokeWidth]="2" /></span>
                 <span>สำรองข้อมูลและกู้คืน</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="moreView.set('notifications')" class="settings-menu-row">
+            <button type="button" (click)="showNotifSettingsModal.set(true)" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
                 <span>ตั้งค่าการแจ้งเตือน</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="toastService.show('ข้อมูลธุรกรรมถูกเข้ารหัสและจัดเก็บเฉพาะบัญชีของคุณ', 'info')" class="settings-menu-row">
+            <button type="button" (click)="openSettingsInfo('privacy')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="lock" [size]="17" [strokeWidth]="2" /></span>
                 <span>ความเป็นส่วนตัว</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="toastService.show('Spendly Emerald Edition v2.0 • Modern Fintech UI', 'info')" class="settings-menu-row">
+            <button type="button" (click)="openSettingsInfo('about')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="info" [size]="17" [strokeWidth]="2" /></span>
                 <span>เกี่ยวกับแอป</span>
@@ -1192,57 +1192,140 @@ import { CoupleComponent } from './couple.component';
       }
     </div>
 
-    <!-- Symmetric 5-Column Bottom Navigation Bar & Center Emerald + Button -->
-    <nav class="bottom-nav" aria-label="เมนูหลัก">
-      <div class="bottom-nav-pill grid-cols-5 items-center">
-        <button
-          type="button"
-          (click)="switchTab('home')"
-          class="bottom-nav-item"
-          [class.active]="activeTab() === 'home'">
-          <lucide-icon name="home" [size]="20" [strokeWidth]="2" class="nav-icon" />
-          <span class="nav-label">หน้าหลัก</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="switchTab('stats')"
-          class="bottom-nav-item"
-          [class.active]="activeTab() === 'stats'">
-          <lucide-icon name="chart-column" [size]="20" [strokeWidth]="2" class="nav-icon" />
-          <span class="nav-label">สถิติ</span>
-        </button>
-
-        <div class="bottom-nav-fab-slot">
-          <button
-            type="button"
-            (click)="onFabClick()"
-            class="bottom-fab-btn bottom-nav-fab"
-            [class.rippling]="fabRippling()"
-            [disabled]="isParsingSlip()"
-            aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
-            <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
-          </button>
+    <!-- Modal สำรองข้อมูลและกู้คืน -->
+    @if (showBackupModal()) {
+      <div class="sheet-backdrop" (click)="showBackupModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="database" [size]="18" [strokeWidth]="2" />
+              <span>สำรองข้อมูลและกู้คืน</span>
+            </h3>
+            <button type="button" (click)="showBackupModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:8px;">
+            <button type="button" (click)="showBackupModal.set(false); downloadOfflineBackup()" class="emerald-primary-pill-btn">
+              <lucide-icon name="download" [size]="16" [strokeWidth]="2.2" />
+              <span>ดาวน์โหลดไฟล์สำรอง (.JSON)</span>
+            </button>
+            <button type="button" (click)="showBackupModal.set(false); exportToCsv()" class="btn btn-secondary inline-icon-row justify-center">
+              <lucide-icon name="file-text" [size]="16" [strokeWidth]="2" />
+              <span>ส่งออกรายการทั้งหมด (.CSV)</span>
+            </button>
+            <button type="button" (click)="showBackupModal.set(false); testAutoBackupAndMaintain()" class="btn btn-secondary inline-icon-row justify-center">
+              <lucide-icon name="refresh-cw" [size]="16" [strokeWidth]="2" />
+              <span>อัปเดตสำรองข้อมูลอัตโนมัติ (IndexedDB)</span>
+            </button>
+          </div>
         </div>
+      </div>
+    }
 
+    <!-- Modal ตั้งค่าการแจ้งเตือน -->
+    @if (showNotifSettingsModal()) {
+      <div class="sheet-backdrop" (click)="showNotifSettingsModal.set(false)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="bell" [size]="18" [strokeWidth]="2" />
+              <span>ตั้งค่าการแจ้งเตือน</span>
+            </h3>
+            <button type="button" (click)="showNotifSettingsModal.set(false)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:8px;">
+            <label class="couple-split-checkbox" style="justify-content:space-between;">
+              <span>เตือนเมื่อใช้จ่ายใกล้เต็มงบ (80% ขึ้นไป)</span>
+              <input type="checkbox" [ngModel]="alertBudget80Enabled()" (ngModelChange)="toggleBudgetAlertSetting($event)" />
+            </label>
+            <label class="couple-split-checkbox" style="justify-content:space-between;">
+              <span>เตือนเมื่อพบรายการที่อาจบันทึกซ้ำในวันเดียวกัน</span>
+              <input type="checkbox" [ngModel]="alertDuplicateEnabled()" (ngModelChange)="toggleDuplicateAlertSetting($event)" />
+            </label>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Modal ข้อมูลบัญชี / ความเป็นส่วนตัว / เกี่ยวกับแอป -->
+    @if (settingsInfoModal(); as info) {
+      <div class="sheet-backdrop" (click)="settingsInfoModal.set(null)">
+        <div class="sheet-dialog" (click)="$event.stopPropagation()">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h3 class="inline-icon-row">
+              <lucide-icon name="info" [size]="18" [strokeWidth]="2" />
+              <span>{{ info.title }}</span>
+            </h3>
+            <button type="button" (click)="settingsInfoModal.set(null)" class="sheet-close" aria-label="ปิด">
+              <lucide-icon name="x" [size]="17" [strokeWidth]="2" />
+            </button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:10px;">
+            @for (line of info.items; track line) {
+              <div style="padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.08);font-size:13px;line-height:1.45;">
+                {{ line }}
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Single Clean Floating Bottom Navigation Bar (5 Symmetric Columns) -->
+    <nav class="bottom-nav" aria-label="เมนูหลัก">
+      <button
+        type="button"
+        (click)="switchTab('home')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'home'">
+        <lucide-icon name="home" [size]="20" [strokeWidth]="2" class="nav-icon" />
+        <span class="nav-label">หน้าหลัก</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="switchTab('stats')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'stats'">
+        <lucide-icon name="chart-column" [size]="20" [strokeWidth]="2" class="nav-icon" />
+        <span class="nav-label">สถิติ</span>
+      </button>
+
+      <div class="bottom-nav-fab-slot">
         <button
           type="button"
-          (click)="switchTab('couple')"
-          class="bottom-nav-item"
-          [class.active]="activeTab() === 'couple'">
-          <lucide-icon name="heart" [size]="20" [strokeWidth]="2" class="nav-icon" />
-          <span class="nav-label">คู่รัก & ออม</span>
-        </button>
-
-        <button
-          type="button"
-          (click)="openMoreMenu()"
-          class="bottom-nav-item"
-          [class.active]="activeTab() === 'more' || activeTab() === 'budget'">
-          <lucide-icon name="ellipsis" [size]="20" [strokeWidth]="2" class="nav-icon" />
-          <span class="nav-label">อื่นๆ</span>
+          (click)="onFabClick()"
+          class="bottom-fab-btn bottom-nav-fab"
+          [class.rippling]="fabRippling()"
+          [disabled]="isParsingSlip()"
+          aria-label="เพิ่มรายการใหม่หรือสแกนสลิป">
+          <lucide-icon [name]="isParsingSlip() ? 'refresh-cw' : 'plus'" [size]="26" [strokeWidth]="2.4" [class.spinning]="isParsingSlip()" />
         </button>
       </div>
+
+      <button
+        type="button"
+        (click)="switchTab('couple')"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'couple'">
+        <lucide-icon name="heart" [size]="20" [strokeWidth]="2" class="nav-icon" />
+        <span class="nav-label">คู่รัก & ออม</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="openMoreMenu()"
+        class="bottom-nav-item"
+        [class.active]="activeTab() === 'more' || activeTab() === 'budget'">
+        <lucide-icon name="ellipsis" [size]="20" [strokeWidth]="2" class="nav-icon" />
+        <span class="nav-label">อื่นๆ</span>
+      </button>
     </nav>
 
     <!-- FAB Action Bottom Sheet (สแกนสลิป / จดรายการเอง) -->
@@ -1868,9 +1951,16 @@ export class TrackerComponent implements OnInit {
   });
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
+  previousTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
+  subpageEnteredFromHeader = signal<boolean>(false);
   moreView = signal<'menu' | 'budget' | 'trip' | 'notifications' | 'settings'>('menu');
   notifFilter = signal<'all' | 'budget' | 'goal' | 'other'>('all');
   notificationsCleared = signal<boolean>(false);
+  showBackupModal = signal<boolean>(false);
+  showNotifSettingsModal = signal<boolean>(false);
+  settingsInfoModal = signal<{ title: string; items: string[] } | null>(null);
+  alertBudget80Enabled = signal<boolean>(typeof localStorage !== 'undefined' ? localStorage.getItem('alert_budget_80') !== '0' : true);
+  alertDuplicateEnabled = signal<boolean>(typeof localStorage !== 'undefined' ? localStorage.getItem('alert_duplicate') !== '0' : true);
   sheetTransType = signal<'EXPENSE' | 'INCOME'>('EXPENSE');
   duplicateConfirmed = signal<boolean>(false);
   coupleInitialMode = signal<'couple' | 'trip'>('couple');
@@ -3084,6 +3174,7 @@ export class TrackerComponent implements OnInit {
 
   openMoreMenu() {
     this.closeSwipe();
+    this.subpageEnteredFromHeader.set(false);
     this.moreView.set('menu');
     this.activeTab.set('more');
     if (typeof window !== 'undefined') {
@@ -3091,8 +3182,14 @@ export class TrackerComponent implements OnInit {
     }
   }
 
-  openNotificationsCenter() {
+  openNotificationsCenter(fromHeader = false) {
     this.closeSwipe();
+    if (fromHeader) {
+      this.previousTab.set(this.activeTab());
+      this.subpageEnteredFromHeader.set(true);
+    } else {
+      this.subpageEnteredFromHeader.set(false);
+    }
     this.activeTab.set('more');
     this.moreView.set('notifications');
     this.notificationsCleared.set(true);
@@ -3101,12 +3198,69 @@ export class TrackerComponent implements OnInit {
     }
   }
 
-  openAccountSettings() {
+  openAccountSettings(fromHeader = false) {
     this.closeSwipe();
+    if (fromHeader) {
+      this.previousTab.set(this.activeTab());
+      this.subpageEnteredFromHeader.set(true);
+    } else {
+      this.subpageEnteredFromHeader.set(false);
+    }
     this.activeTab.set('more');
     this.moreView.set('settings');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  goBackFromSubpage() {
+    if (this.subpageEnteredFromHeader()) {
+      this.subpageEnteredFromHeader.set(false);
+      this.switchTab(this.previousTab());
+    } else {
+      this.moreView.set('menu');
+    }
+  }
+
+  toggleBudgetAlertSetting(val: boolean) {
+    this.alertBudget80Enabled.set(val);
+    if (typeof localStorage !== 'undefined') localStorage.setItem('alert_budget_80', val ? '1' : '0');
+  }
+
+  toggleDuplicateAlertSetting(val: boolean) {
+    this.alertDuplicateEnabled.set(val);
+    if (typeof localStorage !== 'undefined') localStorage.setItem('alert_duplicate', val ? '1' : '0');
+  }
+
+  openSettingsInfo(kind: 'security' | 'privacy' | 'about') {
+    if (kind === 'security') {
+      this.settingsInfoModal.set({
+        title: 'บัญชีและความปลอดภัย',
+        items: [
+          `ชื่อผู้ใช้: ${this.authService.currentUsername() || '-'}`,
+          `ระดับบัญชี: Level ${this.userLevel().level} (${this.userLevel().title})`,
+          'สถานะการเชื่อมต่อ: ยืนยันตัวตนด้วย JWT Token เข้ารหัส',
+          'การป้องกันข้อมูล: แยกฐานข้อมูลและสิทธิ์การเข้าถึงตาม UserId'
+        ]
+      });
+    } else if (kind === 'privacy') {
+      this.settingsInfoModal.set({
+        title: 'ความเป็นส่วนตัว',
+        items: [
+          'ข้อมูลรายการรายรับ-รายจ่ายและรูปสลิปถูกจัดเก็บเฉพาะบัญชีของคุณ',
+          'ข้อมูลคู่รักจะซิงค์เฉพาะกับคู่รักที่เชื่อมต่อรหัสเชิญสำเร็จแล้วเท่านั้น',
+          'คุณสามารถส่งออกหรือสำรองข้อมูลเป็น JSON/CSV ได้ตลอดเวลา'
+        ]
+      });
+    } else {
+      this.settingsInfoModal.set({
+        title: 'เกี่ยวกับแอป Spendly Emerald',
+        items: [
+          'เวอร์ชัน: Spendly Emerald Edition v2.0',
+          'เทคโนโลยี: Angular 22 + .NET 8 Web API + SignalR + Gemini AI',
+          'ฟีเจอร์หลัก: สแกนสลิป AI, งบประมาณ, คู่รัก & ตู้เซฟ 3 มิติ, ทริป & Spotlight Search'
+        ]
+      });
     }
   }
 

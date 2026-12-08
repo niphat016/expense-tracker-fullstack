@@ -124,7 +124,7 @@ import { CoupleComponent } from './couple.component';
                 <span class="emerald-brand-logo" style="width:18px;height:18px;font-size:10px;border-radius:5px;">฿</span>
                 <span class="emerald-brand-name" style="font-size:11px;">Spendly Emerald</span>
               </div>
-              <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
+              <div class="spendly-greeting">สวัสดี, {{ authService.displayLabel() }}</div>
               <div class="spendly-level-row" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 <span class="spendly-level-title" style="white-space: nowrap;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
               </div>
@@ -1195,7 +1195,7 @@ import { CoupleComponent } from './couple.component';
                 }
               </button>
               <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
+                <div style="font-size: 17px; font-weight: 800;">{{ authService.displayLabel() }}</div>
                 <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</div>
                 <div class="spendly-xp-track" style="margin-top: 6px; max-width: 150px;" aria-hidden="true">
                   <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
@@ -1536,9 +1536,14 @@ import { CoupleComponent } from './couple.component';
             </div>
 
             <div class="sheet-field" style="margin-bottom: 10px;">
-              <label>ชื่อผู้ใช้ที่แสดง</label>
+              <label>ชื่อบัญชีสำหรับเข้าสู่ระบบ (Username)</label>
+              <input type="text" [value]="authService.currentUsername() || ''" readonly class="form-control" style="opacity: 0.72; cursor: not-allowed;" />
+            </div>
+
+            <div class="sheet-field" style="margin-bottom: 10px;">
+              <label>ชื่อที่แสดง (Display Name)</label>
               <div style="display:flex;gap:8px;">
-                <input type="text" [(ngModel)]="profileNameInput" placeholder="ชื่อผู้ใช้" class="form-control" />
+                <input type="text" [(ngModel)]="profileNameInput" placeholder="ชื่อที่แสดง" class="form-control" />
                 <button type="button" (click)="saveProfileName()" [disabled]="isSavingProfile()" class="emerald-primary-pill-btn" style="width:auto;padding:0 16px;">
                   {{ isSavingProfile() ? 'กำลังบันทึก...' : 'บันทึก' }}
                 </button>
@@ -3919,7 +3924,7 @@ export class TrackerComponent implements OnInit {
   }
 
   openSecurityView() {
-    this.profileNameInput = this.authService.currentUsername() || '';
+    this.profileNameInput = this.authService.currentDisplayName() || this.authService.currentUsername() || '';
     this.avatarPreviewUrl.set(this.authService.currentAvatarUrl());
     this.pwdFeedback.set(null);
     this.currentPwdInput = '';

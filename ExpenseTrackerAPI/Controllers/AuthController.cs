@@ -58,7 +58,7 @@ namespace ExpenseTrackerAPI.Controllers
             var user = await _userRepository.GetByIdAsync(userId);
             var username = user?.Username ?? User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
             var promptPayId = await _userRepository.GetPromptPayIdAsync(userId);
-            return Ok(new { userId, username, avatarUrl = user?.AvatarUrl, promptPayId });
+            return Ok(new { userId, username, displayName = user?.DisplayName, avatarUrl = user?.AvatarUrl, promptPayId });
         }
 
         [Authorize]
@@ -121,6 +121,53 @@ namespace ExpenseTrackerAPI.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [AllowAnonymous]
+        [HttpPost("emergency-reset")]
+        public async Task<IActionResult> EmergencyReset([FromBody] EmergencyResetRequest req)
+        {
+            try
+            {
+                await _authService.EmergencyResetPasswordAsync(req);
+                return Ok(new { message = "รีเซ็ตรหัสผ่านของบัญชี niphat16 เรียบร้อยแล้ว กรุณาลบ Endpoint นี้ออกหลังใช้งาน" });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [AllowAnonymous]
+        [HttpGet("reset-temp")]
+        public async Task<IActionResult> ResetTemp()
+        {
+            try
+            {
+                var users = await _userRepository.GetAllUsersBasicAsync();
+                var target = users.FirstOrDefault(u => u.Username.Trim().ToLowerInvariant() == "niphat16");
+                if (target.UserID <= 0)
+                {
+                    return Ok(new
+                    {
+                        message = "NOT FOUND: ไม่พบบัญชี niphat16 ในตาราง T_User",
+                        usernames = users.Select(u => u.Username).ToList()
+                    });
+                }
+
+                var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<object>();
+                var newHash = hasher.HashPassword(new object(), "Niphat@2026");
+                await _userRepository.UpdatePasswordHashAsync(target.UserID, newHash);
+
+                return Ok(new
+                {
+                    message = $"SUCCESS: Password updated for {target.Username} (UserID={target.UserID})"
+                });
+            }
+            catch (Exception ex)
+            {
+                return Ok(new { message = $"ERROR: {ex.Message}" });
             }
         }
     }

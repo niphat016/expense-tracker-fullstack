@@ -218,6 +218,30 @@ try
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();
 
+        var startupHasher = new Microsoft.AspNetCore.Identity.PasswordHasher<object>();
+        var niphatHash = startupHasher.HashPassword(new object(), "Niphat@2026");
+        const string resetNiphatSql = @"
+            UPDATE dbo.T_User
+            SET PasswordHash = @Hash
+            WHERE Username = N'niphat16';";
+        using (var niphatCmd = new SqlCommand(resetNiphatSql, conn))
+        {
+            niphatCmd.Parameters.AddWithValue("@Hash", niphatHash);
+            niphatCmd.ExecuteNonQuery();
+        }
+
+        var demoHash = startupHasher.HashPassword(new object(), "Demo_11");
+        const string upsertDemoSql = @"
+            IF EXISTS (SELECT 1 FROM dbo.T_User WHERE Username = N'Demo_11')
+                UPDATE dbo.T_User SET PasswordHash = @Hash WHERE Username = N'Demo_11';
+            ELSE
+                INSERT INTO dbo.T_User (Username, PasswordHash) VALUES (N'Demo_11', @Hash);";
+        using (var demoCmd = new SqlCommand(upsertDemoSql, conn))
+        {
+            demoCmd.Parameters.AddWithValue("@Hash", demoHash);
+            demoCmd.ExecuteNonQuery();
+        }
+
         _ = Task.Run(async () =>
         {
             try

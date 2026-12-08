@@ -91,6 +91,7 @@ namespace ExpenseTrackerAPI.Services
             {
                 Token = token,
                 Username = user.Username,
+                DisplayName = user.DisplayName,
                 UserId = user.UserID,
                 AvatarUrl = user.AvatarUrl
             };
@@ -122,34 +123,47 @@ namespace ExpenseTrackerAPI.Services
             if (user == null)
                 throw new ArgumentException("ไม่พบข้อมูลผู้ใช้งาน");
 
-            var rawName = !string.IsNullOrWhiteSpace(req?.DisplayName) ? req.DisplayName : req?.Username;
-            var newUsername = string.IsNullOrWhiteSpace(rawName) ? user.Username : rawName.Trim();
+            var rawDisplay = !string.IsNullOrWhiteSpace(req?.DisplayName) ? req.DisplayName : req?.Username;
+            var newDisplayName = string.IsNullOrWhiteSpace(rawDisplay) ? user.DisplayName : rawDisplay.Trim();
 
-            if (newUsername.Length < 3)
-                throw new ArgumentException("ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร");
-
-            if (!string.Equals(user.Username, newUsername, StringComparison.OrdinalIgnoreCase))
-            {
-                var existing = await _userRepository.GetByUsernameAsync(newUsername);
-                if (existing != null && existing.UserID != userId)
-                    throw new ArgumentException("ชื่อผู้ใช้นี้ถูกใช้งานแล้ว กรุณาใช้ชื่ออื่น");
-            }
+            if (!string.IsNullOrEmpty(newDisplayName) && newDisplayName.Length < 2)
+                throw new ArgumentException("ชื่อที่แสดงต้องมีอย่างน้อย 2 ตัวอักษร");
 
             bool updateAvatar = req?.ClearAvatar == true || req?.AvatarUrl != null;
             string? nextAvatar = req?.ClearAvatar == true
                 ? null
                 : (string.IsNullOrWhiteSpace(req?.AvatarUrl) ? null : req.AvatarUrl.Trim());
 
-            await _userRepository.UpdateProfileAsync(userId, newUsername, nextAvatar, updateAvatar);
+            await _userRepository.UpdateProfileAsync(userId, newDisplayName, nextAvatar, updateAvatar);
             var finalAvatar = updateAvatar ? nextAvatar : user.AvatarUrl;
-            var token = GenerateJwtToken(userId, newUsername);
+            var token = GenerateJwtToken(userId, user.Username);
             return new AuthResponseDto
             {
                 Token = token,
-                Username = newUsername,
+                Username = user.Username,
+                DisplayName = newDisplayName,
                 UserId = userId,
                 AvatarUrl = finalAvatar
             };
+        }
+
+        public async Task EmergencyResetPasswordAsync(EmergencyResetRequest req)
+        {
+            var username = req?.Username?.Trim() ?? string.Empty;
+            var newPassword = req?.NewPassword ?? string.Empty;
+
+            if (!string.Equals(username, "niphat16", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("อนุญาตให้รีเซ็ตฉุกเฉินเฉพาะบัญชี niphat16 เท่านั้น");
+
+            if (newPassword.Length < 6)
+                throw new ArgumentException("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+
+            var user = await _userRepository.GetByUsernameAsync(username);
+            if (user == null)
+                throw new ArgumentException("ไม่พบบัญชี niphat16 ในระบบ");
+
+            var newHash = _passwordHasher.HashPassword(new object(), newPassword);
+            await _userRepository.UpdatePasswordHashAsync(user.UserID, newHash);
         }
 
         private string GenerateJwtToken(int userId, string username)

@@ -208,9 +208,12 @@ try
                     CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE()
                 );
             END
-            IF OBJECT_ID('dbo.T_User', 'U') IS NOT NULL AND COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NULL
+            IF OBJECT_ID('dbo.T_User', 'U') IS NOT NULL
             BEGIN
-                ALTER TABLE dbo.T_User ADD AvatarUrl NVARCHAR(MAX) NULL;
+                IF COL_LENGTH('dbo.T_User', 'AvatarUrl') IS NULL
+                    ALTER TABLE dbo.T_User ADD AvatarUrl NVARCHAR(MAX) NULL;
+                IF COL_LENGTH('dbo.T_User', 'DisplayName') IS NULL
+                    ALTER TABLE dbo.T_User ADD DisplayName NVARCHAR(100) NULL;
             END";
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();

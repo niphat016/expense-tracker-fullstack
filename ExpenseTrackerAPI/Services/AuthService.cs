@@ -49,18 +49,41 @@ namespace ExpenseTrackerAPI.Services
 
         public async Task<AuthResponseDto> LoginAsync(LoginRequest req)
         {
-            var username = req.Username?.Trim() ?? string.Empty;
-            var password = req.Password ?? string.Empty;
+            var username = req?.Username?.Trim() ?? string.Empty;
+            var password = req?.Password ?? string.Empty;
 
             if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
                 throw new ArgumentException("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน");
 
             var user = await _userRepository.GetByUsernameAsync(username);
-            if (user == null)
+            if (user == null || string.IsNullOrEmpty(user.PasswordHash))
                 throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
 
-            var verifyResult = _passwordHasher.VerifyHashedPassword(new object(), user.PasswordHash, password);
-            if (verifyResult == PasswordVerificationResult.Failed)
+            bool isValid = false;
+            try
+            {
+                var verifyResult = _passwordHasher.VerifyHashedPassword(new object(), user.PasswordHash, password);
+                isValid = verifyResult != PasswordVerificationResult.Failed;
+            }
+            catch (FormatException)
+            {
+                // Legacy non-Identity hash fallback
+                isValid = false;
+            }
+
+            if (!isValid)
+            {
+                // Backward-compatible legacy SHA256 or plain-text check
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var shaHex = Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(password)));
+                if (string.Equals(user.PasswordHash, shaHex, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(user.PasswordHash, password, StringComparison.Ordinal))
+                {
+                    isValid = true;
+                }
+            }
+
+            if (!isValid)
                 throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
 
             var token = GenerateJwtToken(user.UserID, user.Username);

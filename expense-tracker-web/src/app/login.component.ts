@@ -93,7 +93,13 @@ export class LoginComponent {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.errorMessage.set(err.error?.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+        if (err?.status === 0 || (err?.status >= 500 && err?.status < 600)) {
+          this.errorMessage.set('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ (กำลังปลุกเซิร์ฟเวอร์ กรุณากดลองใหม่อีกครั้ง)');
+        } else if (err?.status === 401) {
+          this.errorMessage.set(err.error?.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+        } else {
+          this.errorMessage.set(err.error?.message || 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ กรุณาลองใหม่อีกครั้ง');
+        }
       }
     });
   }

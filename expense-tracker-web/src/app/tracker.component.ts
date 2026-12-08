@@ -971,27 +971,41 @@ import { CoupleComponent } from './couple.component';
           (activeTripsChanged)="activeTrips.set($event)" />
       }
 
-      <!-- Tab 5: อื่นๆ (รวมศูนย์ตั้งค่าบัญชี, งบประมาณ, ทริป & การแจ้งเตือน) -->
+      <!-- Tab 5: อื่นๆ (รวมศูนย์ตั้งค่าบัญชี, งบประมาณ, ทริป, คู่รัก, สำรองข้อมูล & ถังขยะ) -->
       @if (activeTab() === 'more') {
         @if (moreView() === 'menu') {
-          <div class="settings-profile-hero">
-            <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
-            <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
-              <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</div>
-              <span style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16, 185, 129, 0.25); color: #ECFDF5;">
-                บัญชีปลอดภัย • ยืนยันแล้ว
-              </span>
+          <!-- ส่วนบนสุด: การ์ดโปรไฟล์ & ปุ่มสลับ Light/Dark Mode -->
+          <div class="settings-profile-hero" style="justify-content: space-between;">
+            <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+              <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
+              <div style="flex: 1; min-width: 0;">
+                <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
+                <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</div>
+                <div class="spendly-xp-track" style="margin-top: 6px; max-width: 150px;" aria-hidden="true">
+                  <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
+                </div>
+              </div>
             </div>
+
+            <button
+              type="button"
+              (click)="toggleDarkMode($event)"
+              class="theme-toggle-btn"
+              style="width:auto;padding:7px 11px;border-radius:999px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.2);color:#ECFDF5;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;cursor:pointer;flex-shrink:0;">
+              <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2.2" />
+              <span>{{ isDarkMode() ? 'Light' : 'Dark' }}</span>
+            </button>
           </div>
 
+          <!-- หมวดที่ 1: เครื่องมือหลัก (ฟีเจอร์แยกหน้า) -->
+          <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">เครื่องมือหลัก</div>
           <div class="more-hub-grid">
             <button type="button" (click)="moreView.set('budget')" class="more-hub-card">
               <div class="more-hub-icon">
                 <lucide-icon name="target" [size]="20" [strokeWidth]="2" />
               </div>
-              <div class="more-hub-title">งบประมาณ</div>
-              <div class="more-hub-sub">เกจงบ & รายการย่อย</div>
+              <div class="more-hub-title">งบประมาณ (Budgets)</div>
+              <div class="more-hub-sub">เกจครึ่งวงกลม & รายการย่อย</div>
             </button>
 
             <button type="button" (click)="moreView.set('trip')" class="more-hub-card">
@@ -1003,7 +1017,19 @@ import { CoupleComponent } from './couple.component';
             </button>
           </div>
 
+          <!-- หมวดที่ 2: การตั้งค่าบัญชี คู่รัก และการเงิน -->
+          <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">การตั้งค่าบัญชี คู่รัก และการเงิน</div>
           <div class="settings-menu-list">
+            <button type="button" (click)="moreView.set('pairing')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="heart" [size]="17" [strokeWidth]="2" /></span>
+                <span>ผูกบัญชีคู่รัก / รหัสเชื่อมต่อแฟน</span>
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#10B981;font-weight:700;">
+                <span>{{ coupleStatus()?.isLinked ? coupleStatus()!.partnerUsername : 'ยังไม่ผูก' }}</span>
+                <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+              </span>
+            </button>
             <button type="button" (click)="openPromptPayModal()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" /></span>
@@ -1011,36 +1037,51 @@ import { CoupleComponent } from './couple.component';
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="showBackupModal.set(true)" class="settings-menu-row">
+            <button type="button" (click)="moreView.set('wallets')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="wallet" [size]="17" [strokeWidth]="2" /></span>
+                <span>จัดการหมวดหมู่ & บัญชีกระเป๋าเงิน</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <!-- หมวดที่ 3: สำรองข้อมูล ส่งออกไฟล์ และถังขยะ -->
+          <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">สำรองข้อมูล ส่งออกไฟล์ และถังขยะ</div>
+          <div class="settings-menu-list">
+            <button type="button" (click)="openIndexedDbBackupView()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="database" [size]="17" [strokeWidth]="2" /></span>
-                <span>สำรองข้อมูลและกู้คืน</span>
+                <span>สำรองข้อมูลลงเครื่อง & กู้คืน (IndexedDB)</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
-            <button type="button" (click)="showNotifSettingsModal.set(true)" class="settings-menu-row">
+            <button type="button" (click)="showBackupModal.set(true)" class="settings-menu-row">
               <span class="settings-menu-left">
-                <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
-                <span>ตั้งค่าการแจ้งเตือน</span>
-              </span>
-              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
-            </button>
-            <button type="button" (click)="toggleDarkMode($event)" class="settings-menu-row">
-              <span class="settings-menu-left">
-                <span class="settings-menu-icon">
-                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
-                </span>
-                <span>{{ isDarkMode() ? 'สลับโหมดสี (โหมดสว่าง)' : 'สลับโหมดสี (โหมดมืด)' }}</span>
+                <span class="settings-menu-icon"><lucide-icon name="download" [size]="17" [strokeWidth]="2" /></span>
+                <span>ส่งออกไฟล์ข้อมูล (Export CSV / JSON)</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
             <button type="button" (click)="openTrashModal()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="trash-2" [size]="17" [strokeWidth]="2" /></span>
-                <span>ถังขยะ (กู้คืนรายการใน 1 ชม.)</span>
+                <span>ถังขยะ (กู้คืนรายการที่ลบใน 1 ชม.)</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
+            <button type="button" (click)="showNotifSettingsModal.set(true)" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
+                <span>ตั้งค่าการแจ้งเตือน (Notification Preferences)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+          </div>
+
+          <!-- ส่วนล่างสุด: ข้อมูลแอป & ออกจากระบบ -->
+          <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">ข้อมูลบัญชีและระบบ</div>
+          <div class="settings-menu-list">
             <button type="button" (click)="openSettingsInfo('security')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
@@ -1058,7 +1099,7 @@ import { CoupleComponent } from './couple.component';
             <button type="button" (click)="openSettingsInfo('about')" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="info" [size]="17" [strokeWidth]="2" /></span>
-                <span>เกี่ยวกับแอป</span>
+                <span>เกี่ยวกับแอป (v2.0 • {{ signalrService.connected() ? 'เชื่อมต่อเซิร์ฟเวอร์ปกติ' : 'โหมดมาตรฐาน' }})</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
@@ -1066,7 +1107,7 @@ import { CoupleComponent } from './couple.component';
 
           <button type="button" (click)="logout()" class="settings-logout-btn">
             <lucide-icon name="log-out" [size]="17" [strokeWidth]="2.2" />
-            <span>ออกจากระบบ</span>
+            <span>ออกจากระบบ (Logout)</span>
           </button>
         }
 
@@ -1094,6 +1135,140 @@ import { CoupleComponent } from './couple.component';
             (statusChanged)="coupleStatus.set($event)"
             (balanceChanged)="loadData(); loadSummary()"
             (activeTripsChanged)="activeTrips.set($event)" />
+        }
+
+        @if (moreView() === 'pairing') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">ผูกบัญชีคู่รัก (Couple Pairing)</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            @if (coupleStatus()?.isLinked) {
+              <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                <div class="notif-icon-circle green"><lucide-icon name="heart" [size]="18" [strokeWidth]="2.2" /></div>
+                <div>
+                  <div style="font-size:15px;font-weight:800;">เชื่อมต่อกับ {{ coupleStatus()!.partnerUsername }} แล้ว</div>
+                  <div style="font-size:12px;color:#64748B;">พร้อมใช้งานหาร 2, ตู้เซฟร่วมกัน และ QR เคลียร์ยอด</div>
+                </div>
+              </div>
+              <button type="button" (click)="switchTab('couple')" class="emerald-primary-pill-btn">
+                <span>ไปที่หน้าคู่รัก &amp; ออม</span>
+              </button>
+            } @else {
+              <div style="margin-bottom:14px;">
+                <div style="font-size:12.5px;color:#64748B;margin-bottom:6px;">รหัสเชิญของคุณ (ส่งให้แฟนกรอก)</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(16,185,129,0.1);border:1px dashed #10B981;">
+                  <strong style="font-size:20px;letter-spacing:0.12em;color:#059669;">{{ coupleStatus()?.inviteCode || '------' }}</strong>
+                  <button type="button" (click)="copyInviteCode()" class="subpage-back-btn" style="padding:6px 12px;">
+                    <lucide-icon name="copy" [size]="14" [strokeWidth]="2" />
+                    <span>คัดลอก</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="sheet-field">
+                <label class="inline-icon-row">
+                  <lucide-icon name="link-2" [size]="14" [strokeWidth]="2" />
+                  <span>หรือกรอกรหัสเชิญของแฟนเพื่อเชื่อมต่อ</span>
+                </label>
+                <div style="display:flex;gap:8px;">
+                  <input type="text" [(ngModel)]="partnerInviteInput" placeholder="เช่น AB12CD" class="form-control" style="text-transform:uppercase;" />
+                  <button type="button" (click)="joinCoupleFromMore()" [disabled]="isJoiningCouple()" class="emerald-primary-pill-btn" style="width:auto;padding:0 18px;">
+                    {{ isJoiningCouple() ? 'กำลังผูก...' : 'เชื่อมต่อ' }}
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (moreView() === 'wallets') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">หมวดหมู่ &amp; กระเป๋าเงิน</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">บัญชีกระเป๋าเงิน</span>
+              <span class="emerald-total-pill">{{ walletSummaryList().length }} บัญชี</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              @for (w of walletSummaryList(); track w.name) {
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.07);">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="more-hub-icon" style="width:32px;height:32px;"><lucide-icon [name]="w.icon" [size]="16" [strokeWidth]="2" /></span>
+                    <div>
+                      <div style="font-size:13.5px;font-weight:700;">{{ w.name }}</div>
+                      <div style="font-size:11.5px;color:#64748B;">{{ w.count }} รายการ</div>
+                    </div>
+                  </div>
+                  <strong style="font-size:13.5px;">฿{{ w.total | number:'1.0-0' }}</strong>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">หมวดหมู่ในระบบ ({{ categories().length }})</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              @for (c of categories(); track c.categoryID) {
+                <span class="form-hashtag-chip" style="display:inline-flex;align-items:center;gap:5px;">
+                  <lucide-icon [name]="c.categoryName | categoryIcon:c.transType" [size]="13" [strokeWidth]="2" />
+                  <span>{{ c.categoryName }} ({{ c.transType === 'INCOME' ? 'รับ' : 'จ่าย' }})</span>
+                </span>
+              }
+            </div>
+          </div>
+        }
+
+        @if (moreView() === 'backup') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-card-title">IndexedDB Backup</span>
+            <span style="width: 56px;"></span>
+          </div>
+
+          <div class="emerald-card">
+            <div class="emerald-card-header">
+              <span class="emerald-card-title">Snapshot สำรองในเครื่อง</span>
+              <button type="button" (click)="saveSnapshotNow()" class="emerald-see-all-btn">+ สร้าง Snapshot ตอนนี้</button>
+            </div>
+            @if (isLoadingSnapshots()) {
+              <div class="budget-empty">กำลังโหลดข้อมูลสำรองจาก IndexedDB...</div>
+            } @else if (localSnapshots().length === 0) {
+              <div class="budget-empty">ยังไม่มี Snapshot ในเครื่อง — กด "+ สร้าง Snapshot ตอนนี้" เพื่อบันทึกทันที</div>
+            } @else {
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                @for (snap of localSnapshots(); track snap.createdAt) {
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.08);">
+                    <div>
+                      <div style="font-size:13px;font-weight:700;">{{ snap.count }} รายการ</div>
+                      <div style="font-size:11.5px;color:#64748B;">{{ snap.createdAt.slice(0, 16).replace('T', ' ') }}</div>
+                    </div>
+                    <button type="button" (click)="downloadSnapshotJson(snap)" class="subpage-back-btn" style="padding:6px 10px;font-size:12px;">
+                      <lucide-icon name="download" [size]="14" [strokeWidth]="2" />
+                      <span>กู้คืน (.JSON)</span>
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
         }
       }
     </div>
@@ -1862,7 +2037,24 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip'>('menu');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup'>('menu');
+  partnerInviteInput = '';
+  isJoiningCouple = signal<boolean>(false);
+  localSnapshots = signal<Array<{ createdAt: string; count: number; transactions: Transaction[] }>>([]);
+  isLoadingSnapshots = signal<boolean>(false);
+
+  walletSummaryList = computed(() => {
+    const accounts = [
+      { name: 'กระเป๋าสตางค์', aliases: ['กระเป๋าสตางค์', 'เงินสด'], icon: 'wallet' },
+      { name: 'บัญชีธนาคาร', aliases: ['บัญชีธนาคาร', 'โอนจ่าย'], icon: 'building-2' },
+      { name: 'บัตรเครดิต', aliases: ['บัตรเครดิต'], icon: 'credit-card' }
+    ];
+    return accounts.map(acc => {
+      const matched = this.transactions().filter(t => acc.aliases.includes(t.paymentMethod || 'เงินสด'));
+      const total = matched.reduce((s, t) => s + (t.transType === 'INCOME' ? t.amount : -t.amount), 0);
+      return { name: acc.name, icon: acc.icon, count: matched.length, total };
+    });
+  });
   notifFilter = signal<'all' | 'budget' | 'goal' | 'other'>('all');
   notificationsCleared = signal<boolean>(false);
   showBackupModal = signal<boolean>(false);
@@ -3094,6 +3286,60 @@ export class TrackerComponent implements OnInit {
     this.closeSwipe();
     this.notificationsCleared.set(true);
     this.isNotificationOpen.set(true);
+  }
+
+  copyInviteCode() {
+    const code = this.coupleStatus()?.inviteCode;
+    if (!code || typeof navigator === 'undefined') return;
+    navigator.clipboard?.writeText(code);
+    this.toastService.show(`คัดลอกรหัสเชิญ ${code} แล้ว`, 'success');
+  }
+
+  joinCoupleFromMore() {
+    const code = this.partnerInviteInput.trim().toUpperCase();
+    if (!code || this.isJoiningCouple()) return;
+    this.isJoiningCouple.set(true);
+    this.transactionService.joinCouple(code).subscribe({
+      next: (status) => {
+        this.coupleStatus.set(status);
+        this.partnerInviteInput = '';
+        this.isJoiningCouple.set(false);
+        this.toastService.show('เชื่อมต่อบัญชีคู่รักสำเร็จ!', 'couple');
+      },
+      error: () => {
+        this.isJoiningCouple.set(false);
+        this.toastService.show('รหัสเชิญไม่ถูกต้องหรือเชื่อมต่อไม่สำเร็จ', 'info');
+      }
+    });
+  }
+
+  async openIndexedDbBackupView() {
+    this.moreView.set('backup');
+    this.isLoadingSnapshots.set(true);
+    try {
+      const list = await this.autoBackupService.getAllSnapshots();
+      this.localSnapshots.set(list);
+    } catch {
+      this.localSnapshots.set([]);
+    } finally {
+      this.isLoadingSnapshots.set(false);
+    }
+  }
+
+  async saveSnapshotNow() {
+    try {
+      await this.autoBackupService.saveSnapshotToIndexedDb(this.transactions());
+      const list = await this.autoBackupService.getAllSnapshots();
+      this.localSnapshots.set(list);
+      this.toastService.show('บันทึก Snapshot ลง IndexedDB เรียบร้อยแล้ว', 'success');
+    } catch {
+      this.toastService.show('ไม่สามารถบันทึก Snapshot ได้', 'info');
+    }
+  }
+
+  downloadSnapshotJson(snap: { createdAt: string; transactions: Transaction[] }) {
+    this.autoBackupService.downloadBackupJson(snap.transactions, snap.createdAt.slice(0, 10));
+    this.toastService.show('ดาวน์โหลดไฟล์กู้คืนจาก Snapshot แล้ว', 'success');
   }
 
   openAccountSettings() {

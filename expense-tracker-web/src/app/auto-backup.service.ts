@@ -175,6 +175,22 @@ export class AutoBackupService {
     }
   }
 
+  async getAllSnapshots(): Promise<LocalBackupSnapshot[]> {
+    const db = await this.openDb();
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const allReq = store.getAll();
+      const items = await new Promise<LocalBackupSnapshot[]>((resolve, reject) => {
+        allReq.onsuccess = () => resolve((allReq.result || []) as LocalBackupSnapshot[]);
+        allReq.onerror = () => reject(allReq.error);
+      });
+      return items.slice().reverse();
+    } finally {
+      db.close();
+    }
+  }
+
   async getLatestSnapshot(): Promise<LocalBackupSnapshot | null> {
     const db = await this.openDb();
     try {

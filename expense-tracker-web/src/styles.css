@@ -6678,3 +6678,101 @@ html.dark-theme .trip-paid-grid strong {
 html.dark-theme .trip-net-banner {
   color: #6EE7B7;
 }
+
+
+/* ============================================================
+   Collapsible AI Stat Tools Bar
+   ============================================================ */
+.ai-tools-toggle-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ai-tool-toggle-btn {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 8px 6px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ai-tool-toggle-btn:active {
+  transform: scale(0.96);
+}
+
+.ai-tool-toggle-btn.active {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+  border-color: #38BDF8;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.ai-card-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-card-head-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ai-collapse-btn {
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ai-tool-expand {
+  animation: aiToolSlideDown 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes aiToolSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html.dark-theme .ai-tool-toggle-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #CBD5E1;
+}
+
+html.dark-theme .ai-tool-toggle-btn.active {
+  background: linear-gradient(135deg, #1E3A8A 0%, #312E81 100%);
+  border-color: #60A5FA;
+  color: #FFFFFF;
+}
+
+html.dark-theme .ai-collapse-btn {
+  background: rgba(15, 23, 42, 0.8);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #CBD5E1;
+}

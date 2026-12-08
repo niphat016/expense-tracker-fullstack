@@ -62,8 +62,37 @@ const THAI_MONTHS_SHORT = [
   imports: [CommonModule, FormsModule, LucideAngularModule, StoryCardModalComponent, WealthSimulatorComponent],
   template: `
     <div class="charts-stack">
+      <!-- แถบปุ่มลัดเครื่องมือ AI (Default = ปิดทั้งหมด เพื่อให้เห็นกราฟและตารางทันที) -->
+      <div class="ai-tools-toggle-bar">
+        <button
+          type="button"
+          (click)="toggleAiTool('coach')"
+          class="ai-tool-toggle-btn"
+          [class.active]="activeAiTool() === 'coach'">
+          <lucide-icon name="trending-up" [size]="14" [strokeWidth]="2.2" />
+          <span>พยากรณ์สิ้นเดือน</span>
+        </button>
+        <button
+          type="button"
+          (click)="toggleAiTool('health')"
+          class="ai-tool-toggle-btn"
+          [class.active]="activeAiTool() === 'health'">
+          <lucide-icon name="sparkles" [size]="14" [strokeWidth]="2.2" />
+          <span>วิเคราะห์การเงิน</span>
+        </button>
+        <button
+          type="button"
+          (click)="toggleAiTool('roast')"
+          class="ai-tool-toggle-btn"
+          [class.active]="activeAiTool() === 'roast'">
+          <lucide-icon name="flame" [size]="14" [strokeWidth]="2.2" />
+          <span>เช็กสภาพกระเป๋า</span>
+        </button>
+      </div>
+
       <!-- -1. AI Spending Coach & พยากรณ์เงินเหลือสิ้นเดือน -->
-      <section class="chart-card coach-card" [class.ai-thinking]="isLoadingCoach()">
+      @if (activeAiTool() === 'coach') {
+      <section class="chart-card coach-card ai-tool-expand" [class.ai-thinking]="isLoadingCoach()">
         <div class="coach-header">
           <div>
             <h3 class="chart-title inline-icon-row">
@@ -72,14 +101,20 @@ const THAI_MONTHS_SHORT = [
             </h3>
             <div class="chart-subtitle">{{ selectedMonthLabel() }} (วันที่ {{ coachForecast().elapsedDays }}/{{ coachForecast().daysInMonth }})</div>
           </div>
-          <button
-            type="button"
-            (click)="askSpendingCoach()"
-            [disabled]="isLoadingCoach()"
-            class="btn-coach-ai inline-icon-row">
-            <lucide-icon [name]="isLoadingCoach() ? 'refresh-cw' : 'sparkles'" [size]="14" [strokeWidth]="2" [class.spinning]="isLoadingCoach()" />
-            <span>{{ isLoadingCoach() ? 'กำลังวิเคราะห์...' : 'ให้ Gemini AI วิเคราะห์จุดประหยัด' }}</span>
-          </button>
+          <div class="ai-card-top-actions">
+            <button
+              type="button"
+              (click)="askSpendingCoach()"
+              [disabled]="isLoadingCoach()"
+              class="btn-coach-ai inline-icon-row">
+              <lucide-icon [name]="isLoadingCoach() ? 'refresh-cw' : 'sparkles'" [size]="14" [strokeWidth]="2" [class.spinning]="isLoadingCoach()" />
+              <span>{{ isLoadingCoach() ? 'กำลังวิเคราะห์...' : 'ให้ Gemini AI วิเคราะห์จุดประหยัด' }}</span>
+            </button>
+            <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
+              <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
+              <span>พับเก็บ</span>
+            </button>
+          </div>
         </div>
 
         <div class="coach-metrics-grid">
@@ -136,16 +171,24 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+      }
 
       <!-- 0. AI วิเคราะห์สุขภาพการเงินประจำเดือน -->
-      <section class="ai-insights-card">
+      @if (activeAiTool() === 'health') {
+      <section class="ai-insights-card ai-tool-expand">
         <div class="ai-insights-header">
-          <div>
-            <h3 class="chart-title inline-icon-row">
-              <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" />
-              <span>AI วิเคราะห์สุขภาพการเงิน</span>
-            </h3>
-            <div class="chart-subtitle">สรุปภาพรวมและคำแนะนำสำหรับ {{ selectedMonthLabel() }}</div>
+          <div class="ai-card-head-row">
+            <div>
+              <h3 class="chart-title inline-icon-row">
+                <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2" />
+                <span>AI วิเคราะห์สุขภาพการเงิน</span>
+              </h3>
+              <div class="chart-subtitle">สรุปภาพรวมและคำแนะนำสำหรับ {{ selectedMonthLabel() }}</div>
+            </div>
+            <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
+              <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
+              <span>พับเก็บ</span>
+            </button>
           </div>
 
           <div class="stats-action-row">
@@ -187,9 +230,11 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+      }
 
       <!-- AI เช็กสภาพกระเป๋าตังค์ (7 วันล่าสุด) -->
-      <section class="chart-card roast-card">
+      @if (activeAiTool() === 'roast') {
+      <section class="chart-card roast-card ai-tool-expand">
         <div class="chart-card-header">
           <div>
             <h3 class="chart-title inline-icon-row">
@@ -198,6 +243,10 @@ const THAI_MONTHS_SHORT = [
             </h3>
             <div class="chart-subtitle">เลือกคาแรกเตอร์แล้วให้ AI วิเคราะห์พฤติกรรมการใช้เงิน</div>
           </div>
+          <button type="button" (click)="activeAiTool.set(null)" class="ai-collapse-btn inline-icon-row">
+            <lucide-icon name="x" [size]="12" [strokeWidth]="2.4" />
+            <span>พับเก็บ</span>
+          </button>
         </div>
 
         <div class="roast-persona-row">
@@ -275,6 +324,7 @@ const THAI_MONTHS_SHORT = [
           </div>
         }
       </section>
+      }
 
       <!-- 1. กราฟโดนัท: สัดส่วนรายจ่ายตามหมวดหมู่ -->
       <section class="chart-card">
@@ -462,6 +512,11 @@ export class StatsChartsComponent {
   isLoadingCoach = signal<boolean>(false);
   coachResult = signal<SpendingCoachResponse | null>(null);
   coachError = signal<string | null>(null);
+  activeAiTool = signal<'coach' | 'health' | 'roast' | null>(null);
+
+  toggleAiTool(key: 'coach' | 'health' | 'roast') {
+    this.activeAiTool.set(this.activeAiTool() === key ? null : key);
+  }
 
   private doughnutCanvas = viewChild<ElementRef<HTMLCanvasElement>>('doughnutCanvas');
   private barCanvas = viewChild<ElementRef<HTMLCanvasElement>>('barCanvas');

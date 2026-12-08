@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { Category, CoupleStatus, ReceiptItem, Transaction, TransactionRequest, TransactionSummary, TrashTransaction } from './transaction.model';
 import { SignalrService } from './signalr.service';
 import { ToastService } from './toast.service';
+import { AutoBackupService } from './auto-backup.service';
 import { StatsChartsComponent } from './stats-charts.component';
 import { BudgetTrackerComponent } from './budget-tracker.component';
 import { LucideAngularModule } from 'lucide-angular';
@@ -121,6 +122,18 @@ import { CoupleComponent } from './couple.component';
                 <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
                   <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
                   <span>ตั้งค่าพร้อมเพย์</span>
+                </button>
+                <button type="button" (click)="showSettingsMenu.set(false); downloadOfflineBackup()" class="settings-menu-btn">
+                  <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
+                  <span>ดึงไฟล์สำรองล่าสุดจากในเครื่อง</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="showSettingsMenu.set(false); testAutoBackupAndMaintain()"
+                  [disabled]="autoBackupService.isRunningMaintenance()"
+                  class="settings-menu-btn">
+                  <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" [class.spinning]="autoBackupService.isRunningMaintenance()" />
+                  <span>ทดสอบระบบ Auto-Backup & เคลียร์พื้นที่ทันที</span>
                 </button>
                 <div class="settings-divider"></div>
                 <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
@@ -1150,6 +1163,7 @@ export class TrackerComponent implements OnInit {
   private transactionService = inject(TransactionService);
   private signalrService = inject(SignalrService);
   toastService = inject(ToastService);
+  autoBackupService = inject(AutoBackupService);
   authService = inject(AuthService);
 
   transactions = signal<Transaction[]>([]);
@@ -1680,6 +1694,7 @@ export class TrackerComponent implements OnInit {
           this.transactions.set(res);
           this.isInitialLoading.set(false);
           this.bumpListAnim();
+          this.autoBackupService.scheduleStartupCheck(res);
         },
         error: () => {
           this.isInitialLoading.set(false);
@@ -2243,6 +2258,17 @@ export class TrackerComponent implements OnInit {
   onBalanceCardImpact(type: 'INCOME' | 'EXPENSE') {
     this.balanceCardImpact.set(type);
     setTimeout(() => this.balanceCardImpact.set(null), 520);
+  }
+
+  downloadOfflineBackup() {
+    void this.autoBackupService.downloadLatestOfflineBackup(this.transactions());
+  }
+
+  testAutoBackupAndMaintain() {
+    void this.autoBackupService.runManualTest(this.transactions()).then(() => {
+      this.loadData();
+      this.loadSummary();
+    });
   }
 
   submitQuickAiText() {

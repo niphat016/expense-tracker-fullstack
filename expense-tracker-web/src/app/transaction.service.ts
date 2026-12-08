@@ -190,6 +190,14 @@ export class TransactionService {
         return this.http.put<{ promptPayId?: string | null }>(`${this.baseUrl}/auth/profile/promptpay`, { promptPayId });
     }
 
+    getDbStats(): Observable<{ usedMB: number; maxMB: number; usagePercent: number; isNearFull: boolean }> {
+        return this.http.get<{ usedMB: number; maxMB: number; usagePercent: number; isNearFull: boolean }>(`${this.baseUrl}/system/db-stats`);
+    }
+
+    autoMaintainDb(): Observable<{ beforeMB: number; afterMB: number; archivedCount: number }> {
+        return this.http.post<{ beforeMB: number; afterMB: number; archivedCount: number }>(`${this.baseUrl}/system/auto-maintain`, {});
+    }
+
     getSavingsGoals(): Observable<SavingsGoal[]> {
         return this.http.get<SavingsGoal[]>(`${this.baseUrl}/couple/goals`);
     }

@@ -146,7 +146,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<CoupleSyncHub>("/hubs/couple-sync");
 
-// Ensure T_User.PromptPayId exists on startup
+// Ensure T_User.PromptPayId exists on startup & shrink transaction log in background
 try
 {
     var startupConnStr = app.Configuration.GetConnectionString("DefaultConnection");
@@ -161,6 +161,22 @@ try
             END";
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var bgConn = new SqlConnection(startupConnStr);
+                await bgConn.OpenAsync();
+                using var shrinkCmd = new SqlCommand("DBCC SHRINKDATABASE (0);", bgConn);
+                shrinkCmd.CommandTimeout = 60;
+                await shrinkCmd.ExecuteNonQueryAsync();
+            }
+            catch
+            {
+                // Ignore background shrink failure
+            }
+        });
     }
 }
 catch

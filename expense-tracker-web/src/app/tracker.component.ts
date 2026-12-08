@@ -472,59 +472,192 @@ import { CoupleComponent } from './couple.component';
             }
           </div>
         } @else {
-          <!-- 1.5 Story-Style Notification Pills (Alert, Tip, Success, Couple) -->
+          <!-- 1.5 Data-Driven Smart Highlights (เตือนงบ, ทริค AI, สำเร็จ, คู่รัก) -->
           <div class="story-pills-row">
             <button
               type="button"
               (click)="toggleStoryAlert('alert')"
               class="story-pill-item"
               [class.active]="activeStoryKey() === 'alert'">
-              <span class="story-circle orange">
+              <span class="story-circle orange" style="position: relative;">
                 <lucide-icon name="alert-triangle" [size]="17" [strokeWidth]="2.2" />
+                @if (budgetAlertItems().length > 0) {
+                  <span class="notif-dot-badge" style="top:-3px;right:-4px;background:#F97316;border-color:#fff;">{{ budgetAlertItems().length }}</span>
+                }
               </span>
-              <span>Alert!</span>
+              <span>เตือนงบ</span>
             </button>
+
             <button
               type="button"
               (click)="toggleStoryAlert('tip')"
               class="story-pill-item"
               [class.active]="activeStoryKey() === 'tip'">
-              <span class="story-circle blue">
+              <span class="story-circle blue" style="position: relative;">
                 <lucide-icon name="sparkles" [size]="17" [strokeWidth]="2.2" />
+                @if (aiHighlightData().topCategory) {
+                  <span style="position:absolute;top:-2px;right:-2px;width:9px;height:9px;border-radius:999px;background:#3B82F6;border:2px solid #fff;box-shadow:0 0 8px #3B82F6;"></span>
+                }
               </span>
-              <span>Tip</span>
+              <span>ทริค AI</span>
             </button>
+
             <button
               type="button"
               (click)="toggleStoryAlert('success')"
               class="story-pill-item"
               [class.active]="activeStoryKey() === 'success'">
-              <span class="story-circle green">
+              <span class="story-circle green" style="position: relative;">
                 <lucide-icon name="circle-check" [size]="17" [strokeWidth]="2.2" />
+                <span class="notif-dot-badge" style="top:-3px;right:-6px;background:#10B981;border-color:#fff;font-size:8.5px;padding:0 4px;">{{ streakInfo().count }} วัน</span>
               </span>
-              <span>Success</span>
+              <span>สำเร็จ</span>
             </button>
+
             <button
               type="button"
               (click)="toggleStoryAlert('couple')"
               class="story-pill-item"
               [class.active]="activeStoryKey() === 'couple'">
-              <span class="story-circle pink">
+              <span class="story-circle pink" style="position: relative;">
                 <lucide-icon name="heart" [size]="17" [strokeWidth]="2.2" />
+                @if (coupleStatus()?.isLinked) {
+                  <span class="notif-dot-badge" style="top:-3px;right:-6px;background:#EC4899;border-color:#fff;font-size:8.5px;padding:0 4px;">
+                    {{ coupleHighlightSummary().netBalance === 0 ? 'ครบ' : '฿' + (coupleHighlightSummary().absNet | number:'1.0-0') }}
+                  </span>
+                }
               </span>
-              <span>Couple</span>
+              <span>คู่รัก</span>
             </button>
           </div>
 
-          @if (activeStoryBanner(); as sb) {
-            <div class="ios-story-banner" [ngClass]="sb.tone">
-              <div class="ios-story-content">
-                <strong>{{ sb.title }}</strong>
-                <p>{{ sb.message }}</p>
+          <!-- Interactive Smart Highlight Sheet -->
+          @if (activeStoryKey(); as sk) {
+            <div class="sheet-backdrop" style="z-index: 1040;" (click)="activeStoryKey.set(null)">
+              <div class="sheet-dialog" (click)="$event.stopPropagation()">
+                <div class="sheet-handle"></div>
+
+                @if (sk === 'alert') {
+                  <div class="sheet-header">
+                    <h3 class="inline-icon-row" style="color: #EA580C;">
+                      <lucide-icon name="alert-triangle" [size]="18" [strokeWidth]="2.2" />
+                      <span>เตือนงบประมาณเดือนนี้ ({{ budgetAlertItems().length }})</span>
+                    </h3>
+                    <button type="button" (click)="activeStoryKey.set(null)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+                  </div>
+                  @if (budgetAlertItems().length === 0) {
+                    <div class="budget-empty" style="margin-bottom: 12px;">งบประมาณทุกหมวดอยู่ในเกณฑ์ปลอดภัย (ใช้ไม่ถึง 80%)</div>
+                  } @else {
+                    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+                      @for (b of budgetAlertItems(); track b.categoryId) {
+                        <div style="padding:10px 12px;border-radius:12px;background:rgba(249,115,22,0.1);border:1px solid rgba(249,115,22,0.25);">
+                          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px;">
+                            <span>{{ b.categoryName }}</span>
+                            <span [style.color]="b.pct >= 100 ? '#DC2626' : '#EA580C'">{{ b.pct | number:'1.0-0' }}%</span>
+                          </div>
+                          <div style="font-size:12px;color:#64748B;">ใช้ไป ฿{{ b.spent | number:'1.0-0' }} / ฿{{ b.limit | number:'1.0-0' }}</div>
+                        </div>
+                      }
+                    </div>
+                  }
+                  <button type="button" (click)="activeStoryKey.set(null); switchTab('budget')" class="emerald-primary-pill-btn">
+                    <span>ไปปรับงบประมาณ →</span>
+                  </button>
+                }
+
+                @if (sk === 'tip') {
+                  <div class="sheet-header">
+                    <h3 class="inline-icon-row" style="color: #2563EB;">
+                      <lucide-icon name="sparkles" [size]="18" [strokeWidth]="2.2" />
+                      <span>ทริค AI วิเคราะห์การเงินเดือนนี้</span>
+                    </h3>
+                    <button type="button" (click)="activeStoryKey.set(null)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                    <div style="padding:10px 12px;border-radius:12px;background:rgba(59,130,246,0.08);font-size:13px;">
+                      <div style="color:#64748B;font-size:11.5px;">เทียบรายจ่ายสัปดาห์นี้กับสัปดาห์ก่อน</div>
+                      <strong>{{ aiHighlightData().weekComparisonText }}</strong>
+                    </div>
+                    <div style="padding:10px 12px;border-radius:12px;background:rgba(59,130,246,0.08);font-size:13px;">
+                      <div style="color:#64748B;font-size:11.5px;">หมวดที่ใช้จ่ายสูงสุดเดือนนี้</div>
+                      <strong>{{ aiHighlightData().topCategory || 'ยังไม่มีข้อมูล' }} ({{ aiHighlightData().topAmount | number:'1.0-0' }} ฿)</strong>
+                    </div>
+                    <div style="padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.1);font-size:13px;">
+                      <div style="color:#64748B;font-size:11.5px;">งบแนะนำต่อวันจนถึงสิ้นเดือน</div>
+                      <strong style="color:#059669;">฿{{ aiHighlightData().dailyRecommended | number:'1.0-0' }} / วัน</strong>
+                    </div>
+                  </div>
+                  <button type="button" (click)="activeStoryKey.set(null); switchTab('stats')" class="emerald-primary-pill-btn">
+                    <span>ดูกราฟวิเคราะห์เชิงลึก →</span>
+                  </button>
+                }
+
+                @if (sk === 'success') {
+                  <div class="sheet-header">
+                    <h3 class="inline-icon-row" style="color: #059669;">
+                      <lucide-icon name="circle-check" [size]="18" [strokeWidth]="2.2" />
+                      <span>สรุปความสำเร็จของคุณ</span>
+                    </h3>
+                    <button type="button" (click)="activeStoryKey.set(null)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                    <div style="padding:12px;border-radius:12px;background:rgba(16,185,129,0.1);">
+                      <div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:800;margin-bottom:6px;">
+                        <span>Level {{ userLevel().level }} • {{ userLevel().title }}</span>
+                        <span>{{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
+                      </div>
+                      <div class="budget-bar-track"><div class="budget-bar-fill safe" [style.width.%]="userLevel().pct"></div></div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                      <div style="padding:10px;border-radius:12px;background:rgba(16,185,129,0.08);text-align:center;">
+                        <div style="font-size:11.5px;color:#64748B;">Streak ต่อเนื่อง</div>
+                        <strong style="font-size:16px;color:#059669;">{{ streakInfo().count }} วัน</strong>
+                      </div>
+                      <div style="padding:10px;border-radius:12px;background:rgba(16,185,129,0.08);text-align:center;">
+                        <div style="font-size:11.5px;color:#64748B;">เป้าหมายที่สำเร็จ</div>
+                        <strong style="font-size:16px;color:#059669;">{{ completedJarsList().length }} เป้าหมาย</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <button type="button" (click)="activeStoryKey.set(null); switchTab('couple')" class="emerald-primary-pill-btn">
+                    <span>ไปที่เป้าหมายออม →</span>
+                  </button>
+                }
+
+                @if (sk === 'couple') {
+                  <div class="sheet-header">
+                    <h3 class="inline-icon-row" style="color: #DB2777;">
+                      <lucide-icon name="heart" [size]="18" [strokeWidth]="2.2" />
+                      <span>สถานะคู่รัก {{ coupleStatus()?.partnerUsername ? '(' + coupleStatus()!.partnerUsername + ')' : '' }}</span>
+                    </h3>
+                    <button type="button" (click)="activeStoryKey.set(null)" class="sheet-close"><lucide-icon name="x" [size]="17" [strokeWidth]="2" /></button>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                    <div style="padding:12px;border-radius:12px;background:rgba(236,72,153,0.1);display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:13px;">ยอดค้างเคลียร์ล่าสุด</span>
+                      <strong style="font-size:16px;color:#DB2777;">
+                        {{ coupleHighlightSummary().netBalance === 0 ? 'เคลียร์ครบแล้ว (฿0)' : '฿' + (coupleHighlightSummary().absNet | number:'1.2-2') }}
+                      </strong>
+                    </div>
+                    @if (coupleHighlightIouItems().length > 0) {
+                      <div style="display:flex;flex-direction:column;gap:6px;">
+                        @for (it of coupleHighlightIouItems().slice(0, 3); track it.iouId) {
+                          <div style="display:flex;justify-content:space-between;font-size:12.5px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.04);">
+                            <span>{{ it.description }}</span>
+                            <strong>฿{{ it.splitAmount | number:'1.0-0' }}</strong>
+                          </div>
+                        }
+                      </div>
+                    }
+                    <div style="font-size:12.5px;color:#64748B;">
+                      กระปุกออมสินร่วมกัน: <strong>{{ savingJarsList().length }} กระปุก</strong> (รวม ฿{{ totalJarSavings() | number:'1.0-0' }})
+                    </div>
+                  </div>
+                  <button type="button" (click)="activeStoryKey.set(null); switchTab('couple')" class="emerald-primary-pill-btn">
+                    <span>เปิดหน้าคู่รัก &amp; เคลียร์ยอด →</span>
+                  </button>
+                }
               </div>
-              <button type="button" (click)="activeStoryKey.set(null)" class="ios-story-close" aria-label="ปิดการแจ้งเตือน">
-                <lucide-icon name="x" [size]="14" [strokeWidth]="2.2" />
-              </button>
             </div>
           }
 
@@ -3332,50 +3465,94 @@ export class TrackerComponent implements OnInit {
     return { hasBudget, spent, limit: rawLimit, pct, arcLen, dashOffset, color, tone };
   });
 
-  activeStoryBanner = computed(() => {
-    const key = this.activeStoryKey();
-    if (!key) return null;
+  coupleHighlightIous = signal<{ netBalance: number; items: Array<{ iouId: number; description: string; splitAmount: number }> }>({ netBalance: 0, items: [] });
 
-    if (key === 'alert') {
-      const g = this.spendingGauge();
-      const msg = g.pct >= 100
-        ? `ยอดใช้จ่าย${this.homePeriod() === 'week' ? 'สัปดาห์นี้' : 'เดือนนี้'}เกินงบแล้ว (${g.pct.toFixed(0)}%) ลองเช็กหมวดที่พุ่งในแท็บงบประมาณ`
-        : g.pct >= 75
-          ? `ใช้งบไปแล้ว ${g.pct.toFixed(0)}% (${g.spent.toLocaleString('th-TH')} / ${g.limit.toLocaleString('th-TH')} ฿) ระวังทะลุเป้านะ`
-          : `งบประมาณยังอยู่ในเกณฑ์ปลอดภัย ใช้ไป ${g.pct.toFixed(0)}% เท่านั้น`;
-      return { tone: 'orange', title: 'Alert! แจ้งเตือนงบประมาณ', message: msg };
+  budgetAlertItems = computed(() => {
+    const curMonth = new Date().toISOString().slice(0, 7);
+    const monthTxs = this.transactions().filter(t => t.transType === 'EXPENSE' && (t.transDate || '').startsWith(curMonth));
+    const list: Array<{ categoryId: number; categoryName: string; spent: number; limit: number; pct: number }> = [];
+    for (const b of this.budgetsList()) {
+      if (b.monthlyLimit <= 0) continue;
+      const spent = monthTxs
+        .filter(t => Number(t.categoryID) === Number(b.categoryId))
+        .reduce((s, t) => s + t.amount, 0);
+      const pct = (spent / b.monthlyLimit) * 100;
+      if (pct >= 80) {
+        list.push({ categoryId: b.categoryId, categoryName: b.categoryName, spent, limit: b.monthlyLimit, pct });
+      }
     }
-
-    if (key === 'tip') {
-      const daily = this.periodSpending().spent / Math.max(1, new Date().getDate());
-      return {
-        tone: 'blue',
-        title: 'Tip จาก AI Spending Coach',
-        message: `เดือนนี้ใช้เฉลี่ยวันละ ${daily.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿ — ลองลดรายจ่ายจุกจิกวันละ 50 ฿ จะมีเงินเก็บเพิ่ม 1,500 ฿/เดือน`
-      };
-    }
-
-    if (key === 'success') {
-      const jars = this.savingJarsList();
-      const totalSaved = this.totalJarSavings();
-      const msg = jars.length > 0
-        ? `ยอดเงินออมในตู้เซฟสะสมรวม ${totalSaved.toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿ จาก ${jars.length} เป้าหมาย!`
-        : `จดบันทึกต่อเนื่อง ${this.streakInfo().count} วันติด! สะสมครบ ${this.userLevel().xp} XP แล้ว`;
-      return { tone: 'green', title: 'Success ความสำเร็จของคุณ', message: msg };
-    }
-
-    const st = this.coupleStatus();
-    const trips = this.activeTrips();
-    const coupleMsg = trips.length > 0
-      ? `มีทริปที่กำลังเปิด "${trips[0].name}" — แตะป้ายทริปหรือแท็บคู่รักเพื่อดูบิล`
-      : st?.isLinked
-        ? `เชื่อมต่อกับ ${st.partnerUsername} แล้ว พร้อมหารบิลและออมเงินร่วมกัน`
-        : 'ยังไม่ได้เชื่อมต่อคู่รัก — เข้าแท็บคู่รัก & ออมเพื่อรับรหัสเชิญ';
-    return { tone: 'pink', title: 'Couple & Trip', message: coupleMsg };
+    return list.sort((a, b) => b.pct - a.pct);
   });
 
+  aiHighlightData = computed(() => {
+    const now = new Date();
+    const curMonth = now.toISOString().slice(0, 7);
+    const monthExpenses = this.transactions().filter(t => t.transType === 'EXPENSE' && (t.transDate || '').startsWith(curMonth));
+    const monthIncome = this.transactions()
+      .filter(t => t.transType === 'INCOME' && (t.transDate || '').startsWith(curMonth))
+      .reduce((s, t) => s + t.amount, 0);
+    const monthSpent = monthExpenses.reduce((s, t) => s + t.amount, 0);
+
+    const catMap = new Map<string, number>();
+    for (const t of monthExpenses) {
+      catMap.set(t.categoryName, (catMap.get(t.categoryName) ?? 0) + t.amount);
+    }
+    const top = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1])[0];
+
+    const msDay = 86400000;
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    let thisWeekSpent = 0;
+    let lastWeekSpent = 0;
+    for (const t of this.transactions()) {
+      if (t.transType !== 'EXPENSE') continue;
+      const dMs = new Date((t.transDate || '').slice(0, 10)).getTime();
+      const diff = (todayMs - dMs) / msDay;
+      if (diff >= 0 && diff < 7) thisWeekSpent += t.amount;
+      else if (diff >= 7 && diff < 14) lastWeekSpent += t.amount;
+    }
+
+    let weekComparisonText = `สัปดาห์นี้ใช้ไป ฿${thisWeekSpent.toLocaleString('th-TH', { maximumFractionDigits: 0 })}`;
+    if (lastWeekSpent > 0) {
+      const pctDiff = Math.round(((thisWeekSpent - lastWeekSpent) / lastWeekSpent) * 100);
+      weekComparisonText = pctDiff >= 0
+        ? `เพิ่มขึ้น +${pctDiff}% จากสัปดาห์ก่อน (฿${thisWeekSpent.toLocaleString('th-TH', { maximumFractionDigits: 0 })})`
+        : `ลดลง ${Math.abs(pctDiff)}% จากสัปดาห์ก่อน (฿${thisWeekSpent.toLocaleString('th-TH', { maximumFractionDigits: 0 })})`;
+    }
+
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const remainingDays = Math.max(1, daysInMonth - now.getDate() + 1);
+    const totalBudget = this.budgetsList().reduce((s, b) => s + (b.monthlyLimit || 0), 0);
+    const cap = totalBudget > 0 ? totalBudget : monthIncome;
+    const dailyRecommended = cap > monthSpent ? (cap - monthSpent) / remainingDays : 0;
+
+    return {
+      topCategory: top?.[0] || null,
+      topAmount: top?.[1] || 0,
+      weekComparisonText,
+      dailyRecommended
+    };
+  });
+
+  completedJarsList = computed(() =>
+    this.savingJarsList().filter(j => j.targetAmount > 0 && j.currentAmount >= j.targetAmount)
+  );
+
+  coupleHighlightSummary = computed(() => {
+    const net = this.coupleHighlightIous().netBalance;
+    return { netBalance: net, absNet: Math.abs(net) };
+  });
+
+  coupleHighlightIouItems = computed(() => this.coupleHighlightIous().items);
+
   toggleStoryAlert(key: 'alert' | 'tip' | 'success' | 'couple') {
-    this.activeStoryKey.set(this.activeStoryKey() === key ? null : key);
+    const next = this.activeStoryKey() === key ? null : key;
+    this.activeStoryKey.set(next);
+    if (next === 'couple' && this.coupleStatus()?.isLinked) {
+      this.transactionService.getCoupleIous().subscribe({
+        next: (res) => this.coupleHighlightIous.set({ netBalance: res.netBalance, items: res.items || [] }),
+        error: () => {}
+      });
+    }
   }
 
   focusModalSearch() {

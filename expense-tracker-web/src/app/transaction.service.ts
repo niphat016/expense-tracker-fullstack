@@ -28,7 +28,10 @@ import {
     SpendingCoachResponse,
     TripLedger,
     CreateTripRequest,
-    CreateTripExpenseRequest
+    CreateTripExpenseRequest,
+    GoalAnalyticsItem,
+    CreateGoalItemRequest,
+    DepositGoalItemRequest
 } from './transaction.model';
 
 @Injectable({
@@ -225,6 +228,22 @@ export class TransactionService {
 
     completeTrip(tripId: number): Observable<{ status: string }> {
         return this.http.patch<{ status: string }>(`${this.baseUrl}/trips/${tripId}/complete`, {});
+    }
+
+    getGoalsAnalytics(): Observable<GoalAnalyticsItem[]> {
+        return this.http.get<GoalAnalyticsItem[]>(`${this.baseUrl}/goals`);
+    }
+
+    createGoalItem(payload: CreateGoalItemRequest): Observable<{ id: number }> {
+        return this.http.post<{ id: number }>(`${this.baseUrl}/goals`, payload);
+    }
+
+    depositGoalItem(goalId: number, payload: DepositGoalItemRequest): Observable<{ id: number; currentAmount: number }> {
+        return this.http.post<{ id: number; currentAmount: number }>(`${this.baseUrl}/goals/${goalId}/deposit`, payload);
+    }
+
+    deleteGoalItem(goalId: number): Observable<any> {
+        return this.http.delete(`${this.baseUrl}/goals/${goalId}`);
     }
 
     getSavingsGoals(): Observable<SavingsGoal[]> {

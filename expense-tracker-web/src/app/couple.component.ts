@@ -10,6 +10,7 @@ import { ToastService } from './toast.service';
 import { launchConfetti } from './confetti.util';
 import { BankVaultComponent } from './bank-vault.component';
 import { TripLedgerComponent } from './trip-ledger.component';
+import { SavingsGoalsComponent } from './savings-goals.component';
 import {
   generatePromptPayQR,
   maskPromptPayId,
@@ -21,24 +22,31 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
 @Component({
   selector: 'app-couple',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent, TripLedgerComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, BankVaultComponent, TripLedgerComponent, SavingsGoalsComponent],
   template: `
     <div class="couple-stack">
-      <!-- Mode Switcher: คู่รัก & กระปุก / โหมดทริป & อีเวนต์ -->
-      <div class="couple-mode-tabs">
+      <!-- Mode Switcher: ตู้เซฟรวม / เป้าหมายการออม (Goals) / ทริป & อีเวนต์ -->
+      <div class="couple-mode-tabs triple">
         <button
           type="button"
           (click)="coupleSubMode.set('couple')"
           [class.active]="coupleSubMode() === 'couple'">
-          <lucide-icon name="heart" [size]="15" [strokeWidth]="2" />
-          <span>คู่รัก & ออม</span>
+          <lucide-icon name="heart" [size]="14" [strokeWidth]="2" />
+          <span>ตู้เซฟรวม</span>
+        </button>
+        <button
+          type="button"
+          (click)="coupleSubMode.set('goals')"
+          [class.active]="coupleSubMode() === 'goals'">
+          <lucide-icon name="target" [size]="14" [strokeWidth]="2" />
+          <span>เป้าหมายออม</span>
         </button>
         <button
           type="button"
           (click)="coupleSubMode.set('trip')"
           [class.active]="coupleSubMode() === 'trip'">
-          <lucide-icon name="plane" [size]="15" [strokeWidth]="2" />
-          <span>โหมดทริป & อีเวนต์</span>
+          <lucide-icon name="plane" [size]="14" [strokeWidth]="2" />
+          <span>ทริป & อีเวนต์</span>
         </button>
       </div>
 
@@ -48,6 +56,8 @@ import { CoupleIouSummary, CoupleStatus, SavingJar, SavingJarLog, TripLedger } f
           [myPromptPay]="myPromptPayInput"
           [partnerPromptPay]="partnerPromptPayInput"
           (activeTripsChanged)="activeTripsChanged.emit($event)" />
+      } @else if (coupleSubMode() === 'goals') {
+        <app-savings-goals />
       } @else {
       @if (liveSyncToast()) {
         <div class="live-sync-toast inline-icon-row">
@@ -874,7 +884,7 @@ export class CoupleComponent implements OnInit {
   balanceChanged = output<void>();
   activeTripsChanged = output<TripLedger[]>();
 
-  coupleSubMode = signal<'couple' | 'trip'>('couple');
+  coupleSubMode = signal<'couple' | 'goals' | 'trip'>('couple');
   private modeSyncEffect = effect(() => {
     this.coupleSubMode.set(this.initialMode());
   });

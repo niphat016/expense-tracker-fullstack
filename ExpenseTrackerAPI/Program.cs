@@ -186,6 +186,27 @@ try
                     ExpenseDate DATE NOT NULL,
                     CONSTRAINT FK_TripExpense_Trip FOREIGN KEY (TripId) REFERENCES dbo.T_Trip(Id) ON DELETE CASCADE
                 );
+            END
+            IF OBJECT_ID('dbo.T_SavingsGoal', 'U') IS NOT NULL
+            BEGIN
+                IF COL_LENGTH('dbo.T_SavingsGoal', 'PartnerUserId') IS NULL
+                    ALTER TABLE dbo.T_SavingsGoal ADD PartnerUserId INT NULL;
+                IF COL_LENGTH('dbo.T_SavingsGoal', 'Category') IS NULL
+                    ALTER TABLE dbo.T_SavingsGoal ADD Category NVARCHAR(60) NOT NULL CONSTRAINT DF_SavingsGoal_Category DEFAULT N'ทั่วไป';
+                IF COL_LENGTH('dbo.T_SavingsGoal', 'TargetDate') IS NULL
+                    ALTER TABLE dbo.T_SavingsGoal ADD TargetDate DATE NULL;
+            END
+            IF OBJECT_ID('dbo.T_GoalDeposit', 'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.T_GoalDeposit (
+                    Id INT IDENTITY(1,1) PRIMARY KEY,
+                    GoalId INT NOT NULL,
+                    UserId INT NOT NULL,
+                    Amount DECIMAL(18, 2) NOT NULL,
+                    Note NVARCHAR(200) NULL,
+                    DepositDate DATE NOT NULL DEFAULT CAST(GETDATE() AS DATE),
+                    CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE()
+                );
             END";
         using var cmd = new SqlCommand(ensurePromptPayColSql, conn);
         cmd.ExecuteNonQuery();

@@ -269,3 +269,42 @@ export interface CreateTripExpenseRequest {
     splitType: 'EQUAL' | 'OWNER_ONLY' | 'PARTNER_ONLY';
     expenseDate: string;
 }
+
+
+export interface GoalDepositItem {
+    id: number;
+    goalId: number;
+    userId: number;
+    username: string;
+    amount: number;
+    note?: string | null;
+    depositDate: string;
+}
+
+export interface GoalAnalyticsItem {
+    id: number;
+    userId: number;
+    partnerUserId: number | null;
+    title: string;
+    category: string;
+    icon: string;
+    targetAmount: number;
+    currentAmount: number;
+    targetDate?: string | null;
+    createdAt: string;
+    deposits: GoalDepositItem[];
+}
+
+export interface CreateGoalItemRequest {
+    title: string;
+    category: string;
+    icon: string;
+    targetAmount: number;
+    targetDate?: string | null;
+}
+
+export interface DepositGoalItemRequest {
+    amount: number;
+    note?: string | null;
+    depositDate?: string;
+}

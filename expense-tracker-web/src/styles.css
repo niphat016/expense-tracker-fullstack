@@ -8449,33 +8449,105 @@ html.dark-theme .emerald-see-all-btn {
   color: #34D399;
 }
 
-/* Bottom Navigation Bar - 5 Symmetric Columns */
+/* Bottom Navigation Bar - Floating Capsule & 5 Symmetric Columns */
 .bottom-nav {
-  padding: 0 10px calc(10px + env(safe-area-inset-bottom)) !important;
+  position: fixed !important;
+  bottom: calc(env(safe-area-inset-bottom) + 1rem) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: calc(100% - 2rem) !important;
+  max-width: 28rem !important;
+  z-index: 50 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: block !important;
+  overflow: visible !important;
 }
 
 .bottom-nav-pill {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 64px !important;
+  padding: 0 8px !important;
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 20px 38px -10px rgba(15, 23, 42, 0.22) !important;
   display: grid !important;
-  grid-template-columns: repeat(5, 1fr) !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   align-items: center !important;
-  gap: 2px !important;
-  padding: 6px 6px !important;
-  border-radius: 24px !important;
+  justify-items: center !important;
+  gap: 0 !important;
+  pointer-events: auto !important;
+  overflow: visible !important;
+}
+
+html.dark-theme .bottom-nav {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+html.dark-theme .bottom-nav-pill {
+  background: rgba(15, 23, 42, 0.95) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 22px 44px -10px rgba(0, 0, 0, 0.65) !important;
 }
 
 .bottom-nav-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: 6px 2px !important;
+  gap: 2px;
+  padding: 4px 2px !important;
   min-width: 0;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .bottom-nav-item.active {
   color: #10B981 !important;
 }
 
+.bottom-nav-fab-slot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible !important;
+}
+
 .bottom-nav-fab {
-  background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
-  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.45) !important;
+  width: 52px !important;
+  height: 52px !important;
+  margin: -20px auto 0 !important;
+  border-radius: 9999px !important;
+  background: #10B981 !important;
+  color: #FFFFFF !important;
+  border: 3px solid #FFFFFF !important;
+  box-shadow: 0 10px 25px rgba(16, 185, 129, 0.38) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.bottom-nav-fab:hover {
+  background: #34D399 !important;
+}
+
+html.dark-theme .bottom-nav-fab {
+  border-color: #0F172A !important;
 }
 
 /* Add/Edit Sheet - Modern Emerald Controls */

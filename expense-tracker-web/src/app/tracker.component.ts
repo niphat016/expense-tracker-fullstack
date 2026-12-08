@@ -2692,8 +2692,8 @@ export class TrackerComponent implements OnInit {
         this.loadData();
         this.loadSummary();
         this.loadCoupleStatus();
-    this.loadActiveTrips();
-    this.loadHomeBudgetsAndJars();
+        this.loadActiveTrips();
+        this.loadHomeBudgetsAndJars();
       });
 
     this.descriptionInput$
@@ -2901,11 +2901,11 @@ export class TrackerComponent implements OnInit {
   loadHomeBudgetsAndJars() {
     this.transactionService.getBudgets().subscribe({
       next: (list) => this.budgetsList.set(list),
-      error: () => {}
+      error: () => { }
     });
     this.transactionService.getSavingJars().subscribe({
       next: (jars) => this.savingJarsList.set(jars),
-      error: () => {}
+      error: () => { }
     });
   }
 
@@ -3162,7 +3162,7 @@ export class TrackerComponent implements OnInit {
   loadActiveTrips() {
     this.transactionService.getTrips().subscribe({
       next: (list) => this.activeTrips.set(list.filter(t => t.status === 'ACTIVE')),
-      error: () => {}
+      error: () => { }
     });
   }
 
@@ -3203,8 +3203,8 @@ export class TrackerComponent implements OnInit {
       this.loadData();
       this.loadSummary();
       this.loadCoupleStatus();
-    this.loadActiveTrips();
-    this.loadHomeBudgetsAndJars();
+      this.loadActiveTrips();
+      this.loadHomeBudgetsAndJars();
       this.budgetTracker()?.loadBudgets();
       setTimeout(() => this.isRefreshing.set(false), 750);
     } else {
@@ -3304,8 +3304,8 @@ export class TrackerComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.loadCoupleStatus();
-    this.loadActiveTrips();
-    this.loadHomeBudgetsAndJars();
+        this.loadActiveTrips();
+        this.loadHomeBudgetsAndJars();
         this.toastService.show('ส่งเข้ายอดหาร 2 กับแฟนแล้ว', 'couple');
       }
     });
@@ -3644,7 +3644,7 @@ export class TrackerComponent implements OnInit {
       this.voiceStream = null;
     }
     if (this.voiceAudioCtx) {
-      this.voiceAudioCtx.close().catch(() => {});
+      this.voiceAudioCtx.close().catch(() => { });
       this.voiceAudioCtx = null;
     }
 
@@ -3666,7 +3666,7 @@ export class TrackerComponent implements OnInit {
           this.settingsPromptPayInput = prof.promptPayId;
         }
       },
-      error: () => {}
+      error: () => { }
     });
   }
 
@@ -3685,8 +3685,8 @@ export class TrackerComponent implements OnInit {
         this.isSavingPromptPay.set(false);
         this.showPromptPayModal.set(false);
         this.loadCoupleStatus();
-    this.loadActiveTrips();
-    this.loadHomeBudgetsAndJars();
+        this.loadActiveTrips();
+        this.loadHomeBudgetsAndJars();
         this.toastService.show('บันทึกเลขพร้อมเพย์เรียบร้อย', 'success');
       },
       error: () => {

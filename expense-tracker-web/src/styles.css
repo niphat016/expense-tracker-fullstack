@@ -9085,3 +9085,121 @@ html.dark-theme .emerald-split-btn.active {
 .emerald-save-btn:hover {
   background: #34D399 !important;
 }
+
+/* Inline Emerald Date Range Calendar Picker */
+.emerald-cal-card {
+  background: #F8FAFC;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+html.dark-theme .emerald-cal-card {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.emerald-cal-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+html.dark-theme .emerald-cal-summary {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6EE7B7;
+}
+
+.emerald-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.emerald-cal-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #0F172A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+html.dark-theme .emerald-cal-nav-btn {
+  background: #1E293B;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #F8FAFC;
+}
+
+.emerald-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748B;
+  margin-bottom: 4px;
+}
+
+.emerald-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px 0;
+}
+
+.emerald-cal-day {
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: #0F172A;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+html.dark-theme .emerald-cal-day {
+  color: #E2E8F0;
+}
+
+.emerald-cal-day.in-range {
+  background: #D1FAE5;
+  color: #065F46;
+  border-radius: 0;
+}
+
+html.dark-theme .emerald-cal-day.in-range {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6EE7B7;
+}
+
+.emerald-cal-day.edge {
+  background: #10B981 !important;
+  color: #FFFFFF !important;
+  font-weight: 800;
+  border-radius: 9999px !important;
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.35);
+}
+
+.emerald-cal-day.today-ring:not(.edge) {
+  border: 1.5px solid #10B981;
+}

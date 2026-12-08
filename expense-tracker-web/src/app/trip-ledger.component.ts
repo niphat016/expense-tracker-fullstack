@@ -259,14 +259,46 @@ import { generatePromptPayQR, maskPromptPayId, normalizePromptPayId } from './pr
             <label class="form-label">งบประมาณทริป (บาท)</label>
             <input type="number" min="0" [(ngModel)]="tripBudgetInput" placeholder="15000" class="form-control" />
           </div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <label class="form-label">วันเริ่มต้น</label>
-              <input type="date" [(ngModel)]="tripStartInput" class="form-control" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">วันสิ้นสุด</label>
-              <input type="date" [(ngModel)]="tripEndInput" class="form-control" />
+          <!-- Inline Emerald Date Range Calendar Picker -->
+          <div class="form-group" style="margin-bottom: 10px;">
+            <label class="form-label">เลือกช่วงวันเดินทาง (แตะวันไป และวันกลับ)</label>
+            <div class="emerald-cal-card">
+              <div class="emerald-cal-summary">
+                <span>ไป: {{ formatThaiShortDate(tripStartSig()) }} → กลับ: {{ formatThaiShortDate(tripEndSig()) }}</span>
+                <span>({{ tripDaysCount() }} วัน)</span>
+              </div>
+
+              <div class="emerald-cal-header">
+                <button type="button" (click)="shiftCalMonth(-1)" class="emerald-cal-nav-btn" aria-label="เดือนก่อนหน้า">
+                  <lucide-icon name="chevron-left" [size]="16" [strokeWidth]="2.2" />
+                </button>
+                <strong style="font-size: 13.5px;">{{ calMonthTitle() }}</strong>
+                <button type="button" (click)="shiftCalMonth(1)" class="emerald-cal-nav-btn" aria-label="เดือนถัดไป">
+                  <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2.2" />
+                </button>
+              </div>
+
+              <div class="emerald-cal-weekdays">
+                <span>อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span>
+              </div>
+
+              <div class="emerald-cal-grid">
+                @for (cell of calDays(); track $index) {
+                  @if (cell === null) {
+                    <div></div>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="onCalDayTap(cell.iso)"
+                      class="emerald-cal-day"
+                      [class.edge]="cell.isStart || cell.isEnd"
+                      [class.in-range]="cell.isInRange"
+                      [class.today-ring]="cell.isToday">
+                      {{ cell.day }}
+                    </button>
+                  }
+                }
+              </div>
             </div>
           </div>
 
@@ -459,6 +491,95 @@ export class TripLedgerComponent implements OnInit {
   tripBudgetInput = 0;
   tripStartInput = new Date().toISOString().split('T')[0];
   tripEndInput = new Date().toISOString().split('T')[0];
+  tripStartSig = signal<string>(new Date().toISOString().split('T')[0]);
+  tripEndSig = signal<string>(new Date().toISOString().split('T')[0]);
+  calViewYear = signal<number>(new Date().getFullYear());
+  calViewMonth = signal<number>(new Date().getMonth());
+  calPickPhase = signal<'start' | 'end'>('start');
+
+  calMonthTitle = computed(() => {
+    const fullMonths = [
+      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+      'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+    ];
+    return `${fullMonths[this.calViewMonth()]} ${this.calViewYear() + 543}`;
+  });
+
+  tripDaysCount = computed(() => {
+    const s = new Date(this.tripStartSig());
+    const e = new Date(this.tripEndSig());
+    if (isNaN(s.getTime()) || isNaN(e.getTime())) return 1;
+    const diff = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+    return Math.max(1, diff);
+  });
+
+  calDays = computed(() => {
+    const y = this.calViewYear();
+    const m = this.calViewMonth();
+    const firstDow = new Date(y, m, 1).getDay();
+    const totalDays = new Date(y, m + 1, 0).getDate();
+    const startIso = this.tripStartSig();
+    const endIso = this.tripEndSig();
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    const cells: Array<{ day: number; iso: string; isStart: boolean; isEnd: boolean; isInRange: boolean; isToday: boolean } | null> = [];
+    for (let i = 0; i < firstDow; i++) cells.push(null);
+    for (let d = 1; d <= totalDays; d++) {
+      const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({
+        day: d,
+        iso,
+        isStart: iso === startIso,
+        isEnd: iso === endIso,
+        isInRange: !!startIso && !!endIso && iso > startIso && iso < endIso,
+        isToday: iso === todayIso
+      });
+    }
+    return cells;
+  });
+
+  shiftCalMonth(delta: number): void {
+    let m = this.calViewMonth() + delta;
+    let y = this.calViewYear();
+    if (m < 0) {
+      m = 11;
+      y -= 1;
+    } else if (m > 11) {
+      m = 0;
+      y += 1;
+    }
+    this.calViewMonth.set(m);
+    this.calViewYear.set(y);
+  }
+
+  onCalDayTap(iso: string): void {
+    if (this.calPickPhase() === 'start') {
+      this.tripStartSig.set(iso);
+      this.tripEndSig.set(iso);
+      this.tripStartInput = iso;
+      this.tripEndInput = iso;
+      this.calPickPhase.set('end');
+    } else {
+      if (iso < this.tripStartSig()) {
+        this.tripStartSig.set(iso);
+        this.tripEndSig.set(iso);
+        this.tripStartInput = iso;
+        this.tripEndInput = iso;
+        this.calPickPhase.set('end');
+      } else {
+        this.tripEndSig.set(iso);
+        this.tripEndInput = iso;
+        this.calPickPhase.set('start');
+      }
+    }
+  }
+
+  formatThaiShortDate(iso: string): string {
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const m = (iso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return iso;
+    return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${Number(m[1]) + 543}`;
+  }
 
   expTitleInput = '';
   expAmountInput = 0;
@@ -577,12 +698,18 @@ export class TripLedgerComponent implements OnInit {
   }
 
   openCreateTripModal(): void {
-    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
     this.editingTripId.set(null);
     this.tripNameInput = '';
     this.tripBudgetInput = 0;
     this.tripStartInput = today;
     this.tripEndInput = today;
+    this.tripStartSig.set(today);
+    this.tripEndSig.set(today);
+    this.calViewYear.set(now.getFullYear());
+    this.calViewMonth.set(now.getMonth());
+    this.calPickPhase.set('start');
     this.showCreateTripModal.set(true);
   }
 
@@ -590,8 +717,18 @@ export class TripLedgerComponent implements OnInit {
     this.editingTripId.set(trip.id);
     this.tripNameInput = trip.name;
     this.tripBudgetInput = trip.budget;
-    this.tripStartInput = (trip.startDate || '').slice(0, 10);
-    this.tripEndInput = (trip.endDate || '').slice(0, 10);
+    const sDate = (trip.startDate || '').slice(0, 10);
+    const eDate = (trip.endDate || '').slice(0, 10);
+    this.tripStartInput = sDate;
+    this.tripEndInput = eDate;
+    this.tripStartSig.set(sDate);
+    this.tripEndSig.set(eDate);
+    const m = sDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      this.calViewYear.set(Number(m[1]));
+      this.calViewMonth.set(Number(m[2]) - 1);
+    }
+    this.calPickPhase.set('start');
     this.showCreateTripModal.set(true);
   }
 

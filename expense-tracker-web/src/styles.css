@@ -2707,22 +2707,22 @@ html.dark-theme .streak-badge.dimmed {
 /* iOS Fixed Bottom Navigation Bar & Center FAB */
 .bottom-nav {
   position: fixed;
-  bottom: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 24px);
-  max-width: 544px;
+  width: calc(100% - 2rem);
+  max-width: 448px;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
+  justify-items: center;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(226, 232, 240, 0.95);
   border-radius: 9999px;
-  margin-bottom: 8px;
-  padding: 6px 8px calc(0.5rem + env(safe-area-inset-bottom));
+  padding: 6px 8px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
 }
 
@@ -2792,9 +2792,11 @@ html.dark-theme .streak-badge.dimmed {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+  text-align: center;
 }
 
 .bottom-nav-fab-slot {
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -2802,9 +2804,9 @@ html.dark-theme .streak-badge.dimmed {
 }
 
 .bottom-fab-btn {
-  width: 54px;
-  height: 54px;
-  margin-top: -24px;
+  width: 48px;
+  height: 48px;
+  margin: -18px auto 0;
   border-radius: 50%;
   border: 3px solid #FFFFFF;
   background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
@@ -7826,8 +7828,20 @@ html.dark-theme .search-drawer-close-btn {
 
 /* Compact Above-the-Fold & Soft Tint Story Badges */
 .spendly-topbar {
-  position: relative;
-  padding: calc(10px + env(safe-area-inset-top)) 2px 8px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0 -16px 8px;
+  padding: calc(env(safe-area-inset-top) + 0.5rem) 16px 10px;
+  background: rgba(244, 246, 250, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+html.dark-theme .spendly-topbar {
+  background: rgba(11, 17, 32, 0.9);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
 }
 
 .spendly-topbar.menu-open,

@@ -346,7 +346,7 @@ import { CoupleComponent } from './couple.component';
               type="text"
               [ngModel]="searchKeyword()"
               (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
-              placeholder="ค้นหารายละเอียดรายการ..."
+              placeholder="ค้นหาชื่อร้าน, โน้ต, ยอดเงิน หรือ #แท็ก..."
               class="search-input-bare"
             />
             @if (searchKeyword()) {
@@ -359,6 +359,20 @@ import { CoupleComponent } from './couple.component';
               </button>
             }
           </div>
+          <div class="search-scope-pills" role="group" aria-label="ขอบเขตการค้นหา">
+            <button
+              type="button"
+              (click)="searchScope.set('month'); bumpListAnim()"
+              [class.active]="searchScope() === 'month'">
+              เดือนนี้
+            </button>
+            <button
+              type="button"
+              (click)="searchScope.set('all'); bumpListAnim()"
+              [class.active]="searchScope() === 'all'">
+              ทั้งหมดทุกเดือน
+            </button>
+          </div>
           <button
             (click)="showFilters.set(!showFilters())"
             class="filter-toggle-btn inline-icon-row"
@@ -370,6 +384,38 @@ import { CoupleComponent } from './couple.component';
             }
           </button>
         </div>
+
+        <!-- แถบปุ่ม #แท็ก ยอดนิยม (Quick Tag Chips) -->
+        @if (popularHashtags().length > 0) {
+          <div class="quick-tag-chips-bar">
+            @for (tag of popularHashtags(); track tag) {
+              <button
+                type="button"
+                (click)="selectQuickTag(tag)"
+                class="quick-tag-chip"
+                [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
+                {{ tag }}
+              </button>
+            }
+          </div>
+        }
+
+        <!-- การ์ดสรุปยอดรวมเฉพาะคำที่ค้นหา (Live Search Summary Banner) -->
+        @if (searchKeyword().trim() !== '') {
+          <div class="live-search-summary-banner">
+            <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
+            <div class="live-search-totals">
+              <span class="inc">+{{ filteredSummary().totalIncome | number:'1.2-2' }} ฿</span>
+              <span class="exp">-{{ filteredSummary().totalExpense | number:'1.2-2' }} ฿</span>
+              <span
+                class="net"
+                [class.positive]="filteredSummary().totalIncome - filteredSummary().totalExpense >= 0"
+                [class.negative]="filteredSummary().totalIncome - filteredSummary().totalExpense < 0">
+                สุทธิ {{ (filteredSummary().totalIncome - filteredSummary().totalExpense) | number:'1.2-2' }} ฿
+              </span>
+            </div>
+          </div>
+        }
 
         <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มส่งออก CSV -->
         <div class="feed-toolbar-row">
@@ -519,7 +565,18 @@ import { CoupleComponent } from './couple.component';
 
                 <div class="statement-body">
                   <div class="statement-title">
-                    <span class="statement-title-text">{{ item.description || item.categoryName }}</span>
+                    <span class="statement-title-text">
+                      @for (tok of splitDescriptionTokens(item.description || item.categoryName); track $index) {
+                        @if (tok.isTag) {
+                          <button
+                            type="button"
+                            (click)="$event.stopPropagation(); selectQuickTag(tok.text)"
+                            class="tx-hashtag-pill">{{ tok.text }}</button>
+                        } @else {
+                          <span>{{ tok.text }}</span>
+                        }
+                      }
+                    </span>
                     @if (item.imageUrl) {
                       <lucide-icon name="image" [size]="14" [strokeWidth]="2" class="attach-icon" title="มีรูปแนบ" />
                     }
@@ -755,6 +812,16 @@ import { CoupleComponent } from './couple.component';
                 class="form-control"
                 [class.input-error]="descError()"
               />
+              @if (popularHashtags().length > 0) {
+                <div class="form-hashtag-bar">
+                  <span class="form-hashtag-label">แทรก #แท็ก:</span>
+                  @for (tag of popularHashtags().slice(0, 8); track tag) {
+                    <button type="button" (click)="appendHashtagToDescription(tag)" class="form-hashtag-chip">
+                      {{ tag }}
+                    </button>
+                  }
+                </div>
+              }
             </div>
 
             <div class="date-pair">
@@ -1220,6 +1287,27 @@ export class TrackerComponent implements OnInit {
   filterStartDate = signal<string>('');
   filterEndDate = signal<string>('');
   searchKeyword = signal<string>('');
+  searchScope = signal<'month' | 'all'>('month');
+
+  popularHashtags = computed<string[]>(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const t of this.transactions()) {
+      const tags = this.extractHashtags(t.description || '');
+      for (const tag of tags) {
+        const key = tag.toLowerCase();
+        const prev = counts.get(key);
+        if (prev) {
+          prev.count += 1;
+        } else {
+          counts.set(key, { label: tag, count: 1 });
+        }
+      }
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12)
+      .map(x => x.label);
+  });
 
   hasActiveFilters = computed(() =>
     this.filterTransType() !== 'ALL' ||
@@ -1237,6 +1325,8 @@ export class TrackerComponent implements OnInit {
     const startDate = this.filterStartDate();
     const endDate = this.filterEndDate();
     const kw = this.searchKeyword().trim().toLowerCase();
+    const scope = this.searchScope();
+    const curMonthPrefix = new Date().toISOString().slice(0, 7);
 
     return this.transactions().filter(t => {
       if (type !== 'ALL' && t.transType !== type) return false;
@@ -1245,9 +1335,23 @@ export class TrackerComponent implements OnInit {
       if (startDate && (t.transDate || '') < startDate) return false;
       if (endDate && (t.transDate || '') > endDate) return false;
       if (kw) {
+        if (scope === 'month' && !startDate && !endDate && !(t.transDate || '').startsWith(curMonthPrefix)) {
+          return false;
+        }
         const desc = (t.description || '').toLowerCase();
         const cat = (t.categoryName || '').toLowerCase();
-        if (!desc.includes(kw) && !cat.includes(kw)) return false;
+        const pay = (t.paymentMethod || '').toLowerCase();
+        const amtStr = String(t.amount);
+        const amtFixed = t.amount.toFixed(2);
+        if (
+          !desc.includes(kw) &&
+          !cat.includes(kw) &&
+          !pay.includes(kw) &&
+          !amtStr.includes(kw) &&
+          !amtFixed.includes(kw)
+        ) {
+          return false;
+        }
       }
       return true;
     });
@@ -2309,6 +2413,37 @@ export class TrackerComponent implements OnInit {
       this.loadData();
       this.loadSummary();
     });
+  }
+
+  extractHashtags(text: string): string[] {
+    const matches = (text || '').match(/#[\p{L}\p{N}_]+/gu);
+    return matches ? Array.from(new Set(matches)) : [];
+  }
+
+  splitDescriptionTokens(text: string): { text: string; isTag: boolean }[] {
+    if (!text) return [];
+    const regex = /(#[\p{L}\p{N}_]+)/gu;
+    const parts = text.split(regex);
+    return parts
+      .filter(p => p.length > 0)
+      .map(p => ({ text: p, isTag: /^#[\p{L}\p{N}_]+$/u.test(p) }));
+  }
+
+  selectQuickTag(tag: string) {
+    const current = this.searchKeyword().trim().toLowerCase();
+    if (current === tag.toLowerCase()) {
+      this.searchKeyword.set('');
+    } else {
+      this.searchKeyword.set(tag);
+    }
+    this.bumpListAnim();
+  }
+
+  appendHashtagToDescription(tag: string) {
+    const current = (this.sheetItem.description || '').trim();
+    if (current.toLowerCase().includes(tag.toLowerCase())) return;
+    this.sheetItem.description = current ? `${current} ${tag}` : tag;
+    this.descError.set(false);
   }
 
   submitQuickAiText() {

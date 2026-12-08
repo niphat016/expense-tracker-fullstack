@@ -68,7 +68,7 @@ import { CoupleComponent } from './couple.component';
         </div>
       }
       <!-- 1. Modern Emerald Fintech Top Bar -->
-      <header class="spendly-topbar" [class.menu-open]="showSettingsMenu()">
+      <header class="spendly-topbar">
           <div class="spendly-profile-group">
             <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
               <span>L{{ userLevel().level }}</span>
@@ -79,9 +79,8 @@ import { CoupleComponent } from './couple.component';
                 <span class="emerald-brand-name" style="font-size:11px;">Spendly Emerald</span>
               </div>
               <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
-              <div class="spendly-level-row">
-                <span class="spendly-level-title">Level {{ userLevel().level }} • {{ userLevel().title }}</span>
-                <span class="spendly-xp-text">{{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
+              <div class="spendly-level-row" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                <span class="spendly-level-title" style="white-space: nowrap;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
               </div>
               <div class="spendly-xp-track" aria-hidden="true">
                 <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
@@ -92,7 +91,7 @@ import { CoupleComponent } from './couple.component';
           <div class="bank-user-group">
             <button
               type="button"
-              (click)="openNotificationsCenter(true)"
+              (click)="openNotificationsOverlay()"
               class="theme-toggle-btn"
               title="ศูนย์รวมการแจ้งเตือน"
               aria-label="ศูนย์รวมการแจ้งเตือน">
@@ -127,65 +126,62 @@ import { CoupleComponent } from './couple.component';
                 <span class="streak-spark s3" aria-hidden="true"></span>
               }
             </button>
-
-            <div class="settings-anchor">
-              <button
-                type="button"
-                (click)="showSettingsMenu.set(!showSettingsMenu())"
-                class="theme-toggle-btn settings-toggle-btn"
-                [class.open]="showSettingsMenu()"
-                title="บัญชีผู้ใช้และการตั้งค่า"
-                aria-label="เมนูบัญชีผู้ใช้">
-                <lucide-icon name="settings" [size]="17" [strokeWidth]="2" />
-              </button>
-
-              @if (showSettingsMenu()) {
-                <div class="popover-backdrop" (click)="showSettingsMenu.set(false)"></div>
-                <div class="settings-popover" (click)="$event.stopPropagation()">
-                  <div class="settings-user-row">
-                    <lucide-icon name="user" [size]="15" [strokeWidth]="2" />
-                    <span class="settings-username">{{ authService.currentUsername() }}</span>
-                  </div>
-                  <div class="settings-divider"></div>
-                  <button type="button" (click)="showSettingsMenu.set(false); openAccountSettings(true)" class="settings-menu-btn">
-                    <lucide-icon name="shield-check" [size]="15" [strokeWidth]="2" />
-                    <span>หน้าตั้งค่าบัญชีทั้งหมด</span>
-                  </button>
-                  <button type="button" (click)="showSettingsMenu.set(false); toggleDarkMode($event)" class="settings-menu-btn">
-                    <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2" />
-                    <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด' }}</span>
-                  </button>
-                  <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
-                    <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
-                    <span>ตั้งค่าพร้อมเพย์</span>
-                  </button>
-                  <button type="button" (click)="showSettingsMenu.set(false); downloadOfflineBackup()" class="settings-menu-btn">
-                    <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
-                    <span>โหลดไฟล์สำรองจากเครื่อง</span>
-                  </button>
-                  <button
-                    type="button"
-                    (click)="showSettingsMenu.set(false); testAutoBackupAndMaintain()"
-                    [disabled]="autoBackupService.isRunningMaintenance()"
-                    class="settings-menu-btn">
-                    <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" [class.spinning]="autoBackupService.isRunningMaintenance()" />
-                    <span>จำลอง Auto-Backup & เคลียร์ DB</span>
-                  </button>
-                  <div class="settings-divider"></div>
-                  <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
-                    <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
-                    <span>ถังขยะ (เก็บไว้ 1 ชม.)</span>
-                  </button>
-                  <div class="settings-divider"></div>
-                  <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
-                    <lucide-icon name="log-out" [size]="15" [strokeWidth]="2" />
-                    <span>ออกจากระบบ</span>
-                  </button>
-                </div>
-              }
-            </div>
           </div>
       </header>
+
+      <!-- Standalone Notification Center Overlay (does NOT mutate activeTab) -->
+      @if (isNotificationOpen()) {
+        <div class="fullscreen-search-modal fixed inset-0 z-[998] flex flex-col" role="dialog" aria-modal="true" aria-label="ศูนย์รวมการแจ้งเตือน">
+          <div class="search-modal-topbar">
+            <div class="subpage-back-bar" style="margin-bottom: 10px;">
+              <button type="button" (click)="isNotificationOpen.set(false)" class="subpage-back-btn">
+                <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+                <span>กลับ</span>
+              </button>
+              <span class="emerald-card-title">ศูนย์รวมการแจ้งเตือน</span>
+              <button type="button" (click)="markAllNotificationsRead()" class="emerald-see-all-btn">อ่านแล้วทั้งหมด</button>
+            </div>
+
+            <div class="notif-filter-row" style="margin-bottom: 2px;" role="tablist" aria-label="ตัวกรองการแจ้งเตือน">
+              <button type="button" (click)="notifFilter.set('all')" class="notif-filter-pill" [class.active]="notifFilter() === 'all'">ทั้งหมด</button>
+              <button type="button" (click)="notifFilter.set('budget')" class="notif-filter-pill" [class.active]="notifFilter() === 'budget'">การเตือนงบ</button>
+              <button type="button" (click)="notifFilter.set('goal')" class="notif-filter-pill" [class.active]="notifFilter() === 'goal'">เป้าหมาย</button>
+              <button type="button" (click)="notifFilter.set('other')" class="notif-filter-pill" [class.active]="notifFilter() === 'other'">อื่นๆ</button>
+            </div>
+          </div>
+
+          <div class="search-modal-results flex-1 overflow-y-auto" style="padding-top: 12px;">
+            @if (filteredNotifications().length === 0) {
+              <div class="emerald-card" style="text-align: center; padding: 32px 16px;">
+                <lucide-icon name="bell" [size]="28" [strokeWidth]="1.8" style="color: #10B981; margin-bottom: 8px;" />
+                <div class="emerald-card-title">ไม่มีการแจ้งเตือนในหมวดนี้</div>
+                <p style="margin: 6px 0 0; font-size: 12.5px; color: #64748B;">ระบบกำลังติดตามงบประมาณ เป้าหมายออมเงิน และรายการซ้ำให้อัตโนมัติ</p>
+              </div>
+            } @else {
+              @for (n of filteredNotifications(); track n.id) {
+                <div class="notif-item-card">
+                  <div class="notif-icon-circle" [ngClass]="n.color">
+                    <lucide-icon [name]="n.icon" [size]="18" [strokeWidth]="2.2" />
+                  </div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px;">
+                      <strong style="font-size: 13.5px;">{{ n.title }}</strong>
+                      <span style="font-size: 11px; color: #64748B; white-space: nowrap;">{{ n.time }}</span>
+                    </div>
+                    <p style="margin: 0; font-size: 12.5px; color: #64748B; line-height: 1.4;">{{ n.message }}</p>
+                    @if (n.actionTab) {
+                      <button type="button" (click)="onNotificationAction(n)" class="emerald-see-all-btn" style="padding: 6px 0 0;">
+                        <span>{{ n.actionLabel || 'ตรวจสอบ' }}</span>
+                        <lucide-icon name="chevron-right" [size]="14" [strokeWidth]="2.2" />
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      }
 
       <!-- Full-Screen Search Modal (fixed inset-0 z-[999]) -->
       @if (isSearchOpen()) {
@@ -975,16 +971,19 @@ import { CoupleComponent } from './couple.component';
           (activeTripsChanged)="activeTrips.set($event)" />
       }
 
-      <!-- Tab 5: อื่นๆ (งบประมาณ, ทริป, การแจ้งเตือน, ตั้งค่าบัญชี) -->
+      <!-- Tab 5: อื่นๆ (รวมศูนย์ตั้งค่าบัญชี, งบประมาณ, ทริป & การแจ้งเตือน) -->
       @if (activeTab() === 'more') {
         @if (moreView() === 'menu') {
-          <section class="emerald-card">
-            <div class="emerald-card-header" style="margin-bottom: 4px;">
-              <span class="emerald-card-title" style="font-size: 18px;">เมนูเพิ่มเติม</span>
-              <span class="emerald-total-pill">Spendly Hub</span>
+          <div class="settings-profile-hero">
+            <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
+              <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</div>
+              <span style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16, 185, 129, 0.25); color: #ECFDF5;">
+                บัญชีปลอดภัย • ยืนยันแล้ว
+              </span>
             </div>
-            <p style="margin: 0; font-size: 12.5px; color: #64748B;">จัดการงบประมาณ ทริปเดินทาง การแจ้งเตือน และบัญชีของคุณ</p>
-          </section>
+          </div>
 
           <div class="more-hub-grid">
             <button type="button" (click)="moreView.set('budget')" class="more-hub-card">
@@ -1002,151 +1001,9 @@ import { CoupleComponent } from './couple.component';
               <div class="more-hub-title">ทริป & อีเวนต์</div>
               <div class="more-hub-sub">{{ activeTrips().length > 0 ? activeTrips().length + ' ทริปกำลังเปิด' : 'สมุดบัญชีทริป' }}</div>
             </button>
-
-            <button type="button" (click)="moreView.set('notifications')" class="more-hub-card">
-              @if (unreadAlertCount() > 0) {
-                <span class="notif-dot-badge" style="top: 12px; right: 12px; border-color: #fff;">{{ unreadAlertCount() }}</span>
-              }
-              <div class="more-hub-icon">
-                <lucide-icon name="bell" [size]="20" [strokeWidth]="2" />
-              </div>
-              <div class="more-hub-title">การแจ้งเตือน</div>
-              <div class="more-hub-sub">เตือนงบ เป้าหมาย & กันจดซ้ำ</div>
-            </button>
-
-            <button type="button" (click)="moreView.set('settings')" class="more-hub-card">
-              <div class="more-hub-icon">
-                <lucide-icon name="settings" [size]="20" [strokeWidth]="2" />
-              </div>
-              <div class="more-hub-title">ตั้งค่าบัญชี</div>
-              <div class="more-hub-sub">โปรไฟล์ ความปลอดภัย ธีม</div>
-            </button>
           </div>
 
           <div class="settings-menu-list">
-            <button type="button" (click)="toggleDarkMode($event)" class="settings-menu-row">
-              <span class="settings-menu-left">
-                <span class="settings-menu-icon">
-                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
-                </span>
-                <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง (Light Mode)' : 'สลับเป็นโหมดมืด (Dark Mode)' }}</span>
-              </span>
-              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
-            </button>
-            <button type="button" (click)="openTrashModal()" class="settings-menu-row">
-              <span class="settings-menu-left">
-                <span class="settings-menu-icon">
-                  <lucide-icon name="trash-2" [size]="17" [strokeWidth]="2" />
-                </span>
-                <span>ถังขยะ (กู้คืนรายการใน 1 ชม.)</span>
-              </span>
-              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
-            </button>
-          </div>
-        }
-
-        @if (moreView() === 'budget') {
-          <div class="subpage-back-bar">
-            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
-              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
-              <span>กลับเมนูอื่นๆ</span>
-            </button>
-            <span class="emerald-total-pill">งบประมาณรายเดือน</span>
-          </div>
-          <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
-        }
-
-        @if (moreView() === 'trip') {
-          <div class="subpage-back-bar">
-            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
-              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
-              <span>กลับเมนูอื่นๆ</span>
-            </button>
-            <span class="emerald-total-pill">โหมดทริป & อีเวนต์</span>
-          </div>
-          <app-couple
-            [initialMode]="'trip'"
-            (statusChanged)="coupleStatus.set($event)"
-            (balanceChanged)="loadData(); loadSummary()"
-            (activeTripsChanged)="activeTrips.set($event)" />
-        }
-
-        @if (moreView() === 'notifications') {
-          <div class="subpage-back-bar">
-            <button type="button" (click)="goBackFromSubpage()" class="subpage-back-btn">
-              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
-              <span>กลับ</span>
-            </button>
-            <span class="emerald-card-title">ศูนย์รวมการแจ้งเตือน</span>
-            <button type="button" (click)="markAllNotificationsRead()" class="emerald-see-all-btn">อ่านแล้วทั้งหมด</button>
-          </div>
-
-          <div class="notif-filter-row" role="tablist" aria-label="ตัวกรองการแจ้งเตือน">
-            <button type="button" (click)="notifFilter.set('all')" class="notif-filter-pill" [class.active]="notifFilter() === 'all'">ทั้งหมด</button>
-            <button type="button" (click)="notifFilter.set('budget')" class="notif-filter-pill" [class.active]="notifFilter() === 'budget'">การเตือนงบ</button>
-            <button type="button" (click)="notifFilter.set('goal')" class="notif-filter-pill" [class.active]="notifFilter() === 'goal'">เป้าหมาย</button>
-            <button type="button" (click)="notifFilter.set('other')" class="notif-filter-pill" [class.active]="notifFilter() === 'other'">อื่นๆ</button>
-          </div>
-
-          @if (filteredNotifications().length === 0) {
-            <div class="emerald-card" style="text-align: center; padding: 32px 16px;">
-              <lucide-icon name="bell" [size]="28" [strokeWidth]="1.8" style="color: #10B981; margin-bottom: 8px;" />
-              <div class="emerald-card-title">ไม่มีการแจ้งเตือนในหมวดนี้</div>
-              <p style="margin: 6px 0 0; font-size: 12.5px; color: #64748B;">ระบบกำลังติดตามงบประมาณ เป้าหมายออมเงิน และรายการซ้ำให้อัตโนมัติ</p>
-            </div>
-          } @else {
-            @for (n of filteredNotifications(); track n.id) {
-              <div class="notif-item-card">
-                <div class="notif-icon-circle" [ngClass]="n.color">
-                  <lucide-icon [name]="n.icon" [size]="18" [strokeWidth]="2.2" />
-                </div>
-                <div style="flex: 1; min-width: 0;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px;">
-                    <strong style="font-size: 13.5px;">{{ n.title }}</strong>
-                    <span style="font-size: 11px; color: #64748B; white-space: nowrap;">{{ n.time }}</span>
-                  </div>
-                  <p style="margin: 0; font-size: 12.5px; color: #64748B; line-height: 1.4;">{{ n.message }}</p>
-                  @if (n.actionTab) {
-                    <button type="button" (click)="onNotificationAction(n)" class="emerald-see-all-btn" style="padding: 6px 0 0;">
-                      <span>{{ n.actionLabel || 'ตรวจสอบ' }}</span>
-                      <lucide-icon name="chevron-right" [size]="14" [strokeWidth]="2.2" />
-                    </button>
-                  }
-                </div>
-              </div>
-            }
-          }
-        }
-
-        @if (moreView() === 'settings') {
-          <div class="subpage-back-bar">
-            <button type="button" (click)="goBackFromSubpage()" class="subpage-back-btn">
-              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
-              <span>กลับ</span>
-            </button>
-            <span class="emerald-card-title">ตั้งค่าบัญชี</span>
-            <span style="width: 56px;"></span>
-          </div>
-
-          <div class="settings-profile-hero">
-            <div class="settings-avatar-lg">{{ (authService.currentUsername() || 'U').slice(0, 2).toUpperCase() }}</div>
-            <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 17px; font-weight: 800;">{{ authService.currentUsername() }}</div>
-              <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Level {{ userLevel().level }} • {{ userLevel().title }}</div>
-              <span style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16, 185, 129, 0.25); color: #ECFDF5;">
-                บัญชีปลอดภัย • ยืนยันแล้ว
-              </span>
-            </div>
-          </div>
-
-          <div class="settings-menu-list">
-            <button type="button" (click)="openSettingsInfo('security')" class="settings-menu-row">
-              <span class="settings-menu-left">
-                <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
-                <span>บัญชีและความปลอดภัย</span>
-              </span>
-              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
-            </button>
             <button type="button" (click)="openPromptPayModal()" class="settings-menu-row">
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="qr-code" [size]="17" [strokeWidth]="2" /></span>
@@ -1165,6 +1022,29 @@ import { CoupleComponent } from './couple.component';
               <span class="settings-menu-left">
                 <span class="settings-menu-icon"><lucide-icon name="bell" [size]="17" [strokeWidth]="2" /></span>
                 <span>ตั้งค่าการแจ้งเตือน</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="toggleDarkMode($event)" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon">
+                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="17" [strokeWidth]="2" />
+                </span>
+                <span>{{ isDarkMode() ? 'สลับโหมดสี (โหมดสว่าง)' : 'สลับโหมดสี (โหมดมืด)' }}</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="openTrashModal()" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="trash-2" [size]="17" [strokeWidth]="2" /></span>
+                <span>ถังขยะ (กู้คืนรายการใน 1 ชม.)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="openSettingsInfo('security')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="shield-check" [size]="17" [strokeWidth]="2" /></span>
+                <span>บัญชีและความปลอดภัย</span>
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
@@ -1188,6 +1068,32 @@ import { CoupleComponent } from './couple.component';
             <lucide-icon name="log-out" [size]="17" [strokeWidth]="2.2" />
             <span>ออกจากระบบ</span>
           </button>
+        }
+
+        @if (moreView() === 'budget') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">งบประมาณรายเดือน</span>
+          </div>
+          <app-budget-tracker #budgetTracker [transactions]="transactions()" [categories]="categories()" />
+        }
+
+        @if (moreView() === 'trip') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">โหมดทริป & อีเวนต์</span>
+          </div>
+          <app-couple
+            [initialMode]="'trip'"
+            (statusChanged)="coupleStatus.set($event)"
+            (balanceChanged)="loadData(); loadSummary()"
+            (activeTripsChanged)="activeTrips.set($event)" />
         }
       }
     </div>
@@ -1247,6 +1153,10 @@ import { CoupleComponent } from './couple.component';
               <span>เตือนเมื่อพบรายการที่อาจบันทึกซ้ำในวันเดียวกัน</span>
               <input type="checkbox" [ngModel]="alertDuplicateEnabled()" (ngModelChange)="toggleDuplicateAlertSetting($event)" />
             </label>
+            <button type="button" (click)="showNotifSettingsModal.set(false); openNotificationsOverlay()" class="emerald-primary-pill-btn" style="margin-top:4px;">
+              <lucide-icon name="bell" [size]="16" [strokeWidth]="2.2" />
+              <span>เปิดดูศูนย์รวมการแจ้งเตือน →</span>
+            </button>
           </div>
         </div>
       </div>
@@ -1951,9 +1861,8 @@ export class TrackerComponent implements OnInit {
   });
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
-  previousTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
-  subpageEnteredFromHeader = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'notifications' | 'settings'>('menu');
+  isNotificationOpen = signal<boolean>(false);
+  moreView = signal<'menu' | 'budget' | 'trip'>('menu');
   notifFilter = signal<'all' | 'budget' | 'goal' | 'other'>('all');
   notificationsCleared = signal<boolean>(false);
   showBackupModal = signal<boolean>(false);
@@ -3174,7 +3083,6 @@ export class TrackerComponent implements OnInit {
 
   openMoreMenu() {
     this.closeSwipe();
-    this.subpageEnteredFromHeader.set(false);
     this.moreView.set('menu');
     this.activeTab.set('more');
     if (typeof window !== 'undefined') {
@@ -3182,43 +3090,20 @@ export class TrackerComponent implements OnInit {
     }
   }
 
-  openNotificationsCenter(fromHeader = false) {
+  openNotificationsOverlay() {
     this.closeSwipe();
-    if (fromHeader) {
-      this.previousTab.set(this.activeTab());
-      this.subpageEnteredFromHeader.set(true);
-    } else {
-      this.subpageEnteredFromHeader.set(false);
-    }
-    this.activeTab.set('more');
-    this.moreView.set('notifications');
     this.notificationsCleared.set(true);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    this.isNotificationOpen.set(true);
   }
 
-  openAccountSettings(fromHeader = false) {
-    this.closeSwipe();
-    if (fromHeader) {
-      this.previousTab.set(this.activeTab());
-      this.subpageEnteredFromHeader.set(true);
-    } else {
-      this.subpageEnteredFromHeader.set(false);
-    }
-    this.activeTab.set('more');
-    this.moreView.set('settings');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+  openAccountSettings() {
+    this.openMoreMenu();
   }
 
-  goBackFromSubpage() {
-    if (this.subpageEnteredFromHeader()) {
-      this.subpageEnteredFromHeader.set(false);
-      this.switchTab(this.previousTab());
-    } else {
-      this.moreView.set('menu');
+  onNotificationAction(n: { actionTab?: 'budget' | 'couple' | 'stats' }) {
+    this.isNotificationOpen.set(false);
+    if (n.actionTab) {
+      this.switchTab(n.actionTab);
     }
   }
 
@@ -3274,12 +3159,6 @@ export class TrackerComponent implements OnInit {
   markAllNotificationsRead() {
     this.notificationsCleared.set(true);
     this.toastService.show('ทำเครื่องหมายว่าอ่านแจ้งเตือนทั้งหมดแล้ว', 'info');
-  }
-
-  onNotificationAction(n: { actionTab?: 'budget' | 'couple' | 'stats' }) {
-    if (n.actionTab) {
-      this.switchTab(n.actionTab);
-    }
   }
 
   setSheetTransType(type: 'EXPENSE' | 'INCOME') {

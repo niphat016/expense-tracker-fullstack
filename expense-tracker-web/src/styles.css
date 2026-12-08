@@ -8150,7 +8150,7 @@ html.dark-theme body {
 .spendly-topbar .bank-user-group {
   display: flex;
   align-items: center;
-  gap: 6px !important;
+  gap: 8px !important;
   flex-shrink: 0 !important;
 }
 

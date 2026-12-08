@@ -67,106 +67,178 @@ import { CoupleComponent } from './couple.component';
           </span>
         </div>
       }
-      <!-- 1. Spendly Gamification Top Bar (Profile, Level, XP & Quick Actions) -->
-      <header class="spendly-topbar">
-        <div class="spendly-profile-group">
-          <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
-            <span>L{{ userLevel().level }}</span>
-          </div>
-          <div class="spendly-profile-meta">
-            <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
-            <div class="spendly-level-row">
-              <span class="spendly-level-title">Level {{ userLevel().level }} • {{ userLevel().title }}</span>
-              <span class="spendly-xp-text">{{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
-            </div>
-            <div class="spendly-xp-track" aria-hidden="true">
-              <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="bank-user-group">
-          <button
-            type="button"
-            (click)="toggleTopSearch()"
-            class="theme-toggle-btn"
-            [class.active-search-btn]="isSearchOpen()"
-            title="ค้นหารายการด่วน & #แท็ก"
-            aria-label="ค้นหารายการด่วน">
-            <lucide-icon name="search" [size]="17" [strokeWidth]="2" />
-          </button>
-
-          <button
-            type="button"
-            (click)="onStreakBadgeClick()"
-            class="streak-badge"
-            [class.active]="streakInfo().hasLoggedToday"
-            [class.dimmed]="!streakInfo().hasLoggedToday"
-            [class.igniting]="streakIgniting()"
-            [title]="streakInfo().hasLoggedToday ? 'จดบัญชีต่อเนื่อง ' + streakInfo().count + ' วันติด!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
-            <lucide-icon name="flame" [size]="15" [strokeWidth]="2" class="streak-flame" />
-            <span>{{ streakInfo().count }}</span>
-            @if (streakIgniting()) {
-              <span class="streak-spark s1" aria-hidden="true"></span>
-              <span class="streak-spark s2" aria-hidden="true"></span>
-              <span class="streak-spark s3" aria-hidden="true"></span>
-            }
-          </button>
-
-          <div class="settings-anchor">
-            <button
-              type="button"
-              (click)="showSettingsMenu.set(!showSettingsMenu())"
-              class="theme-toggle-btn settings-toggle-btn"
-              [class.open]="showSettingsMenu()"
-              title="บัญชีผู้ใช้และการตั้งค่า"
-              aria-label="เมนูบัญชีผู้ใช้">
-              <lucide-icon name="settings" [size]="17" [strokeWidth]="2" />
-            </button>
-
-            @if (showSettingsMenu()) {
-              <div class="popover-backdrop" (click)="showSettingsMenu.set(false)"></div>
-              <div class="settings-popover" (click)="$event.stopPropagation()">
-                <div class="settings-user-row">
-                  <lucide-icon name="user" [size]="15" [strokeWidth]="2" />
-                  <span class="settings-username">{{ authService.currentUsername() }}</span>
-                </div>
-                <div class="settings-divider"></div>
-                <button type="button" (click)="showSettingsMenu.set(false); toggleDarkMode($event)" class="settings-menu-btn">
-                  <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2" />
-                  <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด' }}</span>
-                </button>
-                <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
-                  <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
-                  <span>ตั้งค่าพร้อมเพย์</span>
-                </button>
-                <button type="button" (click)="showSettingsMenu.set(false); downloadOfflineBackup()" class="settings-menu-btn">
-                  <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
-                  <span>โหลดไฟล์สำรองจากเครื่อง</span>
-                </button>
+      <!-- 1. Spendly Gamification Top Bar / Inline Header Search Bar -->
+      <header class="spendly-topbar" [class.search-mode]="isSearchOpen()">
+        @if (isSearchOpen()) {
+          <div class="header-inline-search">
+            <div class="header-search-input-wrap">
+              <lucide-icon name="search" [size]="16" [strokeWidth]="2.2" class="search-box-icon" />
+              <input
+                #homeSearchInput
+                type="text"
+                [ngModel]="searchKeyword()"
+                (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
+                placeholder="ค้นหาร้านค้า, โน้ต, ยอดเงิน หรือ #แท็ก..."
+                class="search-input-bare"
+              />
+              @if (searchKeyword()) {
                 <button
                   type="button"
-                  (click)="showSettingsMenu.set(false); testAutoBackupAndMaintain()"
-                  [disabled]="autoBackupService.isRunningMaintenance()"
-                  class="settings-menu-btn">
-                  <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" [class.spinning]="autoBackupService.isRunningMaintenance()" />
-                  <span>จำลอง Auto-Backup & เคลียร์ DB</span>
+                  (click)="clearSearch()"
+                  class="search-clear-btn"
+                  aria-label="ล้างคำค้นหา">
+                  <lucide-icon name="x" [size]="14" [strokeWidth]="2.2" />
                 </button>
-                <div class="settings-divider"></div>
-                <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
-                  <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
-                  <span>ถังขยะ (เก็บไว้ 1 ชม.)</span>
-                </button>
-                <div class="settings-divider"></div>
-                <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
-                  <lucide-icon name="log-out" [size]="15" [strokeWidth]="2" />
-                  <span>ออกจากระบบ</span>
-                </button>
-              </div>
-            }
+              }
+            </div>
+            <div class="search-scope-pills compact" role="group" aria-label="ขอบเขตการค้นหา">
+              <button
+                type="button"
+                (click)="searchScope.set('month'); bumpListAnim()"
+                [class.active]="searchScope() === 'month'">
+                เดือนนี้
+              </button>
+              <button
+                type="button"
+                (click)="searchScope.set('all'); bumpListAnim()"
+                [class.active]="searchScope() === 'all'">
+                ทั้งหมด
+              </button>
+            </div>
+            <button
+              type="button"
+              (click)="closeTopSearch()"
+              class="header-search-close"
+              aria-label="ปิดค้นหา">
+              <lucide-icon name="x" [size]="16" [strokeWidth]="2.2" />
+            </button>
           </div>
-        </div>
+        } @else {
+          <div class="spendly-profile-group">
+            <div class="spendly-level-avatar" [title]="'Level ' + userLevel().level">
+              <span>L{{ userLevel().level }}</span>
+            </div>
+            <div class="spendly-profile-meta">
+              <div class="spendly-greeting">สวัสดี, {{ authService.currentUsername() }}</div>
+              <div class="spendly-level-row">
+                <span class="spendly-level-title">Level {{ userLevel().level }} • {{ userLevel().title }}</span>
+                <span class="spendly-xp-text">{{ userLevel().xpInLevel }}/{{ userLevel().xpNext }} XP</span>
+              </div>
+              <div class="spendly-xp-track" aria-hidden="true">
+                <div class="spendly-xp-fill" [style.width.%]="userLevel().pct"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bank-user-group">
+            <button
+              type="button"
+              (click)="toggleTopSearch()"
+              class="theme-toggle-btn"
+              title="ค้นหารายการด่วน & #แท็ก"
+              aria-label="ค้นหารายการด่วน">
+              <lucide-icon name="search" [size]="17" [strokeWidth]="2" />
+            </button>
+
+            <button
+              type="button"
+              (click)="onStreakBadgeClick()"
+              class="streak-badge"
+              [class.active]="streakInfo().hasLoggedToday"
+              [class.dimmed]="!streakInfo().hasLoggedToday"
+              [class.igniting]="streakIgniting()"
+              [title]="streakInfo().hasLoggedToday ? 'จดบัญชีต่อเนื่อง ' + streakInfo().count + ' วันติด!' : 'จดรายการแรกของวันนี้เพื่อต่อ Streak!'">
+              <lucide-icon name="flame" [size]="15" [strokeWidth]="2" class="streak-flame" />
+              <span>{{ streakInfo().count }}</span>
+              @if (streakIgniting()) {
+                <span class="streak-spark s1" aria-hidden="true"></span>
+                <span class="streak-spark s2" aria-hidden="true"></span>
+                <span class="streak-spark s3" aria-hidden="true"></span>
+              }
+            </button>
+
+            <div class="settings-anchor">
+              <button
+                type="button"
+                (click)="showSettingsMenu.set(!showSettingsMenu())"
+                class="theme-toggle-btn settings-toggle-btn"
+                [class.open]="showSettingsMenu()"
+                title="บัญชีผู้ใช้และการตั้งค่า"
+                aria-label="เมนูบัญชีผู้ใช้">
+                <lucide-icon name="settings" [size]="17" [strokeWidth]="2" />
+              </button>
+
+              @if (showSettingsMenu()) {
+                <div class="popover-backdrop" (click)="showSettingsMenu.set(false)"></div>
+                <div class="settings-popover" (click)="$event.stopPropagation()">
+                  <div class="settings-user-row">
+                    <lucide-icon name="user" [size]="15" [strokeWidth]="2" />
+                    <span class="settings-username">{{ authService.currentUsername() }}</span>
+                  </div>
+                  <div class="settings-divider"></div>
+                  <button type="button" (click)="showSettingsMenu.set(false); toggleDarkMode($event)" class="settings-menu-btn">
+                    <lucide-icon [name]="isDarkMode() ? 'sun' : 'moon'" [size]="15" [strokeWidth]="2" />
+                    <span>{{ isDarkMode() ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด' }}</span>
+                  </button>
+                  <button type="button" (click)="showSettingsMenu.set(false); openPromptPayModal()" class="settings-menu-btn">
+                    <lucide-icon name="qr-code" [size]="15" [strokeWidth]="2" />
+                    <span>ตั้งค่าพร้อมเพย์</span>
+                  </button>
+                  <button type="button" (click)="showSettingsMenu.set(false); downloadOfflineBackup()" class="settings-menu-btn">
+                    <lucide-icon name="download" [size]="15" [strokeWidth]="2" />
+                    <span>โหลดไฟล์สำรองจากเครื่อง</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="showSettingsMenu.set(false); testAutoBackupAndMaintain()"
+                    [disabled]="autoBackupService.isRunningMaintenance()"
+                    class="settings-menu-btn">
+                    <lucide-icon name="refresh-cw" [size]="15" [strokeWidth]="2" [class.spinning]="autoBackupService.isRunningMaintenance()" />
+                    <span>จำลอง Auto-Backup & เคลียร์ DB</span>
+                  </button>
+                  <div class="settings-divider"></div>
+                  <button type="button" (click)="showSettingsMenu.set(false); openTrashModal()" class="settings-menu-btn">
+                    <lucide-icon name="trash-2" [size]="15" [strokeWidth]="2" />
+                    <span>ถังขยะ (เก็บไว้ 1 ชม.)</span>
+                  </button>
+                  <div class="settings-divider"></div>
+                  <button type="button" (click)="showSettingsMenu.set(false); logout()" class="settings-logout-btn">
+                    <lucide-icon name="log-out" [size]="15" [strokeWidth]="2" />
+                    <span>ออกจากระบบ</span>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        }
       </header>
+
+      @if (isSearchOpen()) {
+        <div class="header-search-subbar">
+          @if (popularHashtags().length > 0) {
+            <div class="quick-tag-chips-bar">
+              @for (tag of popularHashtags(); track tag) {
+                <button
+                  type="button"
+                  (click)="selectQuickTag(tag)"
+                  class="quick-tag-chip"
+                  [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
+                  {{ tag }}
+                </button>
+              }
+            </div>
+          }
+          @if (searchKeyword().trim() !== '') {
+            <div class="live-search-summary-banner compact">
+              <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
+              <div class="live-search-totals">
+                <span class="inc">รับ +{{ filteredSummary().totalIncome | number:'1.0-0' }} ฿</span>
+                <span class="exp">จ่าย -{{ filteredSummary().totalExpense | number:'1.0-0' }} ฿</span>
+              </div>
+            </div>
+          }
+        </div>
+      }
 
       @if (streakTip()) {
         <div class="streak-tip-banner inline-icon-row justify-center">
@@ -488,87 +560,7 @@ import { CoupleComponent } from './couple.component';
               </div>
             </section>
           } @else {
-        @if (isSearchOpen()) {
-          <div class="search-expand-drawer">
-            <div class="search-bar-row">
-              <div class="search-input-box">
-                <lucide-icon name="search" [size]="18" [strokeWidth]="2" class="search-box-icon" />
-                <input
-                  #homeSearchInput
-                  type="text"
-                  [ngModel]="searchKeyword()"
-                  (ngModelChange)="searchKeyword.set($event); bumpListAnim()"
-                  placeholder="ค้นหาชื่อร้าน, โน้ต, ยอดเงิน หรือ #แท็ก..."
-                  class="search-input-bare"
-                />
-                @if (searchKeyword()) {
-                  <button
-                    type="button"
-                    (click)="clearSearch()"
-                    class="search-clear-btn"
-                    aria-label="ล้างคำค้นหา">
-                    <lucide-icon name="x" [size]="15" [strokeWidth]="2" />
-                  </button>
-                }
-              </div>
-              <div class="search-scope-pills" role="group" aria-label="ขอบเขตการค้นหา">
-                <button
-                  type="button"
-                  (click)="searchScope.set('month'); bumpListAnim()"
-                  [class.active]="searchScope() === 'month'">
-                  เดือนนี้
-                </button>
-                <button
-                  type="button"
-                  (click)="searchScope.set('all'); bumpListAnim()"
-                  [class.active]="searchScope() === 'all'">
-                  ทั้งหมดทุกเดือน
-                </button>
-              </div>
-              <button
-                type="button"
-                (click)="closeTopSearch()"
-                class="search-drawer-close-btn inline-icon-row">
-                <lucide-icon name="x" [size]="13" [strokeWidth]="2.2" />
-                <span>ปิดค้นหา</span>
-              </button>
-            </div>
-
-            <!-- แถบปุ่ม #แท็ก ยอดนิยม (Quick Tag Chips) -->
-            @if (popularHashtags().length > 0) {
-              <div class="quick-tag-chips-bar">
-                @for (tag of popularHashtags(); track tag) {
-                  <button
-                    type="button"
-                    (click)="selectQuickTag(tag)"
-                    class="quick-tag-chip"
-                    [class.active]="searchKeyword().trim().toLowerCase() === tag.toLowerCase()">
-                    {{ tag }}
-                  </button>
-                }
-              </div>
-            }
-
-            <!-- การ์ดสรุปยอดรวมเฉพาะคำที่ค้นหา (Live Search Summary Banner) -->
-            @if (searchKeyword().trim() !== '') {
-              <div class="live-search-summary-banner">
-                <div class="live-search-count">พบ <strong>{{ filteredSummary().count }}</strong> รายการ</div>
-                <div class="live-search-totals">
-                  <span class="inc">+{{ filteredSummary().totalIncome | number:'1.2-2' }} ฿</span>
-                  <span class="exp">-{{ filteredSummary().totalExpense | number:'1.2-2' }} ฿</span>
-                  <span
-                    class="net"
-                    [class.positive]="filteredSummary().totalIncome - filteredSummary().totalExpense >= 0"
-                    [class.negative]="filteredSummary().totalIncome - filteredSummary().totalExpense < 0">
-                    สุทธิ {{ (filteredSummary().totalIncome - filteredSummary().totalExpense) | number:'1.2-2' }} ฿
-                  </span>
-                </div>
-              </div>
-            }
-          </div>
-        }
-
-        <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มตัวกรอง + หารบิล / ส่งออก CSV -->
+        <!-- แถบเลือกประเภท (ทั้งหมด / รายรับ / รายจ่าย) + ปุ่มตัวกรอง -->
         <div class="feed-toolbar-row">
           <div class="type-pill-group">
             <span class="type-pill-slider" [style.transform]="typeSliderTransform()"></span>
@@ -1961,10 +1953,9 @@ export class TrackerComponent implements OnInit {
     setTimeout(() => {
       const el = this.homeSearchInputRef()?.nativeElement;
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         el.focus();
       }
-    }, 80);
+    }, 60);
   }
 
   closeTopSearch() {

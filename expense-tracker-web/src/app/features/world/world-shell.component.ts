@@ -32,13 +32,16 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       @if (world.state(); as s) {
         <app-world-island
           [regions]="s.regions"
+          [collectibles]="s.collectibles"
           [selectedCode]="world.selectedRegionCode()"
           [selectedRegion]="world.selectedRegion()"
           [companion]="s.companion"
           [timeOfDay]="world.timeOfDay()"
           [embedded]="embedded"
           [burstTrigger]="world.xpPopup()?.id ?? 0"
-          (selectRegion)="world.selectRegion($event)" />
+          (selectRegion)="world.selectRegion($event)"
+          (discoverCollectible)="world.discoverCollectible($event)"
+          (openQuests)="openModal('quests')" />
       } @else if (world.loading()) {
         <div class="world-center-state">
           <div class="loading-badge">🏝️</div>

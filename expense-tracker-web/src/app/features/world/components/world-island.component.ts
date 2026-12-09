@@ -12,7 +12,7 @@ import {
   inject,
   signal
 } from '@angular/core';
-import { WorldCompanion, WorldRegion } from '../models/world.models';
+import { WorldCompanion, WorldCollectible, WorldRegion } from '../models/world.models';
 import { WorldSfxService } from '../services/world-sfx.service';
 
 interface ZoneAnchor {
@@ -71,12 +71,7 @@ interface ZoneAnchor {
               (error)="imgFailed.set(true)" />
           } @else {
             <!-- Clean Illustrated Fallback if /assets/world/island-base.png is missing -->
-            <div class="island-fallback-art" aria-label="ฉากเกาะสำรอง Spendly World">
-              <div class="fb-shadow"></div>
-              <div class="fb-cliff"></div>
-              <div class="fb-grass"></div>
-              <div class="fb-lake"></div>
-            </div>
+            <div class="island-fallback-art" aria-label="ฉากเกาะสำรอง Spendly World"></div>
           }
 
           <!-- Day / Sunset / Night Atmospheric Tint -->
@@ -113,6 +108,21 @@ interface ZoneAnchor {
               <span class="sp" style="--dx:-22px;--dy:24px">✧</span>
               <span class="sp" style="--dx:22px;--dy:24px">✧</span>
             </div>
+          }
+
+          <!-- Discoverable Collectible Sparkle Orbs directly on the Island -->
+          @for (item of discoverableOrbs(); track item.code) {
+            @if (getAnchor(item.regionCode); as pos) {
+              <button
+                type="button"
+                class="collect-orb"
+                [style.left.%]="pos.xPct + 4"
+                [style.top.%]="pos.yPct - 8"
+                [attr.aria-label]="'เก็บ ' + item.nameTh"
+                (click)="onOrbTap($event, item)">
+                ✨
+              </button>
+            }
           }
 
           <!-- Compact Zone Pins -->
@@ -220,6 +230,20 @@ interface ZoneAnchor {
               </div>
             </div>
           }
+
+          <!-- Interactive Zone Mini-Actions -->
+          <div class="zone-actions">
+            @for (item of zoneDiscoverables(region.code); track item.code) {
+              <button type="button" (click)="onOrbTap($event, item)" class="mini-action-btn gold">
+                ✨ สำรวจเก็บ {{ item.nameTh }} (+45 XP)
+              </button>
+            }
+            @if (region.isUnlocked) {
+              <button type="button" (click)="openQuests.emit()" class="mini-action-btn">
+                📜 ดูภารกิจประจำเกาะ
+              </button>
+            }
+          </div>
         </div>
       }
     </div>
@@ -236,56 +260,43 @@ interface ZoneAnchor {
     .camera-rig{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;transition:transform .12s ease-out}
     .island-board{position:relative;width:min(92vw,760px);aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
     .island-img{width:100%;height:100%;object-fit:contain;border-radius:28px;pointer-events:none}
-    .island-fallback-art{position:relative;width:88%;height:78%;display:flex;align-items:center;justify-content:center}
-    .fb-shadow{position:absolute;bottom:2%;width:72%;height:18%;border-radius:999px;background:rgba(2,6,23,.45)}
-    .fb-cliff{position:absolute;bottom:10%;width:74%;height:46%;border-radius:20px 20px 60% 60%;background:#1E293B}
-    .fb-grass{position:absolute;top:16%;width:82%;height:48%;border-radius:50%;background:#10B981;border:4px solid #7C4D2B}
-    .fb-lake{position:absolute;top:36%;left:42%;width:24%;height:18%;border-radius:50%;background:#38BDF8}
+    .island-fallback-art{width:82%;height:62%;border-radius:50%;background:radial-gradient(circle at 35% 35%,#6EE7B7,#10B981 62%,#047857);border:4px solid #7C4D2B;box-shadow:0 24px 0 #1E293B}
     .atmosphere-tint,.fireflies,.sky-glow,.stars-layer,.clouds-layer{position:absolute;inset:0;pointer-events:none}
-    .atmosphere-tint{border-radius:28px;transition:background .5s}.tint-sunset{background:rgba(251,146,60,.14)}.tint-night{background:rgba(15,23,42,.36)}
-    .ff{position:absolute;width:6px;height:6px;border-radius:999px;background:#F4C76A;box-shadow:0 0 10px #F4C76A}
-    .zone-pin{position:absolute;transform:translate(-50%,-50%);z-index:15;touch-action:none;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(11,17,32,.82);border:1px solid rgba(16,185,129,.45);color:#ECFDF5;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer;transition:transform .2s}
-    .zone-pin.selected{background:#10B981;color:#062825;border-color:#ECFDF5;font-weight:800}.zone-pin.locked{opacity:.75;border-color:#475569}
-    .pin-dot{width:6px;height:6px;border-radius:999px;flex-shrink:0}
-    .zone-target-ring,.tap-ripple{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
-    .zone-target-ring{width:54px;height:28px;border:2px solid #F4C76A;background:rgba(244,199,106,.18);z-index:12}
-    .tap-ripple{width:34px;height:18px;border:2px solid #6EE7B7;z-index:13}
-    .sparkle-burst{position:absolute;transform:translate(-50%,-50%);width:1px;height:1px;pointer-events:none;z-index:22}
-    .sp{position:absolute;font-size:14px;color:#F4C76A}
+    .atmosphere-tint{border-radius:28px}.tint-sunset{background:rgba(251,146,60,.14)}.tint-night{background:rgba(15,23,42,.36)}
+    .ff{position:absolute;width:6px;height:6px;border-radius:999px;background:#F4C76A}
+    .zone-pin,.collect-orb,.zone-target-ring,.tap-ripple,.sparkle-burst{position:absolute;transform:translate(-50%,-50%)}
+    .zone-pin{z-index:15;touch-action:none;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(11,17,32,.82);border:1px solid rgba(16,185,129,.45);color:#ECFDF5;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer}
+    .zone-pin.selected{background:#10B981;color:#062825;border-color:#ECFDF5;font-weight:800}.zone-pin.locked{opacity:.75;border-color:#475569}.pin-dot{width:6px;height:6px;border-radius:999px;flex-shrink:0}
+    .zone-target-ring,.tap-ripple{border-radius:50%;pointer-events:none}.zone-target-ring{width:54px;height:28px;border:2px solid #F4C76A;background:rgba(244,199,106,.18);z-index:12}.tap-ripple{width:34px;height:18px;border:2px solid #6EE7B7;z-index:13}
+    .collect-orb{z-index:17;width:28px;height:28px;border-radius:999px;border:1.5px solid #FEF3C7;background:radial-gradient(circle,#F4C76A,#D97706);font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    .zone-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+    .mini-action-btn{flex:1;min-width:125px;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.16);color:#6EE7B7;font-size:11px;font-weight:800;cursor:pointer}
+    .mini-action-btn.gold{border-color:#FDE68A;background:linear-gradient(90deg,#F4C76A,#F59E0B);color:#062825}
+    .sparkle-burst{width:1px;height:1px;pointer-events:none;z-index:22}.sp{position:absolute;font-size:14px;color:#F4C76A}
     .companion-actor{position:absolute;transform:translate(-50%,-85%);z-index:18;width:48px;height:48px;cursor:pointer;transition-property:left,top;transition-timing-function:cubic-bezier(.22,1,.36,1)}
     .comp-shadow{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:28px;height:9px;border-radius:999px;background:rgba(2,6,23,.45)}
     .comp-aura{position:absolute;inset:2px;border-radius:999px;background:radial-gradient(circle,rgba(16,185,129,.28),transparent 70%);pointer-events:none}
     .comp-aura.gold{background:radial-gradient(circle,rgba(244,199,106,.35),transparent 70%)}
     .comp-sprite{width:100%;height:100%;position:relative}.comp-sprite.flip{transform:scaleX(-1)}.comp-svg{width:100%;height:100%}
     .comp-speech{position:absolute;bottom:52px;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;font-weight:800;white-space:nowrap;pointer-events:none}
-    .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:6px}
-    .zoom-btn{width:34px;height:34px;border-radius:12px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px}
+    .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
-    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:84px;max-width:420px;margin:0 auto;z-index:25;border-radius:20px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:84px;max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px}
     .zone-popup-card.embedded{bottom:calc(154px + env(safe-area-inset-bottom,0px))}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-    .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:9px;height:9px;border-radius:999px;flex-shrink:0}
-    .zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
-    .zone-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8;border:1px solid #334155}
-    .zone-badge.unlocked{background:rgba(16,185,129,.18);color:#6EE7B7;border-color:rgba(16,185,129,.4)}
-    .zone-desc{margin:4px 0 0;font-size:11.5px;color:#CBD5E1;line-height:1.4}
-    .zone-lock-hint{font-size:11px;color:#FDE68A;background:rgba(245,158,11,.15);border-radius:10px;padding:6px 10px}
-    .zone-close-btn{width:28px;height:28px;border-radius:999px;background:#0F172A;border:1px solid #334155;color:#CBD5E1;font-size:12px;cursor:pointer;flex-shrink:0}
+    .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}.zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
+    .zone-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8}.zone-badge.unlocked{background:rgba(16,185,129,.18);color:#6EE7B7}
+    .zone-desc{margin:3px 0 0;font-size:11px;color:#CBD5E1}.zone-lock-hint{font-size:11px;color:#FDE68A;background:rgba(245,158,11,.15);border-radius:10px;padding:6px 10px}
+    .zone-close-btn{width:26px;height:26px;border-radius:999px;background:#0F172A;border:1px solid #334155;color:#CBD5E1;font-size:12px;cursor:pointer;flex-shrink:0}
     .landmark-box{background:rgba(15,23,42,.88);border:1px solid #1E293B;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
     .landmark-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px}
     .landmark-name{font-weight:700;color:#6EE7B7}.landmark-stage{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.15);color:#6EE7B7}
     .landmark-sub{font-size:10.5px;color:#94A3B8}.lm-track{height:6px;border-radius:999px;background:#1E293B;overflow:hidden}.lm-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A)}
     @media(prefers-reduced-motion:no-preference){
-      .island-board{animation:floatIsland 5.5s ease-in-out infinite}
-      .cloud.c1{animation:driftCloud 42s linear infinite}
-      .ff{animation:twinkle 3.2s ease-in-out infinite}
-      .zone-pin.bouncing{animation:pinBounce .42s cubic-bezier(.22,1,.36,1)}
-      .zone-target-ring{animation:ringPulse 1.8s ease-in-out infinite}
-      .tap-ripple{animation:tapOut .65s ease-out forwards}
-      .sp{animation:spFly .8s ease-out forwards}
-      .companion-actor .comp-sprite{animation:idleBob 2.2s ease-in-out infinite}
-      .companion-actor.walking .comp-sprite{animation:walkHop .36s ease-in-out infinite}
-      .companion-actor.jumping .comp-sprite{animation:happyJump .5s ease-out}
+      .island-board{animation:floatIsland 5.5s ease-in-out infinite}.cloud.c1{animation:driftCloud 42s linear infinite}.ff{animation:twinkle 3.2s ease-in-out infinite}
+      .zone-pin.bouncing{animation:pinBounce .42s ease-out}.zone-target-ring{animation:ringPulse 1.8s ease-in-out infinite}.tap-ripple{animation:tapOut .65s ease-out forwards}.sp{animation:spFly .8s ease-out forwards}
+      .companion-actor .comp-sprite{animation:idleBob 2.2s ease-in-out infinite}.companion-actor.walking .comp-sprite{animation:walkHop .36s ease-in-out infinite}.companion-actor.jumping .comp-sprite{animation:happyJump .5s ease-out}
       @keyframes floatIsland{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
       @keyframes driftCloud{from{transform:translateX(0)}to{transform:translateX(120vw)}}
       @keyframes twinkle{0%,100%{opacity:.35;transform:scale(.9)}50%{opacity:1;transform:scale(1.25)}}
@@ -306,6 +317,7 @@ export class WorldIslandComponent implements OnChanges, OnDestroy {
   private readonly sfx = inject(WorldSfxService);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
+  @Input() collectibles: WorldCollectible[] = [];
   @Input() selectedCode = 'emerald-village';
   @Input() selectedRegion: WorldRegion | null = null;
   @Input() companion: WorldCompanion | null = null;
@@ -313,6 +325,8 @@ export class WorldIslandComponent implements OnChanges, OnDestroy {
   @Input() embedded = false;
   @Input() burstTrigger = 0;
   @Output() selectRegion = new EventEmitter<string>();
+  @Output() discoverCollectible = new EventEmitter<string>();
+  @Output() openQuests = new EventEmitter<void>();
 
   readonly imgFailed = signal(false);
   readonly showInfoCard = signal(false);
@@ -394,6 +408,23 @@ export class WorldIslandComponent implements OnChanges, OnDestroy {
 
   getAnchor(code: string): ZoneAnchor | undefined {
     return this.anchors[code];
+  }
+
+  discoverableOrbs(): WorldCollectible[] {
+    return this.collectibles.filter((c) => c.canDiscover);
+  }
+
+  zoneDiscoverables(regionCode: string): WorldCollectible[] {
+    return this.collectibles.filter((c) => c.regionCode === regionCode && c.canDiscover);
+  }
+
+  onOrbTap(ev: Event, item: WorldCollectible): void {
+    ev.stopPropagation();
+    const pos = this.anchors[item.regionCode];
+    if (pos) {
+      this.walkTo(pos.xPct, pos.yPct + 4, `พบ ${item.nameTh} แล้ว! ✨`);
+    }
+    this.discoverCollectible.emit(item.code);
   }
 
   skinColor(): string {

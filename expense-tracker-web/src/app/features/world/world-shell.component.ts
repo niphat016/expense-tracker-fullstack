@@ -41,7 +41,8 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           [burstTrigger]="world.xpPopup()?.id ?? 0"
           (selectRegion)="world.selectRegion($event)"
           (discoverCollectible)="world.discoverCollectible($event)"
-          (openQuests)="openModal('quests')" />
+          (openQuests)="openModal('quests')"
+          (openRoomModal)="openModal($event)" />
       } @else if (world.loading()) {
         <div class="world-center-state">
           <div class="loading-badge">🏝️</div>
@@ -55,7 +56,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       }
 
       <!-- TOP-LEFT FLOATING GLASS HUD -->
-      <div class="hud-top-left">
+      <div class="hud-top-left" [class.embedded]="embedded">
         <div class="hud-profile-pill">
           @if (!embedded) {
             <a routerLink="/" aria-label="กลับหน้าการเงิน" class="hud-back-btn">
@@ -90,7 +91,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       </div>
 
       <!-- TOP-RIGHT FLOATING GLASS HUD -->
-      <div class="hud-top-right">
+      <div class="hud-top-right" [class.embedded]="embedded">
         <button
           type="button"
           (click)="sfx.toggleMute()"
@@ -116,7 +117,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
 
       <!-- MINI-MAP DRAWER -->
       @if (world.showMiniMap() && world.state(); as s) {
-        <aside class="minimap-drawer" aria-label="แผนที่ย่อ 8 โซน">
+        <aside class="minimap-drawer" [class.embedded]="embedded" aria-label="แผนที่ย่อ 8 โซน">
           <div class="minimap-head">
             <span>สำรวจทั้ง 8 โซน</span>
             <button type="button" (click)="world.showMiniMap.set(false)" class="minimap-close">✕</button>
@@ -142,7 +143,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       }
 
       @if (world.toast(); as toastMsg) {
-        <div class="world-toast">{{ toastMsg }}</div>
+        <div class="world-toast" [class.embedded]="embedded">{{ toastMsg }}</div>
       }
 
       <!-- FLOATING GAME DOCK (Lifted above main app Bottom Nav when embedded) -->
@@ -211,6 +212,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .state-text{margin:0;font-size:13px;font-weight:700;color:#A7F3D0}.state-text.error{color:#FDA4AF}
     .retry-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
     .hud-top-left{position:absolute;top:10px;left:10px;z-index:30;display:flex;flex-direction:column;gap:6px;max-width:62vw}
+    .hud-top-left.embedded,.hud-top-right.embedded{top:56px}
     .hud-profile-pill,.hud-btn,.minimap-drawer,.world-dock{background:rgba(11,17,32,.84);backdrop-filter:blur(10px);border:1px solid rgba(16,185,129,.36)}
     .hud-profile-pill{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
     .hud-back-btn{width:30px;height:30px;border-radius:10px;background:#0F172A;border:1px solid #334155;color:#E2E8F0;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0}
@@ -229,6 +231,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .hud-btn.active{background:#10B981;color:#062825;border-color:#6EE7B7}
     .hud-btn-text{display:none}@media(min-width:640px){.hud-btn-text{display:inline}}
     .minimap-drawer{position:absolute;top:52px;right:10px;z-index:35;width:240px;max-height:60%;overflow-y:auto;border-radius:18px;padding:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px}
+    .minimap-drawer.embedded{top:98px}
     .minimap-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:#6EE7B7;padding:2px 4px}
     .minimap-close,.game-modal-close{border-radius:999px;border:1px solid #334155;background:#0F172A;color:#CBD5E1;cursor:pointer}
     .minimap-close{width:24px;height:24px;font-size:12px}
@@ -237,6 +240,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .mm-name{font-size:12px;font-weight:700}.mm-sub{font-size:10px;color:#94A3B8}
     .offline-pill{position:absolute;top:58px;left:10px;z-index:25;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.45);color:#FDE68A;font-size:10px;font-weight:700}
     .world-toast{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:14px;background:#10B981;color:#062825;font-size:12px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.4);max-width:88%;text-align:center}
+    .world-toast.embedded{top:104px}
     .world-dock{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto}
     .world-dock.embedded{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
     .dock-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:54px;padding:6px 8px;border-radius:15px;border:0;background:transparent;color:#E2E8F0;cursor:pointer}

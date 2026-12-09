@@ -26,6 +26,8 @@ interface Zone3D {
   z: number;
 }
 
+export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievements';
+
 @Component({
   selector: 'app-world-island',
   standalone: true,
@@ -48,9 +50,9 @@ interface Zone3D {
       } @else {
         <canvas #glCanvas class="gl-canvas" role="img" aria-label="ฉากเกาะลอยฟ้า 3D Spendly World"></canvas>
 
-        <!-- Single Selected Zone Floating Badge -->
+        <!-- Single Selected Zone Floating Badge or Speech Bubble -->
         <div class="overlay-layer">
-          @if (selectedBadge(); as badge) {
+          @if (!inHouse() && selectedBadge(); as badge) {
             <div class="selected-badge" [style.left.px]="badge.sx" [style.top.px]="badge.sy">
               {{ badge.label }}
             </div>
@@ -63,6 +65,21 @@ interface Zone3D {
         </div>
       }
 
+      <!-- House Interior Top Exit & Quick Room Bar -->
+      @if (inHouse()) {
+        <div class="house-bar" [class.embedded]="embedded" (pointerdown)="$event.stopPropagation()">
+          <button type="button" (click)="exitHouse()" class="house-exit-btn">← ออกจากบ้าน</button>
+          <div class="house-title-pill">🏠 บ้านมรกตแสนอบอุ่น</div>
+        </div>
+
+        <div class="room-quick-bar" [class.embedded]="embedded" (pointerdown)="$event.stopPropagation()">
+          <button type="button" (click)="handleRoomAction('desk')" class="room-btn">📒 โต๊ะบัญชี</button>
+          <button type="button" (click)="handleRoomAction('piggy')" class="room-btn">🐷 กระปุกออม</button>
+          <button type="button" (click)="handleRoomAction('wardrobe')" class="room-btn">🧥 ตู้เสื้อผ้า</button>
+          <button type="button" (click)="handleRoomAction('shelf')" class="room-btn">🏺 ชั้นสะสม</button>
+        </div>
+      }
+
       <!-- Camera Zoom / Reset Controls -->
       <div class="zoom-rack" (pointerdown)="$event.stopPropagation()">
         <button type="button" (click)="zoomIn()" aria-label="ซูมเข้า" class="zoom-btn">+</button>
@@ -71,7 +88,7 @@ interface Zone3D {
       </div>
 
       <!-- Zone Detail Bottom Sheet / Game Card -->
-      @if (showInfoCard() && selectedRegion; as region) {
+      @if (!inHouse() && showInfoCard() && selectedRegion; as region) {
         <div class="zone-popup-card" [class.embedded]="embedded" (pointerdown)="$event.stopPropagation()">
           <div class="zone-popup-head">
             <div style="min-width:0;flex:1;">
@@ -105,6 +122,11 @@ interface Zone3D {
           }
 
           <div class="zone-actions">
+            @if (region.code === 'emerald-village') {
+              <button type="button" (click)="enterHouse()" class="mini-action-btn gold">
+                🏠 เข้าบ้าน
+              </button>
+            }
             @for (item of zoneDiscoverables(region.code); track item.code) {
               <button type="button" (click)="onDiscoverAction(item)" class="mini-action-btn gold">
                 ✨ สำรวจเก็บ {{ item.nameTh }} (+45 XP)
@@ -112,7 +134,7 @@ interface Zone3D {
             }
             @if (region.isUnlocked) {
               <button type="button" (click)="openQuests.emit()" class="mini-action-btn">
-                📜 ดูภารกิจประจำเกาะ
+                📜 ดูภารกิจ
               </button>
             }
           </div>
@@ -130,6 +152,13 @@ interface Zone3D {
     .selected-badge,.comp-speech{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.4)}
     .selected-badge{padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5}
     .comp-speech{padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px}
+    .house-bar{position:absolute;top:58px;left:10px;right:10px;z-index:26;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+    .house-bar.embedded{top:104px}
+    .house-exit-btn{pointer-events:auto;padding:7px 12px;border-radius:12px;border:1px solid #6EE7B7;background:rgba(6,40,37,.92);color:#ECFDF5;font-size:12px;font-weight:800;cursor:pointer}
+    .house-title-pill{padding:6px 12px;border-radius:999px;background:rgba(11,17,32,.85);border:1px solid rgba(244,199,106,.45);color:#FDE68A;font-size:11.5px;font-weight:800}
+    .room-quick-bar{position:absolute;left:10px;right:10px;bottom:84px;z-index:25;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+    .room-quick-bar.embedded{bottom:calc(154px + env(safe-area-inset-bottom,0px))}
+    .room-btn{padding:6px 10px;border-radius:12px;border:1px solid rgba(16,185,129,.45);background:rgba(11,17,32,.88);color:#ECFDF5;font-size:11px;font-weight:700;cursor:pointer}
     .island-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(180deg,#0D4A42,#062825)}
     .fallback-title{margin:0;font-size:14px;font-weight:800;color:#ECFDF5}.fallback-sub{margin:0;font-size:12px;color:#A7F3D0;max-width:280px}
     .fallback-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
@@ -148,7 +177,7 @@ interface Zone3D {
     .landmark-name{font-weight:700;color:#6EE7B7}.landmark-stage{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.15);color:#6EE7B7}
     .landmark-sub{font-size:10.5px;color:#94A3B8}.lm-track{height:6px;border-radius:999px;background:#1E293B;overflow:hidden}.lm-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A)}
     .zone-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
-    .mini-action-btn{flex:1;min-width:125px;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.16);color:#6EE7B7;font-size:11px;font-weight:800;cursor:pointer}
+    .mini-action-btn{flex:1;min-width:115px;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.16);color:#6EE7B7;font-size:11px;font-weight:800;cursor:pointer}
     .mini-action-btn.gold{border-color:#FDE68A;background:linear-gradient(90deg,#F4C76A,#F59E0B);color:#062825}
   `]
 })
@@ -170,7 +199,9 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   @Output() selectRegion = new EventEmitter<string>();
   @Output() discoverCollectible = new EventEmitter<string>();
   @Output() openQuests = new EventEmitter<void>();
+  @Output() openRoomModal = new EventEmitter<RoomModalType>();
 
+  readonly inHouse = signal(false);
   readonly showInfoCard = signal(false);
   readonly renderError = signal<string | null>(null);
   readonly selectedBadge = signal<{ label: string; sx: number; sy: number } | null>(null);
@@ -189,6 +220,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private sunLight: THREE.DirectionalLight | null = null;
   private hemiLight: THREE.HemisphereLight | null = null;
   private windowMat: THREE.MeshStandardMaterial | null = null;
+  private islandGroup: THREE.Group | null = null;
+  private roomGroup: THREE.Group | null = null;
   private grassMesh: THREE.Mesh | null = null;
   private windmillBlades: THREE.Group | null = null;
   private crystalGroup: THREE.Group | null = null;
@@ -205,9 +238,9 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
-  private readonly interactiveMeshes: THREE.Object3D[] = [];
-  private readonly walkPos = new THREE.Vector3(-2.5, 0.25, 2.2);
-  private readonly walkTarget = new THREE.Vector3(-2.5, 0.25, 2.2);
+  private interactiveMeshes: THREE.Object3D[] = [];
+  private readonly walkPos = new THREE.Vector3(-2.4, 0.25, 3.8);
+  private readonly walkTarget = new THREE.Vector3(-2.4, 0.25, 3.8);
   private isWalking = false;
   private compJump = 0;
   private arrivalMsg: string | null = null;
@@ -216,14 +249,15 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private downX = 0;
   private downY = 0;
 
+  // Realistic Terrain Positions: Mountain back, Lake center-right, Harbor on water edge, Cottage front-left
   private readonly zones3D: Zone3D[] = [
-    { code: 'emerald-village', x: -4.2, y: 0.25, z: 2.2 },
-    { code: 'savings-forest', x: -3.8, y: 0.25, z: -2.8 },
-    { code: 'crystal-lake', x: 0.5, y: 0.22, z: 1.8 },
-    { code: 'achievement-mountain', x: 0.2, y: 0.25, z: -4.4 },
-    { code: 'dream-district', x: 4.1, y: 0.25, z: -2.4 },
-    { code: 'adventure-harbor', x: 4.5, y: 0.25, z: 2.8 },
-    { code: 'collectors-garden', x: -1.6, y: 0.25, z: 4.6 },
+    { code: 'emerald-village', x: -3.4, y: 0.25, z: 3.6 },
+    { code: 'savings-forest', x: -4.8, y: 0.25, z: -2.5 },
+    { code: 'crystal-lake', x: 0.8, y: 0.22, z: 1.6 },
+    { code: 'achievement-mountain', x: -0.5, y: 0.25, z: -5.2 },
+    { code: 'dream-district', x: 4.2, y: 0.25, z: -2.4 },
+    { code: 'adventure-harbor', x: 2.6, y: 0.24, z: 2.2 },
+    { code: 'collectors-garden', x: -1.8, y: 0.25, z: 5.4 },
     { code: 'future-expansion', x: 6.4, y: 3.3, z: -5.4 }
   ];
 
@@ -243,8 +277,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['timeOfDay']) this.applyTimeOfDayLighting();
     if (changes['companion']) this.updateCompanionAppearance();
-    if (changes['collectibles']) this.rebuildOrbs();
-    if (changes['selectedCode'] && !changes['selectedCode'].firstChange) {
+    if (changes['collectibles'] && !this.inHouse()) this.rebuildOrbs();
+    if (changes['selectedCode'] && !changes['selectedCode'].firstChange && !this.inHouse()) {
       this.focusZone(this.selectedCode, false);
     }
     if (changes['burstTrigger'] && !changes['burstTrigger'].firstChange && this.burstTrigger > 0) {
@@ -282,12 +316,66 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.showInfoCard.set(false);
   }
 
+  enterHouse(): void {
+    if (!this.scene || !this.camera || !this.controls) return;
+    this.sfx.playCardOpen();
+    this.showInfoCard.set(false);
+    this.inHouse.set(true);
+    this.clearIslandGroup();
+    this.buildHouseInterior(this.scene);
+    this.walkPos.set(0, 0.12, 1.4);
+    this.walkTarget.set(0, 0.12, 1.4);
+    this.isWalking = false;
+    this.camera.position.set(6.5, 6.8, 7.5);
+    this.controls.target.set(0, 0.9, 0);
+    this.controls.update();
+    this.showSpeech('ยินดีต้อนรับเข้าสู่บ้านมรกต! 🏠');
+  }
+
+  exitHouse(): void {
+    if (!this.scene || !this.camera || !this.controls) return;
+    this.sfx.playTap();
+    this.inHouse.set(false);
+    this.clearRoomGroup();
+    this.buildIsland(this.scene);
+    this.buildClouds(this.scene);
+    this.rebuildOrbs();
+    this.walkPos.set(-2.4, 0.25, 3.8);
+    this.walkTarget.set(-2.4, 0.25, 3.8);
+    this.isWalking = false;
+    this.resetCamera();
+    this.showSpeech('กลับมาสูดอากาศบนเกาะกันเถอะ 🌿');
+  }
+
+  handleRoomAction(action: string): void {
+    this.sfx.playCardOpen();
+    this.compJump = 1;
+    switch (action) {
+      case 'desk':
+        this.showSpeech('เปิดโต๊ะสมุดบัญชีและภารกิจประจำวัน! 📒');
+        this.openRoomModal.emit('quests');
+        break;
+      case 'piggy':
+        this.showSpeech('ตรวจดูความสำเร็จการออมของเรา! 🐷');
+        this.openRoomModal.emit('achievements');
+        break;
+      case 'wardrobe':
+        this.showSpeech('มาเลือกชุดใหม่กันเถอะ! 🧥');
+        this.openRoomModal.emit('companion');
+        break;
+      default:
+        this.showSpeech('ชมของสะสมในสมุดบันทึก! 🏺');
+        this.openRoomModal.emit('collections');
+        break;
+    }
+  }
+
   zoomIn(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
     dir.multiplyScalar(0.84);
-    if (dir.length() >= 8) this.camera.position.copy(this.controls.target).add(dir);
+    if (dir.length() >= 6) this.camera.position.copy(this.controls.target).add(dir);
   }
 
   zoomOut(): void {
@@ -301,8 +389,13 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   resetCamera(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
-    this.camera.position.set(11.5, 10.2, 13.5);
-    this.controls.target.set(0, 0.6, 0);
+    if (this.inHouse()) {
+      this.camera.position.set(6.5, 6.8, 7.5);
+      this.controls.target.set(0, 0.9, 0);
+    } else {
+      this.camera.position.set(11.5, 10.2, 13.5);
+      this.controls.target.set(0, 0.6, 0);
+    }
     this.controls.update();
   }
 
@@ -329,7 +422,11 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       if (obj.userData['isCompanion']) {
         this.sfx.playTap();
         this.compJump = 1;
-        this.showSpeech('สวัสดี! แตะพื้นเพื่อให้ฉันเดินสำรวจได้นะ 🌿');
+        this.showSpeech(this.inHouse() ? 'แตะเฟอร์นิเจอร์ในห้องเพื่อใช้งานได้เลย!' : 'สวัสดี! แตะพื้นเพื่อให้ฉันเดินสำรวจได้นะ 🌿');
+        return;
+      }
+      if (obj.userData['roomAction']) {
+        this.handleRoomAction(String(obj.userData['roomAction']));
         return;
       }
       if (obj.userData['collectibleCode']) {
@@ -339,14 +436,13 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
         return;
       }
       if (obj.userData['regionCode']) {
-        const code = String(obj.userData['regionCode']);
-        this.focusZone(code, true);
+        this.focusZone(String(obj.userData['regionCode']), true);
         return;
       }
       obj = obj.parent;
     }
 
-    if (hits[0].object === this.grassMesh) {
+    if (hits[0].object === this.grassMesh && !this.inHouse()) {
       const pt = hits[0].point;
       this.walkTarget.set(
         THREE.MathUtils.clamp(pt.x, -7.2, 7.2),
@@ -421,7 +517,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.46;
       controls.minPolarAngle = 0.25;
-      controls.minDistance = 8;
+      controls.minDistance = 6;
       controls.maxDistance = 26;
       controls.target.set(0, 0.6, 0);
       controls.update();
@@ -475,21 +571,155 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  private disposeGroupObjects(g: THREE.Group | null): void {
+    if (!g || !this.scene) return;
+    this.scene.remove(g);
+    g.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      }
+    });
+  }
+
+  private clearIslandGroup(): void {
+    this.disposeGroupObjects(this.islandGroup);
+    this.islandGroup = null;
+    this.windmillBlades = null;
+    this.crystalGroup = null;
+    this.satelliteGroup = null;
+    this.targetRing = null;
+    this.grassMesh = null;
+    for (const c of this.cloudGroups) this.disposeGroupObjects(c);
+    this.cloudGroups.length = 0;
+    this.disposeGroupObjects(this.orbGroup);
+    this.orbGroup = null;
+    this.interactiveMeshes = this.companionGroup ? [this.companionGroup] : [];
+  }
+
+  private clearRoomGroup(): void {
+    this.disposeGroupObjects(this.roomGroup);
+    this.roomGroup = null;
+    this.interactiveMeshes = this.companionGroup ? [this.companionGroup] : [];
+  }
+
+  private buildHouseInterior(scene: THREE.Scene): void {
+    const room = new THREE.Group();
+    this.roomGroup = room;
+    scene.add(room);
+
+    // Warm Wooden Plank Floor
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 0.24, 6.8),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 })
+    );
+    floor.receiveShadow = true;
+    room.add(floor);
+
+    // Cozy Emerald Center Rug
+    const rug = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.7, 0.04, 24),
+      new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.9 })
+    );
+    rug.position.set(0, 0.14, 0.4);
+    rug.receiveShadow = true;
+    room.add(rug);
+
+    // Back & Left Cozy Cream Walls
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.4, 0.22), wallMat);
+    backWall.position.set(0, 1.8, -3.3);
+    backWall.receiveShadow = true;
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.4, 6.8), wallMat);
+    leftWall.position.set(-3.3, 1.8, 0);
+    leftWall.receiveShadow = true;
+
+    // Sunlit Window on Back Wall
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 0.08), this.windowMat!);
+    win.position.set(0, 2.0, -3.18);
+    room.add(backWall, leftWall, win);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+
+    // 1. Desk (โต๊ะสมุดบัญชี -> Quests)
+    const desk = new THREE.Group();
+    desk.position.set(-1.9, 0.12, -2.1);
+    desk.userData['roomAction'] = 'desk';
+    const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.95), woodMat);
+    dTop.position.y = 0.82;
+    dTop.castShadow = true;
+    const dLeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.82, 0.85), woodMat);
+    dLeg1.position.set(-0.72, 0.41, 0);
+    const dLeg2 = dLeg1.clone();
+    dLeg2.position.x = 0.72;
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.35), new THREE.MeshStandardMaterial({ color: 0x10b981 }));
+    book.position.set(0, 0.93, 0);
+    desk.add(dTop, dLeg1, dLeg2, book);
+    room.add(desk);
+    this.interactiveMeshes.push(desk);
+
+    // 2. Emerald Piggy Bank (กระปุกออมสิน -> Achievements)
+    const piggy = new THREE.Group();
+    piggy.position.set(1.8, 0.12, 1.4);
+    piggy.userData['roomAction'] = 'piggy';
+    const pMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.35 });
+    const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 14), pMat);
+    pBody.scale.set(1.2, 0.95, 0.95);
+    pBody.position.y = 0.48;
+    pBody.castShadow = true;
+    const pSnout = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.15, 10), pMat);
+    pSnout.rotation.z = Math.PI / 2;
+    pSnout.position.set(0.5, 0.46, 0);
+    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
+    coin.rotation.x = Math.PI / 2;
+    coin.position.set(0, 0.94, 0);
+    piggy.add(pBody, pSnout, coin);
+    room.add(piggy);
+    this.interactiveMeshes.push(piggy);
+
+    // 3. Wardrobe (ตู้เสื้อผ้า -> Companion)
+    const wardrobe = new THREE.Group();
+    wardrobe.position.set(-2.4, 0.12, 1.2);
+    wardrobe.userData['roomAction'] = 'wardrobe';
+    const wBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.0, 1.3), woodMat);
+    wBox.position.y = 1.0;
+    wBox.castShadow = true;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
+    knob.position.set(0.5, 1.05, 0.18);
+    wardrobe.add(wBox, knob);
+    room.add(wardrobe);
+    this.interactiveMeshes.push(wardrobe);
+
+    // 4. Display Shelf (ชั้นวางของสะสม -> Collections)
+    const shelf = new THREE.Group();
+    shelf.position.set(2.1, 0.12, -2.2);
+    shelf.userData['roomAction'] = 'shelf';
+    const sFrame = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.65, 0.55), woodMat);
+    sFrame.position.y = 0.82;
+    sFrame.castShadow = true;
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.4 }));
+    gem.position.set(-0.28, 1.75, 0);
+    const trophy = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
+    trophy.position.set(0.28, 1.75, 0);
+    shelf.add(sFrame, gem, trophy);
+    room.add(shelf);
+    this.interactiveMeshes.push(shelf);
+  }
+
   private buildClouds(scene: THREE.Scene): void {
     const cloudMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9, transparent: true, opacity: 0.88 });
-    const puffGeo = new THREE.DodecahedronGeometry(0.95, 1);
-    const spots = [
-      [-8, 6.4, -6], [4, 7.2, -9], [-3, 5.8, 7]
-    ];
+    const puffGeo = new THREE.DodecahedronGeometry(0.9, 1);
+    const spots = [[-8, 6.4, -6], [4, 7.2, -9], [-3, 5.8, 7]];
     for (const [cx, cy, cz] of spots) {
       const cg = new THREE.Group();
       cg.position.set(cx, cy, cz);
       const p1 = new THREE.Mesh(puffGeo, cloudMat);
       const p2 = new THREE.Mesh(puffGeo, cloudMat);
-      p2.position.set(0.9, -0.15, 0.2);
+      p2.position.set(0.85, -0.15, 0.2);
       p2.scale.setScalar(0.75);
       const p3 = new THREE.Mesh(puffGeo, cloudMat);
-      p3.position.set(-0.85, -0.18, -0.1);
+      p3.position.set(-0.8, -0.18, -0.1);
       p3.scale.setScalar(0.7);
       cg.add(p1, p2, p3);
       scene.add(cg);
@@ -499,6 +729,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
 
   private buildIsland(scene: THREE.Scene): void {
     const group = new THREE.Group();
+    this.islandGroup = group;
     scene.add(group);
 
     // Sculpted 3D Rocky Cliff + Outcrop Boulders
@@ -517,7 +748,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       group.add(b);
     }
 
-    // Warm Soil Rim & Lush Grass Plateau
+    // Soil Rim & Grass Plateau
     const soil = new THREE.Mesh(
       new THREE.CylinderGeometry(9.45, 9.0, 0.72, 28),
       new THREE.MeshStandardMaterial({ color: 0x85522d, roughness: 0.88 })
@@ -536,11 +767,11 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.grassMesh = grass;
     this.interactiveMeshes.push(grass);
 
-    // Cobblestone Stepping Path
+    // Cobblestone Path leading directly to the front Cottage Door
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
-    const stoneGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.08, 8);
+    const stoneGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.08, 8);
     const pathCoords = [
-      [-3.4, 2.0], [-2.5, 1.8], [-1.5, 1.9], [1.6, 1.6], [2.6, 1.2], [3.3, 0.2], [3.7, -1.0]
+      [-3.4, 4.9], [-2.8, 5.1], [-2.0, 5.2], [-1.0, 5.1], [-0.1, 5.2], [1.8, 4.9], [2.8, 4.0], [3.6, 1.4], [4.0, -0.8]
     ];
     for (const [px, pz] of pathCoords) {
       const st = new THREE.Mesh(stoneGeo, stoneMat);
@@ -549,79 +780,66 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       group.add(st);
     }
 
-    // Crystal Lake & Waterfall
+    // Crystal Lake + Stream Channel + Waterfall
     const waterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.18, metalness: 0.15 });
-    const lakeRim = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.16, 8, 28), new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true }));
+    const lakeRim = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.16, 8, 28), new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true }));
     lakeRim.rotation.x = Math.PI / 2;
-    lakeRim.position.set(0.5, 0.26, 1.8);
+    lakeRim.position.set(0.8, 0.26, 1.6);
     group.add(lakeRim);
 
-    const lake = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, 0.12, 24), waterMat);
-    lake.position.set(0.5, 0.24, 1.8);
+    const lake = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.65, 0.12, 26), waterMat);
+    lake.position.set(0.8, 0.24, 1.6);
     group.add(lake);
 
-    const wf = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.6, 0.28), waterMat);
-    wf.position.set(0.5, -2.0, 8.95);
+    const stream = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 5.2), waterMat);
+    stream.position.set(0.8, 0.25, 6.4);
+    group.add(stream);
+
+    const wf = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.6, 0.28), waterMat);
+    wf.position.set(0.8, -2.0, 8.95);
     group.add(wf);
 
-    // Detailed Wooden Bridge with Railings
+    // Wooden Bridge spanning directly OVER the Water Stream!
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 1.25), woodMat);
-    deck.position.set(0.5, 0.36, 4.3);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 1.25), woodMat);
+    deck.position.set(0.8, 0.42, 5.2);
     deck.castShadow = true;
-    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 0.08), woodMat);
-    rail1.position.set(0.5, 0.68, 3.72);
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.08), woodMat);
+    rail1.position.set(0.8, 0.72, 4.62);
     const rail2 = rail1.clone();
-    rail2.position.z = 4.88;
+    rail2.position.z = 5.78;
     group.add(deck, rail1, rail2);
 
-    // Multi-Layer Fluffy & Pine Trees
+    // Tall Multi-Tier Pine Trees
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
     const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x059669, flatShading: true });
     const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x34d399, flatShading: true });
-    const pineSpots = [[-6.4, 0.5], [-5.4, -4.5], [5.9, -0.3], [-2.8, -5.2]];
+    const pineSpots = [[-6.4, 0.5], [-5.8, -4.4], [6.0, -0.2], [-3.4, -5.6]];
     for (const [tx, tz] of pineSpots) {
       const tg = new THREE.Group();
       tg.position.set(tx, 0.25, tz);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.85, 8), trunkMat);
-      trunk.position.y = 0.42;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.95, 8), trunkMat);
+      trunk.position.y = 0.48;
       trunk.castShadow = true;
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.4, 8), leafMat1);
-      c1.position.y = 1.3;
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.5, 8), leafMat1);
+      c1.position.y = 1.4;
       c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.1, 8), leafMat2);
-      c2.position.y = 2.0;
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.2, 8), leafMat2);
+      c2.position.y = 2.15;
       c2.castShadow = true;
-      const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.85, 8), leafMat2);
-      c3.position.y = 2.6;
+      const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 8), leafMat2);
+      c3.position.y = 2.8;
       tg.add(trunk, c1, c2, c3);
       group.add(tg);
     }
 
-    // Fluffy Rounded Trees
-    const roundSpots = [[2.4, 5.6], [-5.8, 3.4]];
-    for (const [rx, rz] of roundSpots) {
-      const rg = new THREE.Group();
-      rg.position.set(rx, 0.25, rz);
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.9, 8), trunkMat);
-      tr.position.y = 0.45;
-      tr.castShadow = true;
-      const p1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), leafMat1);
-      p1.position.set(0, 1.3, 0);
-      p1.castShadow = true;
-      const p2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), leafMat2);
-      p2.position.set(0.35, 1.55, 0.25);
-      rg.add(tr, p1, p2);
-      group.add(rg);
-    }
-
     // Selection Target Ring
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.25, 32),
+      new THREE.RingGeometry(0.85, 1.12, 32),
       new THREE.MeshBasicMaterial({ color: 0xf4c76a, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(-4.2, 0.3, 2.2);
+    ring.position.set(-3.4, 0.3, 3.6);
     group.add(ring);
     this.targetRing = ring;
 
@@ -632,9 +850,10 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, flatShading: true });
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
 
-    // 1. Emerald Village Composite Cozy Cottage (Foundation + Walls + Gable Roof + Chimney + Door + Lit Windows)
+    // 1. Emerald Village Cottage (Cozy Scale 0.72, Front-Left with Cobblestone Entry)
     const village = new THREE.Group();
-    village.position.set(-4.2, 0.25, 2.2);
+    village.position.set(-3.4, 0.25, 3.6);
+    village.scale.setScalar(0.72);
     village.userData['regionCode'] = 'emerald-village';
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 1.65), stoneMat);
     plinth.position.y = 0.09;
@@ -660,77 +879,74 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     group.add(village);
     this.interactiveMeshes.push(village);
 
-    // 2. Savings Forest Elder Tree (Layered Puffs + Golden Acorns)
+    // 2. Savings Forest Elder Tree (Large & Lush behind Cottage)
     const forest = new THREE.Group();
-    forest.position.set(-3.8, 0.25, -2.8);
+    forest.position.set(-4.8, 0.25, -2.5);
     forest.userData['regionCode'] = 'savings-forest';
-    const fTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.48, 1.5, 8), woodMat);
-    fTrunk.position.y = 0.75;
+    const fTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 1.6, 8), woodMat);
+    fTrunk.position.y = 0.8;
     fTrunk.castShadow = true;
     const fMat1 = new THREE.MeshStandardMaterial({ color: 0x059669, flatShading: true });
     const fMat2 = new THREE.MeshStandardMaterial({ color: 0x34d399, flatShading: true });
-    const fc1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), fMat1);
-    fc1.position.set(0, 1.95, 0);
+    const fc1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2, 1), fMat1);
+    fc1.position.set(0, 2.05, 0);
     fc1.castShadow = true;
-    const fc2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), fMat2);
-    fc2.position.set(0.55, 2.25, 0.35);
-    const fc3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 1), fMat2);
-    fc3.position.set(-0.55, 2.15, -0.3);
+    const fc2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 1), fMat2);
+    fc2.position.set(0.55, 2.35, 0.35);
+    const fc3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.78, 1), fMat2);
+    fc3.position.set(-0.55, 2.25, -0.3);
     const acornMat = new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xd97706, emissiveIntensity: 0.3 });
     const a1 = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), acornMat);
-    a1.position.set(0.75, 1.45, 0.45);
-    const a2 = a1.clone();
-    a2.position.set(-0.65, 1.5, 0.4);
-    forest.add(fTrunk, fc1, fc2, fc3, a1, a2);
+    a1.position.set(0.75, 1.55, 0.45);
+    forest.add(fTrunk, fc1, fc2, fc3, a1);
     group.add(forest);
     this.interactiveMeshes.push(forest);
 
-    // 3. Crystal Lake Sanctuary (Pedestal + Main Gem + Orbiting Shards)
+    // 3. Crystal Lake Sanctuary (Center-Right Water)
     const lakeZone = new THREE.Group();
-    lakeZone.position.set(0.5, 0.22, 1.8);
+    lakeZone.position.set(0.8, 0.22, 1.6);
     lakeZone.userData['regionCode'] = 'crystal-lake';
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 0.45, 8), stoneMat);
-    ped.position.y = 0.22;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.65, 0.4, 8), stoneMat);
+    ped.position.y = 0.2;
     const cGroup = new THREE.Group();
-    cGroup.position.y = 1.25;
+    cGroup.position.y = 1.1;
     const gemMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.5, flatShading: true });
-    const mainGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.65), gemMat);
+    const mainGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), gemMat);
     mainGem.scale.set(0.85, 1.35, 0.85);
-    mainGem.castShadow = true;
-    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), gemMat);
-    shard.position.set(0.95, 0.1, 0);
-    const shard2 = shard.clone();
-    shard2.position.set(-0.95, -0.1, 0);
-    cGroup.add(mainGem, shard, shard2);
+    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), gemMat);
+    shard.position.set(0.8, 0.1, 0);
+    cGroup.add(mainGem, shard);
     this.crystalGroup = cGroup;
     lakeZone.add(ped, cGroup);
     group.add(lakeZone);
     this.interactiveMeshes.push(lakeZone);
 
-    // 4. Achievement Mountain (3 Clustered Peaks + Snow + Lighthouse)
+    // 4. Achievement Mountain (Tallest Backdrop at Back-Center)
     const mtn = new THREE.Group();
-    mtn.position.set(0.2, 0.25, -4.4);
+    mtn.position.set(-0.5, 0.25, -5.2);
+    mtn.scale.setScalar(1.28);
     mtn.userData['regionCode'] = 'achievement-mountain';
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, flatShading: true });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, flatShading: true });
-    const pMain = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.3, 7), rockMat);
-    pMain.position.y = 1.65;
+    const pMain = new THREE.Mesh(new THREE.ConeGeometry(2.1, 3.4, 7), rockMat);
+    pMain.position.y = 1.7;
     pMain.castShadow = true;
-    const pSide1 = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.1, 6), rockMat);
-    pSide1.position.set(-1.35, 1.05, 0.55);
-    const pSide2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.9, 6), rockMat);
-    pSide2.position.set(1.3, 0.95, 0.45);
+    const pSide1 = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 6), rockMat);
+    pSide1.position.set(-1.35, 1.1, 0.55);
+    const pSide2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.0, 6), rockMat);
+    pSide2.position.set(1.3, 1.0, 0.45);
     const snow = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.25, 7), snowMat);
-    snow.position.y = 2.75;
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xf4c76a, emissiveIntensity: 0.7 }));
-    beacon.position.y = 3.55;
+    snow.position.y = 2.82;
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xf4c76a, emissiveIntensity: 0.7 }));
+    beacon.position.y = 3.6;
     mtn.add(pMain, pSide1, pSide2, snow, beacon);
     group.add(mtn);
     this.interactiveMeshes.push(mtn);
 
-    // 5. Dream District Windmill (Stone Base + Tower + Balcony + Rotating 4-Sail Blades)
+    // 5. Dream District Windmill (Smaller Cozy Scale 0.78)
     const dream = new THREE.Group();
-    dream.position.set(4.1, 0.25, -2.4);
+    dream.position.set(4.2, 0.25, -2.4);
+    dream.scale.setScalar(0.78);
     dream.userData['regionCode'] = 'dream-district';
     const dBase = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.4, 10), stoneMat);
     dBase.position.y = 0.2;
@@ -759,29 +975,29 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Planked Pier + Mooring Posts + Sailboat)
+    // 6. Adventure Harbor (Right on Crystal Lake Shoreline -> Sailboat floats on Water!)
     const harbor = new THREE.Group();
-    harbor.position.set(4.5, 0.25, 2.8);
+    harbor.position.set(2.6, 0.24, 2.2);
+    harbor.scale.setScalar(0.75);
     harbor.userData['regionCode'] = 'adventure-harbor';
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.18, 1.1), woodMat);
-    pier.position.y = 0.1;
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 1.0), woodMat);
+    pier.position.set(0.45, 0.1, 0);
     const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 6), woodMat);
-    post1.position.set(-0.85, 0.3, 0.45);
-    const post2 = post1.clone();
-    post2.position.set(0.85, 0.3, 0.45);
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.55), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
-    hull.position.set(0.15, 0.32, 0);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.35, 6), woodMat);
-    mast.position.set(0.15, 1.0, 0);
-    const sail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 3), new THREE.MeshStandardMaterial({ color: 0x2dd4bf, flatShading: true }));
-    sail.position.set(0.15, 1.05, 0);
-    harbor.add(pier, post1, post2, hull, mast, sail);
+    post1.position.set(-0.35, 0.3, 0.42);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.26, 0.52), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+    hull.position.set(-0.85, 0.2, -0.35);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.25, 6), woodMat);
+    mast.position.set(-0.85, 0.85, -0.35);
+    const sail = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.05, 3), new THREE.MeshStandardMaterial({ color: 0x2dd4bf, flatShading: true }));
+    sail.position.set(-0.85, 0.92, -0.35);
+    harbor.add(pier, post1, hull, mast, sail);
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 
-    // 7. Collectors' Garden (Stone Planter + Translucent Glass Dome + Blooms)
+    // 7. Collectors' Garden (Cozy Scale 0.78)
     const garden = new THREE.Group();
-    garden.position.set(-1.6, 0.25, 4.6);
+    garden.position.set(-1.8, 0.25, 5.4);
+    garden.scale.setScalar(0.78);
     garden.userData['regionCode'] = 'collectors-garden';
     const gBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.22, 0.22, 18), stoneMat);
     gBase.position.y = 0.11;
@@ -792,13 +1008,11 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     dome.position.y = 0.22;
     const bloom1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf472b6 }));
     bloom1.position.set(-0.3, 0.42, 0.2);
-    const bloom2 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
-    bloom2.position.set(0.32, 0.4, -0.15);
-    garden.add(gBase, dome, bloom1, bloom2);
+    garden.add(gBase, dome, bloom1);
     group.add(garden);
     this.interactiveMeshes.push(garden);
 
-    // 8. Future Expansion Satellite Island + Golden Sky Pavilion
+    // 8. Future Expansion Satellite Island
     const sat = new THREE.Group();
     sat.position.set(6.4, 3.2, -5.4);
     sat.userData['regionCode'] = 'future-expansion';
@@ -812,11 +1026,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     pavRoof.rotation.y = Math.PI / 4;
     pavRoof.position.y = 1.25;
     sat.add(sBase, sTop, pavFloor, pavRoof);
-    for (const [px, pz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.75, 6), stoneMat);
-      col.position.set(px, 0.65, pz);
-      sat.add(col);
-    }
     this.satelliteGroup = sat;
     group.add(sat);
     this.interactiveMeshes.push(sat);
@@ -832,42 +1041,42 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff9ed, roughness: 0.6 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x062825, roughness: 0.3 });
 
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 14), bodyMat);
-    body.position.y = 0.42;
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 14), bodyMat);
+    body.position.y = 0.38;
     body.castShadow = true;
 
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), creamMat);
-    belly.position.set(0, 0.4, 0.18);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), creamMat);
+    belly.position.set(0, 0.36, 0.16);
 
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 8), bodyMat);
-    tail.position.set(0, 0.38, -0.45);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 8), bodyMat);
+    tail.position.set(0, 0.34, -0.4);
     tail.rotation.x = -0.9;
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 14), bodyMat);
-    head.position.y = 0.96;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 16, 14), bodyMat);
+    head.position.y = 0.88;
     head.castShadow = true;
 
-    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), creamMat);
-    snout.position.set(0, 0.89, 0.28);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), creamMat);
+    snout.position.set(0, 0.82, 0.25);
 
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), darkMat);
-    eyeL.position.set(-0.14, 1.0, 0.3);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), darkMat);
+    eyeL.position.set(-0.13, 0.92, 0.27);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.14;
+    eyeR.position.x = 0.13;
 
-    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 6), bodyMat);
-    earL.position.set(-0.22, 1.32, 0);
+    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 6), bodyMat);
+    earL.position.set(-0.2, 1.22, 0);
     const earR = earL.clone();
-    earR.position.x = 0.22;
+    earR.position.x = 0.2;
 
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.07, 8, 16), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.06, 8, 16), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
     scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 0.7;
+    scarf.position.y = 0.65;
     this.companionScarfMesh = scarf;
 
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 6, 14), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 6, 14), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
     crown.rotation.x = Math.PI / 2;
-    crown.position.y = 1.28;
+    crown.position.y = 1.18;
     this.companionCrownMesh = crown;
 
     g.add(body, belly, tail, head, snout, eyeL, eyeR, earL, earR, scarf, crown);
@@ -887,34 +1096,22 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
             : 0x10b981;
       this.companionBodyMat.color.setHex(color);
     }
-    if (this.companionScarfMesh) {
-      this.companionScarfMesh.visible = this.companion?.accessoryCode === 'explorer-scarf';
-    }
-    if (this.companionCrownMesh) {
-      this.companionCrownMesh.visible = this.companion?.accessoryCode === 'leaf-crown';
-    }
+    if (this.companionScarfMesh) this.companionScarfMesh.visible = this.companion?.accessoryCode === 'explorer-scarf';
+    if (this.companionCrownMesh) this.companionCrownMesh.visible = this.companion?.accessoryCode === 'leaf-crown';
   }
 
   private rebuildOrbs(): void {
-    if (!this.scene) return;
-    if (this.orbGroup) {
-      this.scene.remove(this.orbGroup);
-      this.orbGroup.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.geometry.dispose();
-          (o.material as THREE.Material).dispose();
-        }
-      });
-    }
+    if (!this.scene || this.inHouse()) return;
+    this.disposeGroupObjects(this.orbGroup);
     const og = new THREE.Group();
-    const orbGeo = new THREE.OctahedronGeometry(0.35);
+    const orbGeo = new THREE.OctahedronGeometry(0.32);
     const orbMat = new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xf59e0b, emissiveIntensity: 0.7 });
     for (const c of this.collectibles) {
       if (!c.canDiscover) continue;
       const z = this.zones3D.find((item) => item.code === c.regionCode);
       if (!z) continue;
       const m = new THREE.Mesh(orbGeo, orbMat);
-      m.position.set(z.x + 0.85, z.y + 1.9, z.z + 0.65);
+      m.position.set(z.x + 0.75, z.y + 1.8, z.z + 0.6);
       m.userData['collectibleCode'] = c.code;
       og.add(m);
       this.interactiveMeshes.push(m);
@@ -925,11 +1122,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
 
   private triggerBurst(): void {
     if (!this.scene) return;
-    if (this.burstPoints) {
-      this.scene.remove(this.burstPoints);
-      this.burstPoints.geometry.dispose();
-      (this.burstPoints.material as THREE.Material).dispose();
-    }
+    this.disposeGroupObjects(this.burstPoints as unknown as THREE.Group);
+    if (this.burstPoints) this.scene.remove(this.burstPoints);
     const count = 28;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -1001,7 +1195,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     if (this.windmillBlades) this.windmillBlades.rotation.z = sec * 1.1;
     if (this.crystalGroup) {
       this.crystalGroup.rotation.y = sec * 0.85;
-      this.crystalGroup.position.y = 1.25 + Math.sin(sec * 2.2) * 0.14;
+      this.crystalGroup.position.y = 1.1 + Math.sin(sec * 2.2) * 0.14;
     }
     if (this.satelliteGroup) this.satelliteGroup.position.y = 3.2 + Math.sin(sec * 1.4) * 0.2;
     if (this.orbGroup) {
@@ -1054,20 +1248,22 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     const w = stage.clientWidth;
     const h = stage.clientHeight;
 
-    const z = this.zones3D.find((item) => item.code === this.selectedCode);
-    const reg = this.regions.find((r) => r.code === this.selectedCode);
-    if (z && reg) {
-      const v = new THREE.Vector3(z.x, z.y + 2.8, z.z).project(this.camera);
-      const sx = Math.round((v.x * 0.5 + 0.5) * w);
-      const sy = Math.round((-v.y * 0.5 + 0.5) * h);
-      const cur = this.selectedBadge();
-      if (!cur || Math.abs(cur.sx - sx) > 2 || Math.abs(cur.sy - sy) > 2 || cur.label !== reg.nameTh) {
-        this.ngZone.run(() => this.selectedBadge.set({ label: reg.nameTh, sx, sy }));
+    if (!this.inHouse()) {
+      const z = this.zones3D.find((item) => item.code === this.selectedCode);
+      const reg = this.regions.find((r) => r.code === this.selectedCode);
+      if (z && reg) {
+        const v = new THREE.Vector3(z.x, z.y + 2.6, z.z).project(this.camera);
+        const sx = Math.round((v.x * 0.5 + 0.5) * w);
+        const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+        const cur = this.selectedBadge();
+        if (!cur || Math.abs(cur.sx - sx) > 2 || Math.abs(cur.sy - sy) > 2 || cur.label !== reg.nameTh) {
+          this.ngZone.run(() => this.selectedBadge.set({ label: reg.nameTh, sx, sy }));
+        }
       }
     }
 
     if (this.speechText && Date.now() < this.speechUntil && this.companionGroup) {
-      const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.9, this.walkPos.z).project(this.camera);
+      const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.85, this.walkPos.z).project(this.camera);
       const sx = Math.round((v.x * 0.5 + 0.5) * w);
       const sy = Math.round((-v.y * 0.5 + 0.5) * h);
       this.ngZone.run(() => this.speechBubble.set({ text: this.speechText!, sx, sy }));

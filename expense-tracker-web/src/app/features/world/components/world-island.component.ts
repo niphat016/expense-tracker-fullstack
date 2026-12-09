@@ -372,7 +372,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'dream-district', x: 11.5, y: 1.25, z: -6.5 },
     { code: 'adventure-harbor', x: 18.2, y: -0.12, z: 16.2 },
     { code: 'collectors-garden', x: -3.5, y: 0.33, z: 13.5 },
-    { code: 'future-expansion', x: 16.0, y: 5.8, z: -15.5 }
+    { code: 'future-expansion', x: 11.8, y: 7.2, z: -13.5 }
   ];
 
   private readonly boundPointerDown = (ev: PointerEvent) => this.onPointerDown(ev);
@@ -616,7 +616,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.camera.position.set(6.5, 6.8, 7.5);
       this.controls.target.set(0, 0.9, 0);
     } else {
-      this.camera.position.set(28.3, 24.8, 35.4);
+      this.camera.position.set(31.2, 27.3, 39.0);
       this.controls.target.set(0, 1.0, 0);
     }
     this.controls.update();
@@ -770,7 +770,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.scene = scene;
 
       const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 600);
-      camera.position.set(28.3, 24.8, 35.4);
+      camera.position.set(31.2, 27.3, 39.0);
       this.camera = camera;
 
       const controls = new OrbitControls(camera, canvas);
@@ -1072,13 +1072,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private buildClouds(scene: THREE.Scene): void {
     const puffGeo = new THREE.SphereGeometry(1.3, 14, 10);
     const spots: [number, number, number][] = [
-      [-30, 19.5, -18],
-      [-14, 21.0, -6],
-      [4, 19.2, -20],
-      [22, 20.6, -10],
-      [-20, 19.0, 14],
-      [8, 20.2, 12],
-      [28, 19.6, 18]
+      [-30, 22.5, -18],
+      [-14, 24.0, -5],
+      [6, 22.8, -22],
+      [22, 23.4, -10],
+      [-20, 22.0, 14],
+      [8, 23.2, 12],
+      [28, 22.4, 18]
     ];
     for (const [cx, cy, cz] of spots) {
       const cloudMat = new THREE.MeshStandardMaterial({
@@ -1132,8 +1132,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     oceanGeo.rotateX(-Math.PI / 2);
     const oUniforms: Record<string, THREE.IUniform> = {
       uTime: { value: 0 },
-      uShallowColor: { value: new THREE.Color(0x6fe3c8) },
-      uDeepColor: { value: new THREE.Color(0x3a8ce6) },
+      uShallowColor: { value: new THREE.Color(0x9cead8) },
+      uDeepColor: { value: new THREE.Color(0x4a98e8) },
       uFogColor: { value: new THREE.Color(0xcfefff) },
       uFogNear: { value: 48 },
       uFogFar: { value: 175 }
@@ -1168,7 +1168,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         varying vec3 vWorldPos;
         varying float vFogDepth;
         void main() {
-          float depthT = smoothstep(24.0, 88.0, vDist);
+          float depthT = smoothstep(24.0, 78.0, vDist);
           vec3 col = mix(uShallowColor, uDeepColor, depthT);
           float foamBand = 1.0 - smoothstep(24.2, 27.6, vDist);
           float foamPulse = 0.55 + 0.45 * sin(vDist * 2.4 - uTime * 1.6);
@@ -1239,12 +1239,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mtnTerrace.receiveShadow = true;
     group.add(forestHill, dreamHill, mtnTerrace);
 
-    // 3. Continuous Natural River flowing from Mountain -> Crystal Lake -> under Bridge -> Ocean
-    const riverMat = new THREE.MeshStandardMaterial({
-      color: 0x26b6fa,
-      map: this.makeProcTex('water', 4, 2),
-      roughness: 0.14,
-      metalness: 0.12
+    // 3. Continuous Natural River flowing from Mountain -> Crystal Lake -> fading smoothly into Ocean
+    const riverMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: this.oceanUniforms!['uTime']
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        void main() {
+          float mouthFade = 1.0 - smoothstep(18.5, 23.0, vWorldPos.z);
+          float flow = 0.5 + 0.5 * sin(vWorldPos.z * 1.4 - uTime * 2.2);
+          vec3 col = mix(vec3(0.32, 0.80, 0.94), vec3(0.75, 0.96, 1.0), flow * 0.35);
+          gl_FragColor = vec4(col, 0.9 * mouthFade);
+        }
+      `
     });
     const lakeRim = new THREE.Mesh(
       new THREE.TorusGeometry(4.65, 0.25, 10, 36),
@@ -1291,6 +1310,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const riverMesh = new THREE.Mesh(riverTubeGeo, riverMat);
     riverMesh.position.y = 0.27;
     group.add(riverMesh);
+
+    // White Foam at River Mouth meeting the Ocean
+    const mouthFoam = new THREE.Mesh(
+      new THREE.CircleGeometry(1.7, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
+    );
+    mouthFoam.rotation.x = -Math.PI / 2;
+    mouthFoam.scale.set(1.4, 0.75, 1);
+    mouthFoam.position.set(6.0, -0.36, 21.8);
+    group.add(mouthFoam);
 
     // Wooden Bridge spanning over the outlet river
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
@@ -1765,10 +1794,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(garden);
     this.interactiveMeshes.push(garden);
 
-    // 8. Future Expansion Sky Island
+    // 8. Future Expansion Sky Island (Framed cleanly inside viewport)
     const sat = new THREE.Group();
-    sat.position.set(16.0, 5.8, -15.5);
-    sat.scale.setScalar(1.3);
+    sat.position.set(11.8, 7.2, -13.5);
+    sat.scale.setScalar(1.25);
     sat.userData['regionCode'] = 'future-expansion';
     const sBase = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.9, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true }));
     sBase.rotation.x = Math.PI;
@@ -2535,7 +2564,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.crystalGroup.rotation.y = sec * 0.85;
       this.crystalGroup.position.y = 1.25 + Math.sin(sec * 2.2) * 0.14;
     }
-    if (this.satelliteGroup) this.satelliteGroup.position.y = 5.8 + Math.sin(sec * 1.4) * 0.24;
+    if (this.satelliteGroup) this.satelliteGroup.position.y = 7.2 + Math.sin(sec * 1.4) * 0.24;
     if (this.satRing) this.satRing.rotation.z = sec * 0.7;
     for (let i = 0; i < this.campfireFlames.length; i++) {
       const f = this.campfireFlames[i];
@@ -2700,7 +2729,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         el.style.display = 'none';
         continue;
       }
-      const yOffset = code === 'achievement-mountain' ? 11.8 : 3.8;
+      const yOffset = code === 'achievement-mountain' ? 11.8 : code === 'future-expansion' ? 3.2 : 3.8;
       const v = new THREE.Vector3(z.x, z.y + yOffset, z.z).project(this.camera);
       if (v.z > 1) {
         el.style.display = 'none';
@@ -2708,9 +2737,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       const sx = Math.round((v.x * 0.5 + 0.5) * w);
       const sy = Math.round((-v.y * 0.5 + 0.5) * h);
-      const safeTop = w < 640 ? 126 : 84;
+      const safeTop = w < 640 ? 142 : 96;
       const safeBottom = Math.max(safeTop + 20, h - 106);
-      if (sy < safeTop - 44 || sy > h - 60 || sx < -20 || sx > w + 20) {
+      if (sy < safeTop - 24 || sy > h - 60 || sx < -20 || sx > w + 20) {
         el.style.display = 'none';
         continue;
       }

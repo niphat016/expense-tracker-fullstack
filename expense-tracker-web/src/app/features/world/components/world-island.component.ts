@@ -764,7 +764,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.renderer = renderer;
 
       const scene = new THREE.Scene();
-      const fog = new THREE.Fog(0xcfefff, 60, 220);
+      const fog = new THREE.Fog(0xcfefff, 48, 175);
       scene.fog = fog;
       this.skyFog = fog;
       this.scene = scene;
@@ -784,19 +784,20 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.update();
       this.controls = controls;
 
-      const hemi = new THREE.HemisphereLight(0xbfe4ff, 0x7fb069, 0.9);
+      const hemi = new THREE.HemisphereLight(0xc7d8ff, 0x89c482, 1.25);
       scene.add(hemi);
       this.hemiLight = hemi;
 
-      const sun = new THREE.DirectionalLight(0xffe8c2, 2.2);
+      const sun = new THREE.DirectionalLight(0xffe8c2, 1.75);
       sun.position.set(-22, 30, -18);
       sun.castShadow = true;
       const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 1024 : 2048;
       sun.shadow.mapSize.set(shadowSize, shadowSize);
+      sun.shadow.radius = 3.5;
       sun.shadow.camera.near = 4;
       sun.shadow.camera.far = 85;
-      sun.shadow.bias = -0.0005;
-      sun.shadow.normalBias = 0.02;
+      sun.shadow.bias = -0.0012;
+      sun.shadow.normalBias = 0.05;
       const d = 26;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
@@ -1013,10 +1014,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!ctx) return null;
 
     if (kind === 'grass') {
-      ctx.fillStyle = '#6ee7b7';
+      ctx.fillStyle = '#93e9be';
       ctx.fillRect(0, 0, 128, 128);
       for (let i = 0; i < 160; i++) {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(74,222,128,0.45)' : 'rgba(16,185,129,0.28)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(134,239,172,0.4)' : 'rgba(52,211,153,0.18)';
         ctx.beginPath();
         ctx.arc((i * 37) % 128, (i * 53) % 128, 2 + (i % 3), 0, Math.PI * 2);
         ctx.fill();
@@ -1069,36 +1070,34 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildClouds(scene: THREE.Scene): void {
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.92,
-      transparent: true,
-      opacity: 0.9
-    });
     const puffGeo = new THREE.SphereGeometry(1.3, 14, 10);
     const spots: [number, number, number][] = [
-      [-30, 15.5, -18],
-      [-14, 16.8, -6],
-      [4, 15.2, -20],
-      [22, 16.4, -10],
-      [-20, 14.8, 14],
-      [8, 16.0, 12],
-      [28, 15.0, 18]
+      [-30, 19.5, -18],
+      [-14, 21.0, -6],
+      [4, 19.2, -20],
+      [22, 20.6, -10],
+      [-20, 19.0, 14],
+      [8, 20.2, 12],
+      [28, 19.6, 18]
     ];
     for (const [cx, cy, cz] of spots) {
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.92,
+        transparent: true,
+        opacity: 0.88
+      });
       const cg = new THREE.Group();
       cg.position.set(cx, cy, cz);
+      cg.userData['cloudMat'] = cloudMat;
       const p1 = new THREE.Mesh(puffGeo, cloudMat);
       p1.scale.set(1.45, 0.78, 1.05);
-      p1.castShadow = true;
       const p2 = new THREE.Mesh(puffGeo, cloudMat);
       p2.position.set(1.25, -0.15, 0.25);
       p2.scale.set(1.0, 0.68, 0.85);
-      p2.castShadow = true;
       const p3 = new THREE.Mesh(puffGeo, cloudMat);
       p3.position.set(-1.15, -0.18, -0.15);
       p3.scale.set(0.95, 0.65, 0.8);
-      p3.castShadow = true;
       cg.add(p1, p2, p3);
       scene.add(cg);
       this.cloudGroups.push(cg);
@@ -1134,10 +1133,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const oUniforms: Record<string, THREE.IUniform> = {
       uTime: { value: 0 },
       uShallowColor: { value: new THREE.Color(0x6fe3c8) },
-      uDeepColor: { value: new THREE.Color(0x1e6fd9) },
+      uDeepColor: { value: new THREE.Color(0x3a8ce6) },
       uFogColor: { value: new THREE.Color(0xcfefff) },
-      uFogNear: { value: 60 },
-      uFogFar: { value: 220 }
+      uFogNear: { value: 48 },
+      uFogFar: { value: 175 }
     };
     this.oceanUniforms = oUniforms;
     const oceanMat = new THREE.ShaderMaterial({
@@ -1169,7 +1168,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         varying vec3 vWorldPos;
         varying float vFogDepth;
         void main() {
-          float depthT = smoothstep(24.0, 62.0, vDist);
+          float depthT = smoothstep(24.0, 88.0, vDist);
           vec3 col = mix(uShallowColor, uDeepColor, depthT);
           float foamBand = 1.0 - smoothstep(24.2, 27.6, vDist);
           float foamPulse = 0.55 + 0.45 * sin(vDist * 2.4 - uTime * 1.6);
@@ -1213,7 +1212,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const grassTex = this.makeProcTex('grass', 8, 8);
     const grass = new THREE.Mesh(
       makeOrganicGeo(22.0, 23.2, 0.55, 56, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({ color: 0x9beec6, map: grassTex, roughness: 0.85 })
     );
     grass.position.y = 0.05;
     grass.receiveShadow = true;
@@ -1222,7 +1221,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.interactiveMeshes.push(grass);
 
     // Tier 2 Rolling Hills (Forest Hill NW & Windmill Hill NE)
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, map: grassTex, roughness: 0.85 });
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x86e8b5, map: grassTex, roughness: 0.85 });
     const forestHill = new THREE.Mesh(makeOrganicGeo(7.6, 9.2, 0.9, 32, 1.2), hillMat);
     forestHill.position.set(-10.5, 0.7, -7.5);
     forestHill.receiveShadow = true;
@@ -1232,7 +1231,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // Tier 3 Mountain Foothill Terrace (Back-Center)
     const mtnTerrace = new THREE.Mesh(
       makeOrganicGeo(8.8, 11.2, 1.65, 32, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x4ade80, map: grassTex, roughness: 0.88 })
+      new THREE.MeshStandardMaterial({ color: 0x86e8b5, map: grassTex, roughness: 0.88 })
     );
     mtnTerrace.position.set(-1.0, 1.08, -14.5);
     mtnTerrace.receiveShadow = true;
@@ -1853,8 +1852,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         uniform vec3 uHorizonColor;
         varying float vY;
         void main() {
-          float h = clamp(vY * 1.15, 0.0, 1.0);
-          gl_FragColor = vec4(mix(uHorizonColor, uTopColor, pow(h, 0.72)), 1.0);
+          float h = smoothstep(0.0, 0.85, clamp(vY * 1.1, 0.0, 1.0));
+          gl_FragColor = vec4(mix(uHorizonColor, uTopColor, h), 1.0);
         }
       `
     });
@@ -2313,8 +2312,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!this.sunLight || !this.hemiLight) return;
     const isRain = this.weather === 'rain';
     const isSnow = this.weather === 'snow';
-    const fogNear = isRain ? 42 : 60;
-    const fogFar = isRain ? 165 : 220;
+    const fogNear = isRain ? 38 : 48;
+    const fogFar = isRain ? 145 : 175;
 
     if (this.timeOfDay === 'sunset') {
       this.sunLight.color.setHex(0xfb923c);
@@ -2366,12 +2365,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
     } else if (this.useNewLighting()) {
       this.sunLight.color.setHex(0xffe8c2);
-      this.sunLight.intensity = isRain ? 1.35 : isSnow ? 1.9 : 2.2;
+      this.sunLight.intensity = isRain ? 1.2 : isSnow ? 1.55 : 1.75;
       this.sunLight.position.set(-22, 30, -18);
-      this.sunLight.shadow.normalBias = 0.02;
-      this.hemiLight.color.setHex(0xbfe4ff);
-      this.hemiLight.groundColor.setHex(0x7fb069);
-      this.hemiLight.intensity = isRain ? 0.72 : 0.9;
+      this.sunLight.shadow.bias = -0.0012;
+      this.sunLight.shadow.normalBias = 0.05;
+      this.hemiLight.color.setHex(0xc7d8ff);
+      this.hemiLight.groundColor.setHex(0x89c482);
+      this.hemiLight.intensity = isRain ? 0.95 : 1.25;
       if (this.renderer) this.renderer.toneMappingExposure = 1.1;
       if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
       if (this.villageLight) this.villageLight.intensity = 0;
@@ -2554,6 +2554,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const cg = this.cloudGroups[i];
       cg.position.x += cloudSpeed * dt;
       if (cg.position.x > 42) cg.position.x = -42;
+      const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
+      if (cMat && this.camera) {
+        const dist = this.camera.position.distanceTo(cg.position);
+        cMat.opacity = THREE.MathUtils.clamp((dist - 10) / 14, 0, 0.88);
+      }
     }
     if (this.weatherPoints && this.weatherPoints.visible) {
       const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;

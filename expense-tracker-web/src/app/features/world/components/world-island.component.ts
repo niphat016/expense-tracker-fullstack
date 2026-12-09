@@ -16,6 +16,7 @@ import {
   ViewChildren,
   afterNextRender,
   inject,
+  isDevMode,
   signal
 } from '@angular/core';
 import * as THREE from 'three';
@@ -83,6 +84,17 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
           <button type="button" (click)="handleRoomAction('wardrobe')" class="room-btn">🧥 ตู้เสื้อผ้า</button>
           <button type="button" (click)="handleRoomAction('shelf')" class="room-btn">🏺 ชั้นสะสม</button>
         </div>
+      }
+
+      <!-- Dev-only Before/After Lighting Toggle -->
+      @if (isDev && !photoMode) {
+        <button
+          type="button"
+          class="gfx-debug-btn"
+          (pointerdown)="$event.stopPropagation()"
+          (click)="toggleRenderPreset()">
+          {{ useNewLighting() ? '✨ กราฟิกใหม่' : '🕰️ กราฟิกเดิม' }} • {{ fpsDisplay() }} FPS
+        </button>
       }
 
       <!-- Camera Zoom / Reset Controls -->
@@ -202,6 +214,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
+    .gfx-debug-btn{position:absolute;left:10px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:32;padding:5px 10px;border-radius:999px;border:1px solid rgba(191,228,255,.45);background:rgba(11,17,32,.82);color:#E0F2FE;font-size:10.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px)}
     .zone-popup-card{position:absolute;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
     .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}.zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
@@ -256,6 +269,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly inHouse = signal(false);
   readonly showInfoCard = signal(false);
   readonly renderError = signal<string | null>(null);
+  readonly isDev = isDevMode();
+  readonly useNewLighting = signal(true);
+  readonly fpsDisplay = signal(60);
+  private fpsFrames = 0;
+  private fpsLastMs = 0;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -513,6 +531,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  toggleRenderPreset(): void {
+    this.useNewLighting.set(!this.useNewLighting());
+    this.applyTimeOfDayLighting();
+    if (this.renderer && this.scene && this.camera) {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   playMiniActivity(kind: 'fish' | 'garden'): void {
     this.sfx.playXpReward();
     this.compJump = 1;
@@ -709,12 +735,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const h = Math.max(360, stage.clientHeight || (typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.72) : 540));
 
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.22;
+      renderer.toneMappingExposure = 1.1;
       this.renderer = renderer;
 
       const scene = new THREE.Scene();
@@ -738,18 +765,20 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.update();
       this.controls = controls;
 
-      const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x86efac, 1.35);
+      const hemi = new THREE.HemisphereLight(0xbfe4ff, 0x7fb069, 0.9);
       scene.add(hemi);
       this.hemiLight = hemi;
 
-      const sun = new THREE.DirectionalLight(0xfffbeb, 1.85);
-      sun.position.set(22, 34, 24);
+      const sun = new THREE.DirectionalLight(0xffe8c2, 2.2);
+      sun.position.set(-22, 30, -18);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.near = 2;
-      sun.shadow.camera.far = 95;
+      const shadowSize = typeof window !== 'undefined' && window.innerWidth < 768 ? 1024 : 2048;
+      sun.shadow.mapSize.set(shadowSize, shadowSize);
+      sun.shadow.camera.near = 4;
+      sun.shadow.camera.far = 85;
       sun.shadow.bias = -0.0005;
-      const d = 32;
+      sun.shadow.normalBias = 0.02;
+      const d = 26;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;
@@ -963,18 +992,18 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!ctx) return null;
 
     if (kind === 'grass') {
-      ctx.fillStyle = '#86efac';
+      ctx.fillStyle = '#6ee7b7';
       ctx.fillRect(0, 0, 128, 128);
       for (let i = 0; i < 160; i++) {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(110,231,183,0.45)' : 'rgba(52,211,153,0.28)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(74,222,128,0.45)' : 'rgba(16,185,129,0.28)';
         ctx.beginPath();
         ctx.arc((i * 37) % 128, (i * 53) % 128, 2 + (i % 3), 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (kind === 'water') {
       const grad = ctx.createLinearGradient(0, 0, 128, 128);
-      grad.addColorStop(0, '#38bdf8');
-      grad.addColorStop(1, '#2dd4bf');
+      grad.addColorStop(0, '#22b8fc');
+      grad.addColorStop(1, '#14d4ba');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 128, 128);
       ctx.strokeStyle = 'rgba(255,255,255,0.34)';
@@ -1070,7 +1099,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // 1. Vast Bright Turquoise Ocean surrounding the island
     const oceanGeo = new THREE.CircleGeometry(280, 56);
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
+      color: 0x26b6fa,
       map: this.makeProcTex('water', 18, 18),
       roughness: 0.22,
       metalness: 0.12
@@ -1108,7 +1137,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const grassTex = this.makeProcTex('grass', 8, 8);
     const grass = new THREE.Mesh(
       makeOrganicGeo(22.0, 23.2, 0.55, 56, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0x86efac, map: grassTex, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.85 })
     );
     grass.position.y = 0.05;
     grass.receiveShadow = true;
@@ -1117,7 +1146,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.interactiveMeshes.push(grass);
 
     // Tier 2 Rolling Hills (Forest Hill NW & Windmill Hill NE)
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.85 });
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, map: grassTex, roughness: 0.85 });
     const forestHill = new THREE.Mesh(makeOrganicGeo(7.6, 9.2, 0.9, 32, 1.2), hillMat);
     forestHill.position.set(-10.5, 0.7, -7.5);
     forestHill.receiveShadow = true;
@@ -1127,7 +1156,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // Tier 3 Mountain Foothill Terrace (Back-Center)
     const mtnTerrace = new THREE.Mesh(
       makeOrganicGeo(8.8, 11.2, 1.65, 32, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.88 })
+      new THREE.MeshStandardMaterial({ color: 0x4ade80, map: grassTex, roughness: 0.88 })
     );
     mtnTerrace.position.set(-1.0, 1.08, -14.5);
     mtnTerrace.receiveShadow = true;
@@ -1135,7 +1164,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     // 3. Continuous Natural River flowing from Mountain -> Crystal Lake -> under Bridge -> Ocean
     const riverMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
+      color: 0x26b6fa,
       map: this.makeProcTex('water', 4, 2),
       roughness: 0.14,
       metalness: 0.12
@@ -1284,6 +1313,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const rockGeo = new THREE.IcosahedronGeometry(0.65, 1);
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockSpots.length);
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
     rockSpots.forEach(([x, y, z, s], idx) => {
       dummy.position.set(x, y + 0.25 * s, z);
       dummy.rotation.set(idx * 0.4, idx * 0.9, 0);
@@ -1497,6 +1528,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     const pBack = new THREE.Mesh(new THREE.ConeGeometry(3.4, 6.4, 7), mtnRockMat);
     pBack.position.set(1.8, 3.1, -2.5);
+    pBack.castShadow = true;
     const beacon = new THREE.Mesh(
       new THREE.SphereGeometry(0.45, 12, 12),
       new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xf4c76a, emissiveIntensity: 0.85 })
@@ -1519,6 +1551,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     dWin.position.set(0, 1.4, 0.9);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.15, 20), new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.65 }));
     cap.position.y = 3.5;
+    cap.castShadow = true;
     const blades = new THREE.Group();
     blades.position.set(0, 2.45, 0.92);
     const sailMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7 });
@@ -2016,10 +2049,33 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.celestialBody) this.celestialBody.position.set(22, 34, -45);
       for (const bf of this.butterflies) bf.visible = false;
       if (this.skyFog) this.skyFog.color.setHex(0x0f172a);
+    } else if (this.useNewLighting()) {
+      this.sunLight.color.setHex(0xffe8c2);
+      this.sunLight.intensity = 2.2;
+      this.sunLight.position.set(-22, 30, -18);
+      this.sunLight.shadow.normalBias = 0.02;
+      this.hemiLight.color.setHex(0xbfe4ff);
+      this.hemiLight.groundColor.setHex(0x7fb069);
+      this.hemiLight.intensity = 0.9;
+      if (this.renderer) this.renderer.toneMappingExposure = 1.1;
+      if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
+      if (this.villageLight) this.villageLight.intensity = 0;
+      if (this.crystalLight) this.crystalLight.intensity = 0.35;
+      if (this.fireflyPoints) this.fireflyPoints.visible = false;
+      if (this.starPoints) this.starPoints.visible = false;
+      if (this.celestialMat) this.celestialMat.color.setHex(0xfef08a);
+      if (this.celestialBody) this.celestialBody.position.set(-28, 32, -45);
+      for (const bf of this.butterflies) bf.visible = true;
+      if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
     } else {
       this.sunLight.color.setHex(0xfffbeb);
       this.sunLight.intensity = 1.85;
+      this.sunLight.position.set(22, 34, 24);
+      this.sunLight.shadow.normalBias = 0;
+      this.hemiLight.color.setHex(0xf0f9ff);
+      this.hemiLight.groundColor.setHex(0x86efac);
       this.hemiLight.intensity = 1.35;
+      if (this.renderer) this.renderer.toneMappingExposure = 1.22;
       if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
       if (this.villageLight) this.villageLight.intensity = 0;
       if (this.crystalLight) this.crystalLight.intensity = 0.35;
@@ -2045,6 +2101,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         if (this.renderer && this.scene && this.camera) {
           this.renderer.render(this.scene, this.camera);
           this.updateOverlays();
+        }
+        if (this.isDev) {
+          this.fpsFrames++;
+          if (t - this.fpsLastMs >= 1000) {
+            const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, t - this.fpsLastMs));
+            this.fpsFrames = 0;
+            this.fpsLastMs = t;
+            this.ngZone.run(() => this.fpsDisplay.set(fps));
+          }
         }
         this.rafId = requestAnimationFrame(loop);
       } catch (err: unknown) {

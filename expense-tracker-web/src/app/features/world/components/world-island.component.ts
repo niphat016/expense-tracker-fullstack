@@ -21,6 +21,7 @@ import {
 } from '@angular/core';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -1455,7 +1456,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (puffInst1.instanceColor) puffInst1.instanceColor.needsUpdate = true;
     if (puffInst2.instanceColor) puffInst2.instanceColor.needsUpdate = true;
     if (puffInst3.instanceColor) puffInst3.instanceColor.needsUpdate = true;
-    group.add(trunkInst, puffInst1, puffInst2, puffInst3);
+    const fallbackTreeGroup = new THREE.Group();
+    fallbackTreeGroup.add(trunkInst, puffInst1, puffInst2, puffInst3);
+    group.add(fallbackTreeGroup);
+    void this.loadGlbTrees(group, treeSpots, fallbackTreeGroup);
 
     // Smooth River-Worn Rocks & Pastel Flower Bushes (InstancedMesh)
     const rockSpots: [number, number, number, number][] = [
@@ -1516,6 +1520,94 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.targetRing = ring;
 
     this.buildLandmarks(group);
+  }
+
+  private async loadGlbTrees(
+    parentGroup: THREE.Group,
+    treeSpots: [number, number, number, number][],
+    fallbackGroup: THREE.Group
+  ): Promise<void> {
+    const specs: { url: string; targetHeight: number }[] = [
+      { url: '/models/tree-round.glb', targetHeight: 3.1 },
+      { url: '/models/tree-pine.glb', targetHeight: 3.3 },
+      { url: '/models/tree-autumn.glb', targetHeight: 3.0 },
+      { url: '/models/tree-small.glb', targetHeight: 2.3 },
+      { url: '/models/bush.glb', targetHeight: 1.35 }
+    ];
+    const loader = new GLTFLoader();
+    const loaded = await Promise.allSettled(specs.map((s) => loader.loadAsync(s.url)));
+    if (this.destroyed || this.inHouse() || this.islandGroup !== parentGroup) return;
+
+    let anyFailed = false;
+    const glbGroup = new THREE.Group();
+    const dummy = new THREE.Object3D();
+    const childMat = new THREE.Matrix4();
+    const instMat = new THREE.Matrix4();
+
+    specs.forEach((spec, typeIdx) => {
+      const res = loaded[typeIdx];
+      if (res.status !== 'fulfilled') {
+        anyFailed = true;
+        console.warn('[SpendlyWorld] Failed to load tree GLB, using fallback:', spec.url, res.reason);
+        return;
+      }
+
+      const spotIndices = treeSpots
+        .map((_, idx) => idx)
+        .filter((idx) => idx % specs.length === typeIdx);
+      if (spotIndices.length === 0) return;
+
+      const root = res.value.scene;
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const normScale = spec.targetHeight / Math.max(0.01, size.y);
+      const baseOffsetY = -box.min.y * normScale;
+
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !obj.geometry) return;
+        const mat = obj.material;
+        const inst = new THREE.InstancedMesh(obj.geometry, mat, spotIndices.length);
+        inst.castShadow = true;
+        inst.receiveShadow = false;
+        childMat.copy(obj.matrixWorld);
+
+        spotIndices.forEach((spotIdx, i) => {
+          const [x, y, z] = treeSpots[spotIdx];
+          const randScale = 0.85 + ((spotIdx * 37) % 31) * 0.01; // 0.85 - 1.15
+          const randRotY = ((spotIdx * 137.5) % 360) * (Math.PI / 180);
+          dummy.position.set(x, y + baseOffsetY, z);
+          dummy.rotation.set(0, randRotY, 0);
+          dummy.scale.setScalar(normScale * randScale);
+          dummy.updateMatrix();
+          instMat.multiplyMatrices(dummy.matrix, childMat);
+          inst.setMatrixAt(i, instMat);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        glbGroup.add(inst);
+      });
+    });
+
+    if (glbGroup.children.length > 0) {
+      parentGroup.add(glbGroup);
+      if (!anyFailed) {
+        fallbackGroup.visible = false;
+        parentGroup.remove(fallbackGroup);
+        fallbackGroup.traverse((obj) => {
+          if (obj instanceof THREE.InstancedMesh) obj.dispose();
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry?.dispose();
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material?.dispose();
+          }
+        });
+      }
+      if (this.renderer && this.scene && this.camera) {
+        if (this.composer && this.bloomEnabled) this.composer.render();
+        else this.renderer.render(this.scene, this.camera);
+      }
+    }
   }
 
   private buildLandmarks(group: THREE.Group): void {

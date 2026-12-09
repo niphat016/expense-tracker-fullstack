@@ -796,6 +796,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }, 300);
 
       if (this.reducedMotion) {
+        controls.addEventListener('change', () => {
+          if (this.renderer && this.scene && this.camera) {
+            this.renderer.render(this.scene, this.camera);
+            this.updateOverlays();
+          }
+        });
         renderer.render(scene, camera);
         this.updateOverlays();
       } else {
@@ -2274,6 +2280,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
     this.controls?.update();
+    if (this.scene) {
+      this.renderer.render(this.scene, this.camera);
+      this.updateOverlays();
+    }
   }
 
   private disposeThree(): void {

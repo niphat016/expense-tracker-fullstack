@@ -44,6 +44,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           [burstTrigger]="world.xpPopup()?.id ?? 0"
           (selectRegion)="world.selectRegion($event)"
           (discoverCollectible)="world.discoverCollectible($event)"
+          (dailyGemCollected)="onDailyGemCollected($event)"
           (openQuests)="openModal('quests')"
           (openRoomModal)="openModal($event)" />
       } @else if (world.loading()) {
@@ -97,6 +98,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           @if (world.xpPopup(); as pop) {
             <div class="hud-xp-popup">✨ +{{ pop.amount }} XP • {{ pop.label }}</div>
           }
+          <div class="daily-gem-pill">💎 คริสตัลวันนี้ {{ dailyGemsCount }}/4</div>
         </div>
 
         <div class="hud-top-actions">
@@ -254,6 +256,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .xp-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A);transition:width .5s ease}
     .streak-pill{font-size:10px;font-weight:800;color:#F4C76A;flex-shrink:0}
     .hud-xp-popup{pointer-events:auto;align-self:flex-start;padding:5px 12px;border-radius:999px;background:linear-gradient(90deg,#34D399,#F4C76A);color:#062825;font-size:11px;font-weight:900;box-shadow:0 8px 20px rgba(16,185,129,.45)}
+    .daily-gem-pill{pointer-events:none;align-self:flex-start;padding:3px 10px;border-radius:999px;background:rgba(11,17,32,.78);border:1px solid rgba(244,199,106,.4);color:#FDE68A;font-size:10px;font-weight:800}
     .hud-btn{height:34px;padding:0 10px;border-radius:12px;color:#ECFDF5;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
     .hud-btn.active{background:#10B981;color:#062825;border-color:#6EE7B7}
     .hud-btn-text{display:none}@media(min-width:640px){.hud-btn-text{display:inline}}
@@ -291,6 +294,7 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   @Output() exitWorld = new EventEmitter<void>();
   readonly world = inject(WorldStateService);
   readonly sfx = inject(WorldSfxService);
+  dailyGemsCount = 0;
 
   readonly dockItems: { key: DockModalKey; label: string; emoji: string; title: string }[] = [
     { key: 'quests', label: 'ภารกิจ', emoji: '📜', title: 'กระดานภารกิจประจำเกาะ' },
@@ -305,6 +309,12 @@ export class WorldShellComponent implements OnInit, OnDestroy {
       document.body.style.overflow = 'hidden';
       document.documentElement.style.overflow = 'hidden';
     }
+    try {
+      const d = new Date();
+      const key = `spendly_world_daily_gems_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const raw = localStorage.getItem(key);
+      this.dailyGemsCount = raw ? (JSON.parse(raw) as number[]).length : 0;
+    } catch {}
     void this.world.load();
   }
 
@@ -367,6 +377,16 @@ export class WorldShellComponent implements OnInit, OnDestroy {
       case 'wind': return 'ลมโชย';
       case 'snow': return 'หิมะตก';
       default: return 'แจ่มใส';
+    }
+  }
+
+  onDailyGemCollected(count: number): void {
+    this.dailyGemsCount = count;
+    if (count >= 4) {
+      this.world.triggerXpPopup(10, 'เก็บคริสตัลครบ 4/4 วันนี้! 🎉');
+      this.world.showToast('ยินดีด้วย! เก็บคริสตัลประจำวันครบ 4/4 แล้ว 🎉');
+    } else {
+      this.world.triggerXpPopup(10, `คริสตัลวันนี้ ${count}/4`);
     }
   }
 

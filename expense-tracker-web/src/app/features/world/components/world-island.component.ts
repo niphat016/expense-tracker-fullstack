@@ -206,6 +206,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() burstTrigger = 0;
   @Output() selectRegion = new EventEmitter<string>();
   @Output() discoverCollectible = new EventEmitter<string>();
+  @Output() dailyGemCollected = new EventEmitter<number>();
   @Output() openQuests = new EventEmitter<void>();
   @Output() openRoomModal = new EventEmitter<RoomModalType>();
 
@@ -246,6 +247,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private weatherPoints: THREE.Points | null = null;
   private weatherMat: THREE.PointsMaterial | null = null;
   private explorerNpc: THREE.Group | null = null;
+  private satRing: THREE.Mesh | null = null;
+  private campfireLight: THREE.PointLight | null = null;
+  private readonly campfireFlames: THREE.Mesh[] = [];
+  private readonly dailyGems: THREE.Group[] = [];
+  private pendingGemIdx: number | null = null;
   private readonly npcGroups: THREE.Group[] = [];
   private skyFog: THREE.FogExp2 | null = null;
   private windmillBlades: THREE.Group | null = null;
@@ -511,6 +517,25 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     let obj: THREE.Object3D | null = hits[0].object;
     while (obj) {
+      if (obj.userData['dailyGemIdx'] !== undefined) {
+        const idx = Number(obj.userData['dailyGemIdx']);
+        const gem = this.dailyGems[idx];
+        if (gem && gem.visible) {
+          this.ngZone.run(() => {
+            this.sfx.playStep();
+            this.pendingGemIdx = idx;
+            this.walkTarget.set(gem.position.x, 0.33, gem.position.z);
+            this.isWalking = true;
+            this.arrivalMsg = null;
+            if (this.targetRing) {
+              this.targetRing.position.set(gem.position.x, 0.36, gem.position.z);
+              this.targetRing.visible = true;
+            }
+            this.showSpeech('กำลังวิ่งไปเก็บคริสตัล! ✨');
+          });
+        }
+        return;
+      }
       if (obj.userData['npcSpeech']) {
         const speech = String(obj.userData['npcSpeech']);
         this.ngZone.run(() => {
@@ -665,6 +690,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.buildWeather(scene);
       this.buildNpcs(scene);
       this.buildAmbientLife(scene);
+      this.buildDailyGems(scene);
       this.buildCompanion(scene);
       this.rebuildOrbs();
       this.applyTimeOfDayLighting();
@@ -1488,9 +1514,52 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     pavRoof.rotation.y = Math.PI / 4;
     pavRoof.position.y = 1.35;
     sat.add(sBase, sTop, pavFloor, pavRoof);
+    const satRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.85, 0.08, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.72 })
+    );
+    satRing.rotation.x = Math.PI / 2.2;
+    sat.add(satRing);
+    this.satRing = satRing;
+    const miniRockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const mr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), miniRockMat);
+      mr.position.set(Math.cos(a) * 3.1, -0.3 + (i % 2) * 0.4, Math.sin(a) * 3.1);
+      sat.add(mr);
+    }
     this.satelliteGroup = sat;
     group.add(sat);
     this.interactiveMeshes.push(sat);
+
+    // Beach Campfire on Lower Sandy Shore
+    const camp = new THREE.Group();
+    camp.position.set(-6.5, 0.06, 19.2);
+    const cStoneMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const st = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), cStoneMat);
+      st.position.set(Math.cos(a) * 0.52, 0.08, Math.sin(a) * 0.52);
+      camp.add(st);
+    }
+    const log1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.95, 8), woodMat);
+    log1.rotation.z = Math.PI / 2;
+    log1.rotation.y = 0.6;
+    log1.position.y = 0.1;
+    const log2 = log1.clone();
+    log2.rotation.y = -0.6;
+    const flameMat1 = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+    const flameMat2 = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 8), flameMat1);
+    f1.position.y = 0.36;
+    const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.44, 8), flameMat2);
+    f2.position.set(0.06, 0.34, 0.04);
+    this.campfireFlames.push(f1, f2);
+    const cfLight = new THREE.PointLight(0xfb923c, 1.2, 8, 1.5);
+    cfLight.position.y = 0.8;
+    this.campfireLight = cfLight;
+    camp.add(log1, log2, f1, f2, cfLight);
+    group.add(camp);
   }
 
   private buildSkyBodies(scene: THREE.Scene): void {
@@ -1650,64 +1719,119 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  private todayGemKey(): string {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `spendly_world_daily_gems_${d.getFullYear()}-${mm}-${dd}`;
+  }
+
+  private getCollectedDailyGems(): number[] {
+    try {
+      const raw = localStorage.getItem(this.todayGemKey());
+      return raw ? (JSON.parse(raw) as number[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private buildDailyGems(scene: THREE.Scene): void {
+    const pool: [number, number, number][] = [
+      [-11.5, 0.9, 6.2], [-4.8, 0.9, 10.5], [0.5, 0.9, 8.8], [10.2, 0.9, 11.4],
+      [-12.2, 1.65, -5.5], [9.5, 1.7, -4.8], [-1.2, 0.9, -4.2], [13.5, 0.9, 6.8]
+    ];
+    const daySeed = new Date().getDate();
+    const collected = this.getCollectedDailyGems();
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.65,
+      roughness: 0.2
+    });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+    for (let i = 0; i < 4; i++) {
+      const [gx, gy, gz] = pool[(daySeed + i * 2) % pool.length];
+      const g = new THREE.Group();
+      g.position.set(gx, gy, gz);
+      g.userData['dailyGemIdx'] = i;
+      g.visible = !collected.includes(i);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), gemMat);
+      star.scale.set(0.9, 1.35, 0.9);
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 16), ringMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = -0.35;
+      g.add(star, halo);
+      scene.add(g);
+      this.dailyGems.push(g);
+      this.interactiveMeshes.push(g);
+    }
+  }
+
   private buildCompanion(scene: THREE.Scene): void {
     const g = new THREE.Group();
     g.position.copy(this.walkPos);
     g.userData['isCompanion'] = true;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.42 });
     this.companionBodyMat = bodyMat;
     const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff9ed, roughness: 0.55 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x062825, roughness: 0.25 });
-    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.65 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.15 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.6 });
 
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 18), bodyMat);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), bodyMat);
     body.position.y = 0.4;
+    body.scale.set(1.06, 0.98, 1.04);
     body.castShadow = true;
 
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.3, 18, 14), creamMat);
-    belly.position.set(0, 0.38, 0.16);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.31, 18, 14), creamMat);
+    belly.position.set(0, 0.38, 0.17);
 
-    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.28, 8, 12), bodyMat);
-    tail.position.set(0, 0.36, -0.4);
+    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.28, 8, 12), bodyMat);
+    tail.position.set(0, 0.36, -0.42);
     tail.rotation.x = -0.9;
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 18), bodyMat);
-    head.position.y = 0.9;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 24, 18), bodyMat);
+    head.position.y = 0.92;
     head.castShadow = true;
 
     const snout = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), creamMat);
-    snout.position.set(0, 0.84, 0.26);
+    snout.position.set(0, 0.85, 0.28);
 
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), darkMat);
-    eyeL.position.set(-0.13, 0.94, 0.28);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), darkMat);
+    eyeL.position.set(-0.14, 0.96, 0.29);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.13;
+    eyeR.position.x = 0.14;
 
-    const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), cheekMat);
-    cheekL.position.set(-0.22, 0.84, 0.22);
-    cheekL.scale.set(1.2, 0.7, 0.5);
+    const specL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), whiteMat);
+    specL.position.set(-0.125, 0.985, 0.345);
+    const specR = specL.clone();
+    specR.position.x = 0.155;
+
+    const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), cheekMat);
+    cheekL.position.set(-0.23, 0.85, 0.24);
+    cheekL.scale.set(1.25, 0.72, 0.5);
     const cheekR = cheekL.clone();
-    cheekR.position.x = 0.22;
+    cheekR.position.x = 0.23;
 
-    const earL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.18, 6, 10), bodyMat);
-    earL.position.set(-0.21, 1.24, 0);
-    earL.rotation.z = 0.22;
+    const earL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.2, 6, 10), bodyMat);
+    earL.position.set(-0.22, 1.28, 0);
+    earL.rotation.z = 0.18;
     const earR = earL.clone();
-    earR.position.x = 0.21;
-    earR.rotation.z = -0.22;
+    earR.position.x = 0.22;
+    earR.rotation.z = -0.18;
 
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.065, 12, 20), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.065, 12, 20), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
     scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 0.67;
+    scarf.position.y = 0.68;
     this.companionScarfMesh = scarf;
 
     const crown = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 10, 18), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
     crown.rotation.x = Math.PI / 2;
-    crown.position.y = 1.2;
+    crown.position.y = 1.24;
     this.companionCrownMesh = crown;
 
-    g.add(body, belly, tail, head, snout, eyeL, eyeR, cheekL, cheekR, earL, earR, scarf, crown);
+    g.add(body, belly, tail, head, snout, eyeL, eyeR, specL, specR, cheekL, cheekR, earL, earR, scarf, crown);
     g.scale.setScalar(1.45);
     scene.add(g);
     this.companionGroup = g;
@@ -1880,6 +2004,18 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.crystalGroup.position.y = 1.25 + Math.sin(sec * 2.2) * 0.14;
     }
     if (this.satelliteGroup) this.satelliteGroup.position.y = 5.8 + Math.sin(sec * 1.4) * 0.24;
+    if (this.satRing) this.satRing.rotation.z = sec * 0.7;
+    for (let i = 0; i < this.campfireFlames.length; i++) {
+      const f = this.campfireFlames[i];
+      f.scale.y = 0.85 + Math.sin(sec * 9 + i * 2) * 0.22;
+    }
+    if (this.campfireLight) this.campfireLight.intensity = 1.1 + Math.sin(sec * 8) * 0.25;
+    for (let i = 0; i < this.dailyGems.length; i++) {
+      const dg = this.dailyGems[i];
+      if (!dg.visible) continue;
+      dg.rotation.y = sec * 1.4 + i;
+      dg.position.y = 0.9 + Math.sin(sec * 2.2 + i) * 0.16;
+    }
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
@@ -1919,7 +2055,23 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.walkPos.copy(this.walkTarget);
         this.isWalking = false;
         this.compJump = 1;
-        if (this.arrivalMsg) {
+        if (this.pendingGemIdx !== null) {
+          const gIdx = this.pendingGemIdx;
+          this.pendingGemIdx = null;
+          const gem = this.dailyGems[gIdx];
+          if (gem && gem.visible) {
+            gem.visible = false;
+            const collected = this.getCollectedDailyGems();
+            if (!collected.includes(gIdx)) collected.push(gIdx);
+            try { localStorage.setItem(this.todayGemKey(), JSON.stringify(collected)); } catch {}
+            const total = collected.length;
+            this.ngZone.run(() => {
+              this.triggerBurst();
+              this.showSpeech(total >= 4 ? 'เก็บคริสตัลครบ 4/4 แล้ว! 🎉' : `เก็บคริสตัล +10 XP (${total}/4) ✨`);
+              this.dailyGemCollected.emit(total);
+            });
+          }
+        } else if (this.arrivalMsg) {
           this.showSpeech(this.arrivalMsg);
           this.arrivalMsg = null;
         }
@@ -1932,7 +2084,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     else this.compJump = 0;
 
     if (this.companionGroup) {
-      const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.34 : Math.abs(Math.sin(sec * 3.5)) * 0.14;
+      const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.36 : Math.abs(Math.sin(sec * 3.5)) * 0.14;
+      const breath = this.isWalking ? 1.45 : 1.45 * (1 + Math.sin(sec * 2.8) * 0.035);
+      this.companionGroup.scale.setScalar(breath);
       this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + walkHop + this.compJump * 0.75, this.walkPos.z);
     }
 
@@ -2026,6 +2180,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.smokePuffs.length = 0;
     this.butterflies.length = 0;
     this.npcGroups.length = 0;
+    this.campfireFlames.length = 0;
+    this.dailyGems.length = 0;
+    this.pendingGemIdx = null;
+    this.satRing = null;
+    this.campfireLight = null;
     this.explorerNpc = null;
     this.harborBoat = null;
     this.foamRing = null;

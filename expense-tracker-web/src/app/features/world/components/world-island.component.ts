@@ -219,7 +219,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private roomGroup: THREE.Group | null = null;
   private grassMesh: THREE.Mesh | null = null;
   private oceanMesh: THREE.Mesh | null = null;
+  private foamRing: THREE.Mesh | null = null;
+  private foamMat: THREE.MeshBasicMaterial | null = null;
   private harborBoat: THREE.Group | null = null;
+  private crystalLight: THREE.PointLight | null = null;
+  private villageLight: THREE.PointLight | null = null;
+  private fireflyPoints: THREE.Points | null = null;
   private skyFog: THREE.FogExp2 | null = null;
   private windmillBlades: THREE.Group | null = null;
   private crystalGroup: THREE.Group | null = null;
@@ -234,6 +239,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private burstLife = 0;
   private readonly cloudGroups: THREE.Group[] = [];
   private readonly smokePuffs: THREE.Mesh[] = [];
+  private readonly butterflies: THREE.Group[] = [];
   private readonly textures: THREE.Texture[] = [];
 
   private readonly raycaster = new THREE.Raycaster();
@@ -589,6 +595,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
       this.buildIsland(scene);
       this.buildClouds(scene);
+      this.buildAmbientLife(scene);
       this.buildCompanion(scene);
       this.rebuildOrbs();
       this.applyTimeOfDayLighting();
@@ -887,6 +894,20 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(ocean);
     this.oceanMesh = ocean;
 
+    // Animated Shoreline Foam Ring matching organic island edge
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide
+    });
+    const foamRing = new THREE.Mesh(new THREE.RingGeometry(24.8, 26.5, 56), foamMat);
+    foamRing.rotation.x = -Math.PI / 2;
+    foamRing.position.y = -0.49;
+    group.add(foamRing);
+    this.foamRing = foamRing;
+    this.foamMat = foamMat;
+
     // 2. Organic Multi-Tier Island Elevation: Sandy Beach -> Mint Grass Plains -> Rolling Hills -> Mountain Terrace
     const sand = new THREE.Mesh(
       makeOrganicGeo(24.5, 26.2, 0.75, 56, 0.4),
@@ -945,12 +966,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       new THREE.Vector3(-0.6, 1.15, -10.0),
       new THREE.Vector3(0.4, 0.42, -5.0),
       new THREE.Vector3(2.2, 0.32, 0.2),
-      new THREE.Vector3(3.2, 0.32, 5.2),
-      new THREE.Vector3(4.1, 0.32, 9.5),
-      new THREE.Vector3(5.4, 0.05, 16.5),
-      new THREE.Vector3(6.8, -0.45, 24.5)
+      new THREE.Vector3(3.6, 0.32, 5.4),
+      new THREE.Vector3(3.9, 0.32, 9.2),
+      new THREE.Vector3(5.6, 0.06, 15.2),
+      new THREE.Vector3(6.2, -0.52, 22.8)
     ]);
-    const riverTubeGeo = new THREE.TubeGeometry(riverCurve, 44, 0.82, 8, false);
+    const riverTubeGeo = new THREE.TubeGeometry(riverCurve, 48, 0.86, 10, false);
     riverTubeGeo.scale(1.0, 0.14, 1.0);
     const riverMesh = new THREE.Mesh(riverTubeGeo, riverMat);
     riverMesh.position.y = 0.27;
@@ -1186,6 +1207,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const lampGlow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.windowMat!);
     lampGlow.position.set(0.6, 1.25, 1.8);
     village.add(fence1, fence2, lampPost, lampGlow);
+
+    // Pathway Lanterns along stepping-stone routes (glow warmly at night)
+    const lanternSpots: [number, number, number][] = [
+      [-6.2, 0.33, 12.2], [-1.5, 0.33, 11.6], [2.4, 0.33, 9.0],
+      [8.6, 0.33, 9.6], [-9.8, 0.33, 3.2], [9.2, 0.65, 0.0]
+    ];
+    for (const [lx, ly, lz] of lanternSpots) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.05, 8), woodMat);
+      post.position.set(lx, ly + 0.52, lz);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), this.windowMat!);
+      bulb.position.set(lx, ly + 1.1, lz);
+      group.add(post, bulb);
+    }
+
+    // Soft Night PointLights for Village & Crystal Lake
+    const vLight = new THREE.PointLight(0xfbbf24, 0, 16, 1.5);
+    vLight.position.set(-9.5, 2.4, 9.5);
+    group.add(vLight);
+    this.villageLight = vLight;
+
+    const cLight = new THREE.PointLight(0x38bdf8, 0.35, 14, 1.5);
+    cLight.position.set(2.5, 2.2, 2.5);
+    group.add(cLight);
+    this.crystalLight = cLight;
+
     group.add(village);
     this.interactiveMeshes.push(village);
 
@@ -1376,6 +1422,49 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.interactiveMeshes.push(sat);
   }
 
+  private buildAmbientLife(scene: THREE.Scene): void {
+    // 1. Night Fireflies around trees & Crystal Lake
+    const count = 28;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2;
+      const rad = 4 + (i % 5) * 3.2;
+      pos[i * 3] = Math.cos(ang) * rad;
+      pos[i * 3 + 1] = 0.9 + (i % 4) * 0.65;
+      pos[i * 3 + 2] = Math.sin(ang) * rad;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xfef08a,
+      size: 0.28,
+      transparent: true,
+      opacity: 0.9
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.visible = false;
+    scene.add(pts);
+    this.fireflyPoints = pts;
+
+    // 2. Daytime Butterflies fluttering gently over flowers & village
+    const wingColors = [0xfda4af, 0xfde047, 0xa5f3fc, 0xddd6fe, 0xfbcfe8];
+    const wingGeo = new THREE.CircleGeometry(0.16, 6);
+    for (let i = 0; i < 5; i++) {
+      const bf = new THREE.Group();
+      const matBf = new THREE.MeshBasicMaterial({ color: wingColors[i], side: THREE.DoubleSide });
+      const wL = new THREE.Mesh(wingGeo, matBf);
+      wL.position.x = -0.1;
+      wL.rotation.x = -Math.PI / 2;
+      const wR = new THREE.Mesh(wingGeo, matBf);
+      wR.position.x = 0.1;
+      wR.rotation.x = -Math.PI / 2;
+      bf.add(wL, wR);
+      bf.position.set(-5 + i * 2.5, 1.5 + (i % 2) * 0.4, 8 - i * 2);
+      scene.add(bf);
+      this.butterflies.push(bf);
+    }
+  }
+
   private buildCompanion(scene: THREE.Scene): void {
     const g = new THREE.Group();
     g.position.copy(this.walkPos);
@@ -1501,19 +1590,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.sunLight.color.setHex(0xfb923c);
       this.sunLight.intensity = 1.4;
       this.hemiLight.intensity = 0.85;
-      if (this.windowMat) this.windowMat.emissiveIntensity = 0.9;
+      if (this.windowMat) this.windowMat.emissiveIntensity = 1.1;
+      if (this.villageLight) this.villageLight.intensity = 0.85;
+      if (this.crystalLight) this.crystalLight.intensity = 0.9;
+      if (this.fireflyPoints) this.fireflyPoints.visible = true;
+      for (const bf of this.butterflies) bf.visible = true;
       if (this.skyFog) this.skyFog.color.setHex(0xfb7185);
     } else if (this.timeOfDay === 'night') {
       this.sunLight.color.setHex(0x93c5fd);
-      this.sunLight.intensity = 0.75;
-      this.hemiLight.intensity = 0.55;
-      if (this.windowMat) this.windowMat.emissiveIntensity = 1.4;
+      this.sunLight.intensity = 0.72;
+      this.hemiLight.intensity = 0.52;
+      if (this.windowMat) this.windowMat.emissiveIntensity = 1.85;
+      if (this.villageLight) this.villageLight.intensity = 1.6;
+      if (this.crystalLight) this.crystalLight.intensity = 1.75;
+      if (this.fireflyPoints) this.fireflyPoints.visible = true;
+      for (const bf of this.butterflies) bf.visible = false;
       if (this.skyFog) this.skyFog.color.setHex(0x0f172a);
     } else {
       this.sunLight.color.setHex(0xfffbeb);
       this.sunLight.intensity = 1.85;
       this.hemiLight.intensity = 1.35;
-      if (this.windowMat) this.windowMat.emissiveIntensity = 0.45;
+      if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
+      if (this.villageLight) this.villageLight.intensity = 0;
+      if (this.crystalLight) this.crystalLight.intensity = 0.35;
+      if (this.fireflyPoints) this.fireflyPoints.visible = false;
+      for (const bf of this.butterflies) bf.visible = true;
       if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
     }
   }
@@ -1551,6 +1652,24 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   private animate(sec: number): void {
     if (this.oceanMesh) this.oceanMesh.position.y = -0.55 + Math.sin(sec * 1.1) * 0.05;
+    if (this.foamRing && this.foamMat) {
+      const wave = Math.sin(sec * 1.4);
+      this.foamRing.scale.setScalar(1 + wave * 0.018);
+      this.foamMat.opacity = 0.28 + wave * 0.12;
+    }
+    if (this.fireflyPoints && this.fireflyPoints.visible) {
+      this.fireflyPoints.rotation.y = sec * 0.08;
+      this.fireflyPoints.position.y = Math.sin(sec * 1.8) * 0.25;
+    }
+    for (let i = 0; i < this.butterflies.length; i++) {
+      const bf = this.butterflies[i];
+      if (!bf.visible) continue;
+      const ang = sec * 0.75 + i * 1.3;
+      bf.position.x = -3.5 + Math.cos(ang) * (3.5 + i * 1.4);
+      bf.position.z = 8.5 + Math.sin(ang) * (3.0 + i * 1.1);
+      bf.position.y = 1.45 + Math.sin(sec * 3.2 + i) * 0.25;
+      bf.rotation.y = -ang;
+    }
     if (this.harborBoat) {
       this.harborBoat.position.y = -0.22 + Math.sin(sec * 1.6) * 0.06;
       this.harborBoat.rotation.z = Math.sin(sec * 1.2) * 0.04;
@@ -1687,7 +1806,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     for (const tex of this.textures) tex.dispose();
     this.textures.length = 0;
     this.smokePuffs.length = 0;
+    this.butterflies.length = 0;
     this.harborBoat = null;
+    this.foamRing = null;
+    this.foamMat = null;
+    this.crystalLight = null;
+    this.villageLight = null;
+    this.fireflyPoints = null;
     this.renderer?.dispose();
     this.renderer = null;
     this.scene = null;

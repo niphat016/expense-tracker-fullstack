@@ -32,13 +32,14 @@ import { ActivityLogComponent } from './activity-log.component';
 import { SystemHealthComponent } from './system-health.component';
 import { MultiCurrencyComponent } from './multi-currency.component';
 import { MilestonesComponent } from './milestones.component';
+import { WorldShellComponent } from './features/world/world-shell.component';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent, IntelligenceCenterComponent, BillRemindersComponent, DashboardCustomizerComponent, AutomationRulesComponent, ReceiptVaultComponent, PrivacyCenterComponent, ActivityLogComponent, SystemHealthComponent, MultiCurrencyComponent, MilestonesComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent, IntelligenceCenterComponent, BillRemindersComponent, DashboardCustomizerComponent, AutomationRulesComponent, ReceiptVaultComponent, PrivacyCenterComponent, ActivityLogComponent, SystemHealthComponent, MultiCurrencyComponent, MilestonesComponent, WorldShellComponent],
   template: `
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
@@ -939,6 +940,15 @@ import { environment } from '../environments/environment';
                     <span class="emerald-see-all-btn">เปิดศูนย์ AI →</span>
                   </div>
                 </section>
+                <section class="emerald-card" (click)="switchTab('more'); moreView.set('world')" style="cursor:pointer;background:linear-gradient(135deg,rgba(6,40,37,0.92),rgba(13,74,66,0.9));border-color:rgba(16,185,129,0.45);">
+                  <div class="emerald-card-header" style="margin-bottom:0;">
+                    <span class="emerald-card-title inline-icon-row" style="color:#ECFDF5;">
+                      <span>🏝️</span>
+                      <span>Spendly World — เกาะมรกต &amp; ภารกิจ</span>
+                    </span>
+                    <span class="emerald-see-all-btn" style="color:#6EE7B7;">เปิดโลก →</span>
+                  </div>
+                </section>
               }
               @case ('upcoming_bills') {
                 <section class="emerald-card" (click)="switchTab('more'); moreView.set('bills')" style="cursor:pointer;">
@@ -1275,6 +1285,21 @@ import { environment } from '../environments/environment';
             </button>
           </div>
 
+          <!-- SPENDLY WORLD In-App Entry Card -->
+          <button
+            type="button"
+            (click)="moreView.set('world')"
+            style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 14px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,#062825 0%,#0D4A42 60%,#10B981 140%);border:1px solid rgba(16,185,129,0.45);color:#ECFDF5;text-align:left;cursor:pointer;box-shadow:0 10px 24px -10px rgba(16,185,129,0.45);">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <div style="width:42px;height:42px;border-radius:14px;background:rgba(16,185,129,0.22);border:1px solid rgba(167,243,208,0.35);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏝️</div>
+              <div style="min-width:0;">
+                <div style="font-size:14.5px;font-weight:800;letter-spacing:-0.01em;">SPENDLY WORLD</div>
+                <div style="font-size:11.5px;color:#A7F3D0;margin-top:2px;">เกาะมรกต • ภารกิจ • คู่หู • สมุดสะสม</div>
+              </div>
+            </div>
+            <span style="padding:6px 11px;border-radius:999px;background:#10B981;color:#062825;font-size:11px;font-weight:800;flex-shrink:0;">เปิดโลก →</span>
+          </button>
+
           <!-- หมวดที่ 1: เครื่องมือหลัก (ฟีเจอร์แยกหน้า) -->
           <div style="font-size: 12px; font-weight: 700; color: #64748B; margin: 4px 2px 8px;">เครื่องมือหลัก</div>
           <div class="more-hub-grid">
@@ -1538,6 +1563,19 @@ import { environment } from '../environments/environment';
             <app-sync-monitor
               [transactions]="transactions()"
               (transactionsChanged)="loadData(); loadSummary()" />
+          }
+        }
+
+        @if (moreView() === 'world') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">Spendly World</span>
+          </div>
+          @defer (when moreView() === 'world') {
+            <app-world-shell [embedded]="true" />
           }
         }
 
@@ -2837,7 +2875,7 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync' | 'intelligence' | 'bills' | 'rules' | 'vault' | 'dashboard-layout' | 'currency' | 'milestones' | 'audit' | 'health'>('menu');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync' | 'intelligence' | 'bills' | 'rules' | 'vault' | 'dashboard-layout' | 'currency' | 'milestones' | 'audit' | 'health' | 'world'>('menu');
   upcomingRecurring = signal<RecurringRule[]>([]);
   upcomingSubscriptions = signal<SubscriptionItem[]>([]);
   dashboardWidgets = signal<DashboardWidgetConfig[]>([]);

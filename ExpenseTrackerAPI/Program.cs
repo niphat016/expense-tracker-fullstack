@@ -38,6 +38,7 @@ builder.Services.AddScoped<IRecurringRepository, RecurringRepository>();
 builder.Services.AddScoped<IReconciliationRepository, ReconciliationRepository>();
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<ISyncRepository, SyncRepository>();
+builder.Services.AddScoped<IWorldRepository, WorldRepository>();
 builder.Services.AddScoped<IUltimateSchemaInitializer, UltimateSchemaInitializer>();
 builder.Services.AddScoped<IFinancialCalculationService, FinancialCalculationService>();
 builder.Services.AddScoped<IAuthService, AuthService>();

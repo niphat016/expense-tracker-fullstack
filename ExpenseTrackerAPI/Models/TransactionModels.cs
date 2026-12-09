@@ -13,6 +13,11 @@ namespace ExpenseTrackerAPI.Models
         public string PaymentMethod { get; set; } = "เงินสด";
         public string? ImageUrl { get; set; }
         public string? SlipUrl { get; set; }
+        public string AccountingType { get; set; } = "Normal";
+        public string? TargetPaymentMethod { get; set; }
+        public string CurrencyCode { get; set; } = "THB";
+        public decimal? OriginalAmount { get; set; }
+        public decimal ExchangeRate { get; set; } = 1.0m;
     }
 
     // กล่องข้อมูลสำหรับรับค่าจากหน้าเว็บตอนเพิ่ม/แก้ไข
@@ -25,6 +30,11 @@ namespace ExpenseTrackerAPI.Models
         public string? PaymentMethod { get; set; }
         public string? ImageUrl { get; set; }
         public string? SlipUrl { get; set; }
+        public string? AccountingType { get; set; }
+        public string? TargetPaymentMethod { get; set; }
+        public string? CurrencyCode { get; set; }
+        public decimal? OriginalAmount { get; set; }
+        public decimal? ExchangeRate { get; set; }
     }
 
     // กล่องข้อมูลสำหรับยอดสรุป 3 ช่องด้านบน
@@ -33,6 +43,9 @@ namespace ExpenseTrackerAPI.Models
         public decimal TotalIncome { get; set; }
         public decimal TotalExpense { get; set; }
         public decimal NetBalance { get; set; }
+        public decimal TransferVolume { get; set; }
+        public decimal SavingsFlow { get; set; }
+        public decimal AdjustmentNet { get; set; }
     }
 
     // กล่องข้อมูลหมวดหมู่จากตาราง T_Category

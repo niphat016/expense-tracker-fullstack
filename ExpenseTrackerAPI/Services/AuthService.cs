@@ -1,6 +1,7 @@
 using ExpenseTrackerAPI.Models;
 using ExpenseTrackerAPI.Repositories;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -59,6 +60,12 @@ namespace ExpenseTrackerAPI.Services
             if (user == null || string.IsNullOrEmpty(user.PasswordHash))
                 throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
 
+            var (failedAttempts, lockoutUntil, tokenVersion) = await GetSecurityStateAsync(user.UserID);
+            if (lockoutUntil.HasValue && lockoutUntil.Value > DateTime.UtcNow)
+            {
+                throw new UnauthorizedAccessException("บัญชีถูกล็อกชั่วคราว 5 นาที เนื่องจากกรอกรหัสผ่านผิดเกินกำหนด");
+            }
+
             bool isValid = false;
             try
             {
@@ -84,9 +91,13 @@ namespace ExpenseTrackerAPI.Services
             }
 
             if (!isValid)
+            {
+                await RecordFailedLoginAsync(user.UserID, failedAttempts);
                 throw new UnauthorizedAccessException("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+            }
 
-            var token = GenerateJwtToken(user.UserID, user.Username);
+            await ResetFailedLoginAsync(user.UserID);
+            var token = GenerateJwtToken(user.UserID, user.Username, tokenVersion);
             return new AuthResponseDto
             {
                 Token = token,
@@ -115,6 +126,7 @@ namespace ExpenseTrackerAPI.Services
 
             var newHash = _passwordHasher.HashPassword(new object(), newPassword);
             await _userRepository.UpdatePasswordHashAsync(userId, newHash);
+            await IncrementTokenVersionAsync(userId);
         }
 
         public async Task<AuthResponseDto> UpdateProfileAsync(int userId, UpdateProfileRequest req)
@@ -147,7 +159,7 @@ namespace ExpenseTrackerAPI.Services
             };
         }
 
-        private string GenerateJwtToken(int userId, string username)
+        private string GenerateJwtToken(int userId, string username, int tokenVersion = 1)
         {
             var jwtKey = _configuration["Jwt:Key"]
                 ?? throw new InvalidOperationException("Jwt:Key is not configured.");
@@ -162,6 +174,7 @@ namespace ExpenseTrackerAPI.Services
             {
                 new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
                 new Claim(ClaimTypes.Name, username),
+                new Claim("tv", tokenVersion.ToString()),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
             };
 
@@ -174,6 +187,88 @@ namespace ExpenseTrackerAPI.Services
             );
 
             return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        private async Task<(int FailedAttempts, DateTime? LockoutUntilUtc, int TokenVersion)> GetSecurityStateAsync(int userId)
+        {
+            var cs = _configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(cs)) return (0, null, 1);
+            try
+            {
+                using var conn = new SqlConnection(cs);
+                await conn.OpenAsync();
+                const string sql = @"
+                    IF COL_LENGTH('dbo.T_User', 'FailedLoginAttempts') IS NOT NULL
+                    SELECT ISNULL(FailedLoginAttempts, 0), LockoutUntilUtc, ISNULL(TokenVersion, 1) FROM dbo.T_User WHERE UserID = @Uid;
+                    ELSE SELECT 0, CAST(NULL AS DATETIME2), 1;";
+                using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@Uid", userId);
+                using var r = await cmd.ExecuteReaderAsync();
+                if (await r.ReadAsync())
+                {
+                    return (r.GetInt32(0), r.IsDBNull(1) ? null : r.GetDateTime(1), r.GetInt32(2));
+                }
+            }
+            catch { }
+            return (0, null, 1);
+        }
+
+        private async Task RecordFailedLoginAsync(int userId, int currentAttempts)
+        {
+            var cs = _configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(cs)) return;
+            try
+            {
+                int next = currentAttempts + 1;
+                DateTime? lockUntil = next >= 5 ? DateTime.UtcNow.AddMinutes(5) : null;
+                using var conn = new SqlConnection(cs);
+                await conn.OpenAsync();
+                const string sql = @"
+                    IF COL_LENGTH('dbo.T_User', 'FailedLoginAttempts') IS NOT NULL
+                    UPDATE dbo.T_User SET FailedLoginAttempts = @Next, LockoutUntilUtc = @Lock WHERE UserID = @Uid;";
+                using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@Next", next);
+                cmd.Parameters.AddWithValue("@Lock", (object?)lockUntil ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@Uid", userId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch { }
+        }
+
+        private async Task ResetFailedLoginAsync(int userId)
+        {
+            var cs = _configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(cs)) return;
+            try
+            {
+                using var conn = new SqlConnection(cs);
+                await conn.OpenAsync();
+                const string sql = @"
+                    IF COL_LENGTH('dbo.T_User', 'FailedLoginAttempts') IS NOT NULL
+                    UPDATE dbo.T_User SET FailedLoginAttempts = 0, LockoutUntilUtc = NULL WHERE UserID = @Uid;";
+                using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@Uid", userId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch { }
+        }
+
+        private async Task IncrementTokenVersionAsync(int userId)
+        {
+            var cs = _configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(cs)) return;
+            try
+            {
+                using var conn = new SqlConnection(cs);
+                await conn.OpenAsync();
+                const string sql = @"
+                    IF COL_LENGTH('dbo.T_User', 'TokenVersion') IS NOT NULL
+                    UPDATE dbo.T_User SET TokenVersion = ISNULL(TokenVersion, 1) + 1 WHERE UserID = @Uid;";
+                using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@Uid", userId);
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch { }
         }
     }
 }

@@ -27,13 +27,18 @@ import { BillRemindersComponent } from './bill-reminders.component';
 import { DashboardCustomizerComponent, DashboardWidgetConfig } from './dashboard-customizer.component';
 import { AutomationRulesComponent } from './automation-rules.component';
 import { ReceiptVaultComponent } from './receipt-vault.component';
+import { PrivacyCenterComponent } from './privacy-center.component';
+import { ActivityLogComponent } from './activity-log.component';
+import { SystemHealthComponent } from './system-health.component';
+import { MultiCurrencyComponent } from './multi-currency.component';
+import { MilestonesComponent } from './milestones.component';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent, IntelligenceCenterComponent, BillRemindersComponent, DashboardCustomizerComponent, AutomationRulesComponent, ReceiptVaultComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, StatsChartsComponent, BudgetTrackerComponent, WalletAnimationComponent, CashFlightOverlayComponent, SplitBillModalComponent, CategoryIconPipe, CoupleComponent, ThaiCalendarPickerComponent, RecurringTransactionsComponent, ReconciliationComponent, SubscriptionTrackerComponent, SyncMonitorComponent, IntelligenceCenterComponent, BillRemindersComponent, DashboardCustomizerComponent, AutomationRulesComponent, ReceiptVaultComponent, PrivacyCenterComponent, ActivityLogComponent, SystemHealthComponent, MultiCurrencyComponent, MilestonesComponent],
   template: `
     <app-wallet-animation #walletAnim />
     <app-cash-flight-overlay #cashFlight (impact)="onBalanceCardImpact($event)" />
@@ -1373,6 +1378,34 @@ import { environment } from '../environments/environment';
               </span>
               <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
             </button>
+            <button type="button" (click)="moreView.set('currency')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="coins" [size]="17" [strokeWidth]="2" /></span>
+                <span>กระเป๋าหลายสกุลเงิน (Multi-Currency)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('milestones')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="award" [size]="17" [strokeWidth]="2" /></span>
+                <span>เส้นทางความสำเร็จ (Milestones Timeline)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('audit')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="file-text" [size]="17" [strokeWidth]="2" /></span>
+                <span>ประวัติกิจกรรม (Activity &amp; Audit Log)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
+            <button type="button" (click)="moreView.set('health')" class="settings-menu-row">
+              <span class="settings-menu-left">
+                <span class="settings-menu-icon"><lucide-icon name="heart-pulse" [size]="17" [strokeWidth]="2" /></span>
+                <span>สุขภาพระบบ (System Health Center)</span>
+              </span>
+              <lucide-icon name="chevron-right" [size]="16" [strokeWidth]="2" />
+            </button>
           </div>
 
           <!-- หมวดที่ 3: สำรองข้อมูล ส่งออกไฟล์ และถังขยะ -->
@@ -1572,6 +1605,58 @@ import { environment } from '../environments/environment';
             <app-dashboard-customizer
               [widgets]="dashboardWidgets()"
               (layoutUpdated)="dashboardWidgets.set($event)" />
+          }
+        }
+
+        @if (moreView() === 'currency') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">กระเป๋าหลายสกุลเงิน</span>
+          </div>
+          @defer (when moreView() === 'currency') {
+            <app-multi-currency />
+          }
+        }
+
+        @if (moreView() === 'milestones') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">เส้นทางความสำเร็จ (Milestones)</span>
+          </div>
+          @defer (when moreView() === 'milestones') {
+            <app-milestones />
+          }
+        }
+
+        @if (moreView() === 'audit') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">ประวัติกิจกรรม (Audit Log)</span>
+          </div>
+          @defer (when moreView() === 'audit') {
+            <app-activity-log />
+          }
+        }
+
+        @if (moreView() === 'health') {
+          <div class="subpage-back-bar">
+            <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
+              <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
+              <span>กลับ</span>
+            </button>
+            <span class="emerald-total-pill">สุขภาพระบบ (System Health)</span>
+          </div>
+          @defer (when moreView() === 'health') {
+            <app-system-health [transactions]="transactions()" />
           }
         }
 
@@ -1870,6 +1955,8 @@ import { environment } from '../environments/environment';
               <input type="checkbox" [ngModel]="privacyHideAmounts()" (ngModelChange)="setStealthMode($event)" />
             </label>
           </div>
+
+          <app-privacy-center />
 
           <div class="emerald-card">
             <div class="emerald-card-header"><span class="emerald-card-title">จัดการการเชื่อมต่อคู่รัก</span></div>
@@ -2750,7 +2837,7 @@ export class TrackerComponent implements OnInit {
 
   activeTab = signal<'home' | 'stats' | 'budget' | 'couple' | 'more'>('home');
   isNotificationOpen = signal<boolean>(false);
-  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync' | 'intelligence' | 'bills' | 'rules' | 'vault' | 'dashboard-layout'>('menu');
+  moreView = signal<'menu' | 'budget' | 'trip' | 'pairing' | 'wallets' | 'backup' | 'security' | 'privacy' | 'about' | 'recurring' | 'reconciliation' | 'subscriptions' | 'sync' | 'intelligence' | 'bills' | 'rules' | 'vault' | 'dashboard-layout' | 'currency' | 'milestones' | 'audit' | 'health'>('menu');
   upcomingRecurring = signal<RecurringRule[]>([]);
   upcomingSubscriptions = signal<SubscriptionItem[]>([]);
   dashboardWidgets = signal<DashboardWidgetConfig[]>([]);
@@ -4210,12 +4297,28 @@ export class TrackerComponent implements OnInit {
   }
 
   private async hashPin(digits: string, salt: string): Promise<string> {
-    const payload = `${salt}:${digits}:spendly_pin_v1`;
+    const enc = new TextEncoder();
     if (typeof crypto !== 'undefined' && crypto.subtle) {
-      const bytes = new TextEncoder().encode(payload);
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
-      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      try {
+        const keyMaterial = await crypto.subtle.importKey(
+          'raw',
+          enc.encode(`${digits}:spendly_pin_v2`),
+          'PBKDF2',
+          false,
+          ['deriveBits']
+        );
+        const bits = await crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' },
+          keyMaterial,
+          256
+        );
+        const hex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+        return `pbkdf2_v1:${hex}`;
+      } catch {
+        // Fallback below
+      }
     }
+    const payload = `${salt}:${digits}:spendly_pin_v1`;
     let h = 2166136261;
     for (let i = 0; i < payload.length; i++) {
       h ^= payload.charCodeAt(i);
@@ -4224,7 +4327,25 @@ export class TrackerComponent implements OnInit {
     return `fnv_${(h >>> 0).toString(16)}`;
   }
 
+  private async hashPinLegacySha256(digits: string, salt: string): Promise<string> {
+    const payload = `${salt}:${digits}:spendly_pin_v1`;
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const bytes = new TextEncoder().encode(payload);
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return '';
+  }
+
   async tapPinDigit(d: string) {
+    if (typeof localStorage !== 'undefined') {
+      const lockUntil = Number(localStorage.getItem('spendly_pin_lock_until') || '0');
+      if (lockUntil > Date.now()) {
+        const sec = Math.ceil((lockUntil - Date.now()) / 1000);
+        this.pinError.set(`กรอกผิดเกิน 5 ครั้ง กรุณารอ ${sec} วินาที`);
+        return;
+      }
+    }
     if (this.pinEntry().length >= 4) return;
     const next = this.pinEntry() + d;
     this.pinEntry.set(next);
@@ -4235,8 +4356,20 @@ export class TrackerComponent implements OnInit {
       const storedSalt = typeof localStorage !== 'undefined' ? (localStorage.getItem('spendly_app_pin_salt') || '') : '';
       let matched = false;
       if (storedHash) {
-        const candidate = await this.hashPin(next, storedSalt);
-        matched = candidate === storedHash;
+        if (storedHash.startsWith('pbkdf2_v1:')) {
+          const candidate = await this.hashPin(next, storedSalt);
+          matched = candidate === storedHash;
+        } else {
+          const legacySha = await this.hashPinLegacySha256(next, storedSalt);
+          matched = legacySha === storedHash;
+          if (matched && typeof localStorage !== 'undefined') {
+            const newSalt = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            const upgraded = await this.hashPin(next, newSalt);
+            localStorage.setItem('spendly_app_pin_salt', newSalt);
+            localStorage.setItem('spendly_app_pin_hash', upgraded);
+            this.appPinCode.set(upgraded);
+          }
+        }
       } else if (legacyPlain && /^\d{4}$/.test(legacyPlain)) {
         matched = next === legacyPlain;
         if (matched && typeof localStorage !== 'undefined') {
@@ -4249,10 +4382,26 @@ export class TrackerComponent implements OnInit {
         }
       }
       if (matched) {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem('spendly_pin_fail_count');
+          localStorage.removeItem('spendly_pin_lock_until');
+        }
         this.isPinLocked.set(false);
         this.pinEntry.set('');
       } else {
-        this.pinError.set('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
+        if (typeof localStorage !== 'undefined') {
+          const fails = Number(localStorage.getItem('spendly_pin_fail_count') || '0') + 1;
+          localStorage.setItem('spendly_pin_fail_count', String(fails));
+          if (fails >= 5) {
+            localStorage.setItem('spendly_pin_lock_until', String(Date.now() + 60000));
+            localStorage.setItem('spendly_pin_fail_count', '0');
+            this.pinError.set('กรอก PIN ผิด 5 ครั้ง ระบบล็อกชั่วคราว 60 วินาที');
+          } else {
+            this.pinError.set(`รหัส PIN ไม่ถูกต้อง (เหลืออีก ${5 - fails} ครั้ง)`);
+          }
+        } else {
+          this.pinError.set('รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่');
+        }
         this.pinEntry.set('');
       }
     }
@@ -5684,6 +5833,12 @@ export class TrackerComponent implements OnInit {
         }
         this.isSaving.set(false);
         this.saveSuccess.set(true);
+        this.http.post(`${environment.apiUrl}/audit-logs/record`, {
+          actionType: currentId === null ? 'TX_CREATE' : 'TX_UPDATE',
+          entityType: 'Transaction',
+          entityId: currentId ? String(currentId) : null,
+          safeSummary: `${currentId === null ? 'เพิ่มรายการ' : 'แก้ไขรายการ'}: ${payload.description}`
+        }).subscribe({ error: () => {} });
         this.splitWithPartner.set(false);
         this.loadData();
         this.loadSummary();

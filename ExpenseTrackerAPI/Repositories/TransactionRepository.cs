@@ -1,4 +1,5 @@
 using ExpenseTrackerAPI.Models;
+using ExpenseTrackerAPI.Services;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
@@ -26,6 +27,26 @@ namespace ExpenseTrackerAPI.Repositories
                 IF COL_LENGTH('dbo.T_Transaction', 'DeletedAt') IS NULL
                 BEGIN
                     ALTER TABLE dbo.T_Transaction ADD DeletedAt DATETIME NULL;
+                END
+                IF COL_LENGTH('dbo.T_Transaction', 'AccountingType') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.T_Transaction ADD AccountingType NVARCHAR(40) NOT NULL CONSTRAINT DF_Tx_AcctType2 DEFAULT N'Normal';
+                END
+                IF COL_LENGTH('dbo.T_Transaction', 'TargetPaymentMethod') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.T_Transaction ADD TargetPaymentMethod NVARCHAR(50) NULL;
+                END
+                IF COL_LENGTH('dbo.T_Transaction', 'CurrencyCode') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.T_Transaction ADD CurrencyCode NVARCHAR(10) NOT NULL CONSTRAINT DF_Tx_Curr2 DEFAULT N'THB';
+                END
+                IF COL_LENGTH('dbo.T_Transaction', 'OriginalAmount') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.T_Transaction ADD OriginalAmount DECIMAL(18,2) NULL;
+                END
+                IF COL_LENGTH('dbo.T_Transaction', 'ExchangeRate') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.T_Transaction ADD ExchangeRate DECIMAL(18,6) NOT NULL CONSTRAINT DF_Tx_ExRate2 DEFAULT 1.0;
                 END";
 
             using var cmd = new SqlCommand(sql, conn);
@@ -42,7 +63,8 @@ namespace ExpenseTrackerAPI.Repositories
 
             const string sql = @"
                 SELECT t.TransID, t.TransDate, c.TransType, c.CategoryName, t.Description, t.Amount,
-                       t.CategoryID, t.PaymentMethod, t.ImageUrl, t.SlipUrl
+                       t.CategoryID, t.PaymentMethod, t.ImageUrl, t.SlipUrl,
+                       t.AccountingType, t.TargetPaymentMethod, t.CurrencyCode, t.OriginalAmount, t.ExchangeRate
                 FROM dbo.T_Transaction t
                 INNER JOIN dbo.T_Category c ON t.CategoryID = c.CategoryID
                 WHERE t.UserID = @UserID
@@ -78,7 +100,12 @@ namespace ExpenseTrackerAPI.Repositories
                     CategoryID = reader.GetInt32(reader.GetOrdinal("CategoryID")),
                     PaymentMethod = TryGetNullableString(reader, columns, "PaymentMethod") ?? "เงินสด",
                     ImageUrl = TryGetNullableString(reader, columns, "ImageUrl"),
-                    SlipUrl = TryGetNullableString(reader, columns, "SlipUrl")
+                    SlipUrl = TryGetNullableString(reader, columns, "SlipUrl"),
+                    AccountingType = TryGetNullableString(reader, columns, "AccountingType") ?? "Normal",
+                    TargetPaymentMethod = TryGetNullableString(reader, columns, "TargetPaymentMethod"),
+                    CurrencyCode = TryGetNullableString(reader, columns, "CurrencyCode") ?? "THB",
+                    OriginalAmount = TryGetNullableDecimal(reader, columns, "OriginalAmount"),
+                    ExchangeRate = TryGetNullableDecimal(reader, columns, "ExchangeRate") ?? 1.0m
                 });
             }
             return list;
@@ -88,6 +115,7 @@ namespace ExpenseTrackerAPI.Repositories
         {
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
+            await EnsureTrashSchemaAsync(conn);
 
             using var cmd = new SqlCommand("dbo.sp_AddTransaction", conn);
             cmd.CommandType = CommandType.StoredProcedure;
@@ -101,6 +129,32 @@ namespace ExpenseTrackerAPI.Repositories
             cmd.Parameters.Add("@SlipUrl", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(req.SlipUrl) ? DBNull.Value : req.SlipUrl.Trim();
 
             await cmd.ExecuteNonQueryAsync();
+
+            var acctType = string.IsNullOrWhiteSpace(req.AccountingType) ? "Normal" : req.AccountingType.Trim();
+            var curr = string.IsNullOrWhiteSpace(req.CurrencyCode) ? "THB" : req.CurrencyCode.Trim().ToUpperInvariant();
+            var exRate = req.ExchangeRate is > 0 ? req.ExchangeRate.Value : 1.0m;
+            if (acctType != "Normal" || curr != "THB" || !string.IsNullOrWhiteSpace(req.TargetPaymentMethod))
+            {
+                const string metaSql = @"
+                    IF COL_LENGTH('dbo.T_Transaction', 'AccountingType') IS NOT NULL
+                    BEGIN
+                        UPDATE dbo.T_Transaction
+                        SET AccountingType = @AcctType,
+                            TargetPaymentMethod = @TargetPay,
+                            CurrencyCode = @Curr,
+                            OriginalAmount = @OrigAmt,
+                            ExchangeRate = @ExRate
+                        WHERE TransID = (SELECT TOP 1 TransID FROM dbo.T_Transaction WHERE UserID = @Uid ORDER BY TransID DESC);
+                    END;";
+                using var mCmd = new SqlCommand(metaSql, conn);
+                mCmd.Parameters.AddWithValue("@AcctType", acctType);
+                mCmd.Parameters.AddWithValue("@TargetPay", string.IsNullOrWhiteSpace(req.TargetPaymentMethod) ? DBNull.Value : req.TargetPaymentMethod.Trim());
+                mCmd.Parameters.AddWithValue("@Curr", curr);
+                mCmd.Parameters.AddWithValue("@OrigAmt", (object?)req.OriginalAmount ?? DBNull.Value);
+                mCmd.Parameters.AddWithValue("@ExRate", exRate);
+                mCmd.Parameters.AddWithValue("@Uid", userId);
+                await mCmd.ExecuteNonQueryAsync();
+            }
         }
 
         public async Task UpdateAsync(int userId, int id, TransactionRequest req)
@@ -121,6 +175,32 @@ namespace ExpenseTrackerAPI.Repositories
             cmd.Parameters.Add("@SlipUrl", SqlDbType.NVarChar, 500).Value = string.IsNullOrWhiteSpace(req.SlipUrl) ? DBNull.Value : req.SlipUrl.Trim();
 
             await cmd.ExecuteNonQueryAsync();
+
+            var acctType = string.IsNullOrWhiteSpace(req.AccountingType) ? "Normal" : req.AccountingType.Trim();
+            var curr = string.IsNullOrWhiteSpace(req.CurrencyCode) ? "THB" : req.CurrencyCode.Trim().ToUpperInvariant();
+            var exRate = req.ExchangeRate is > 0 ? req.ExchangeRate.Value : 1.0m;
+            if (acctType != "Normal" || curr != "THB" || !string.IsNullOrWhiteSpace(req.TargetPaymentMethod))
+            {
+                const string metaSql = @"
+                    IF COL_LENGTH('dbo.T_Transaction', 'AccountingType') IS NOT NULL
+                    BEGIN
+                        UPDATE dbo.T_Transaction
+                        SET AccountingType = @AcctType,
+                            TargetPaymentMethod = @TargetPay,
+                            CurrencyCode = @Curr,
+                            OriginalAmount = @OrigAmt,
+                            ExchangeRate = @ExRate
+                        WHERE TransID = (SELECT TOP 1 TransID FROM dbo.T_Transaction WHERE UserID = @Uid ORDER BY TransID DESC);
+                    END;";
+                using var mCmd = new SqlCommand(metaSql, conn);
+                mCmd.Parameters.AddWithValue("@AcctType", acctType);
+                mCmd.Parameters.AddWithValue("@TargetPay", string.IsNullOrWhiteSpace(req.TargetPaymentMethod) ? DBNull.Value : req.TargetPaymentMethod.Trim());
+                mCmd.Parameters.AddWithValue("@Curr", curr);
+                mCmd.Parameters.AddWithValue("@OrigAmt", (object?)req.OriginalAmount ?? DBNull.Value);
+                mCmd.Parameters.AddWithValue("@ExRate", exRate);
+                mCmd.Parameters.AddWithValue("@Uid", userId);
+                await mCmd.ExecuteNonQueryAsync();
+            }
         }
 
         public async Task DeleteAsync(int userId, int id)
@@ -147,35 +227,17 @@ namespace ExpenseTrackerAPI.Repositories
 
         public async Task<TransactionSummaryDto> GetSummaryAsync(int userId)
         {
-            using var conn = new SqlConnection(_connectionString);
-            await conn.OpenAsync();
-            await EnsureTrashSchemaAsync(conn);
-
-            const string sql = @"
-                SELECT
-                    ISNULL(SUM(CASE WHEN c.TransType = N'INCOME' THEN t.Amount ELSE 0 END), 0) AS TotalIncome,
-                    ISNULL(SUM(CASE WHEN c.TransType = N'EXPENSE' THEN t.Amount ELSE 0 END), 0) AS TotalExpense
-                FROM dbo.T_Transaction t
-                INNER JOIN dbo.T_Category c ON t.CategoryID = c.CategoryID
-                WHERE t.UserID = @UserID
-                  AND ISNULL(t.IsDeleted, 0) = 0;";
-
-            using var cmd = new SqlCommand(sql, conn);
-            cmd.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
-
-            using var reader = await cmd.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
+            var all = await GetAllAsync(userId, null, null, null, null, null);
+            var calc = new FinancialCalculationService().Aggregate(all);
+            return new TransactionSummaryDto
             {
-                var income = reader.GetDecimal(0);
-                var expense = reader.GetDecimal(1);
-                return new TransactionSummaryDto
-                {
-                    TotalIncome = income,
-                    TotalExpense = expense,
-                    NetBalance = income - expense
-                };
-            }
-            return new TransactionSummaryDto();
+                TotalIncome = calc.TotalIncome,
+                TotalExpense = calc.TotalExpense,
+                NetBalance = calc.NetBalance,
+                TransferVolume = calc.TransferVolume,
+                SavingsFlow = calc.SavingsFlow,
+                AdjustmentNet = calc.AdjustmentNet
+            };
         }
 
         public async Task<List<TrashTransactionDto>> GetTrashAsync(int userId)
@@ -348,6 +410,13 @@ namespace ExpenseTrackerAPI.Repositories
             if (!columns.Contains(columnName)) return null;
             var ordinal = reader.GetOrdinal(columnName);
             return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+        }
+
+        private static decimal? TryGetNullableDecimal(SqlDataReader reader, HashSet<string> columns, string columnName)
+        {
+            if (!columns.Contains(columnName)) return null;
+            var ordinal = reader.GetOrdinal(columnName);
+            return reader.IsDBNull(ordinal) ? null : reader.GetDecimal(ordinal);
         }
     }
 }

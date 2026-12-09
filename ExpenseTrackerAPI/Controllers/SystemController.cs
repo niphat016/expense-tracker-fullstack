@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using System.Security.Claims;
 
 namespace ExpenseTrackerAPI.Controllers
 {
@@ -11,9 +12,11 @@ namespace ExpenseTrackerAPI.Controllers
     {
         private readonly string _connectionString;
         private readonly double _maxMB;
+        private readonly IConfiguration _configuration;
 
         public SystemController(IConfiguration configuration)
         {
+            _configuration = configuration;
             _connectionString = configuration.GetConnectionString("DefaultConnection")!;
             _maxMB = configuration.GetValue<double?>("Database:MaxMB") ?? 1024.0;
         }
@@ -91,6 +94,51 @@ namespace ExpenseTrackerAPI.Controllers
                 beforeMB,
                 afterMB,
                 archivedCount
+            });
+        }
+
+        [Authorize]
+        [HttpGet("health-summary")]
+        public async Task<IActionResult> GetHealthSummary()
+        {
+            var claim = User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (!int.TryParse(claim, out var userId)) return Unauthorized();
+
+            bool dbConnected = false;
+            int txCount = 0;
+            string? lastSyncAt = null;
+            try
+            {
+                using var conn = new SqlConnection(_connectionString);
+                await conn.OpenAsync();
+                dbConnected = true;
+                const string q = @"
+                    SELECT COUNT(1) FROM dbo.T_Transaction WHERE UserID = @Uid AND ISNULL(IsDeleted, 0) = 0;
+                    IF OBJECT_ID('dbo.T_SyncHistory', 'U') IS NOT NULL
+                        SELECT TOP 1 CreatedAt FROM dbo.T_SyncHistory WHERE UserId = @Uid AND Status = N'Success' ORDER BY CreatedAt DESC;
+                    ELSE
+                        SELECT CAST(NULL AS DATETIME2);";
+                using var cmd = new SqlCommand(q, conn);
+                cmd.Parameters.AddWithValue("@Uid", userId);
+                using var r = await cmd.ExecuteReaderAsync();
+                if (await r.ReadAsync()) txCount = r.GetInt32(0);
+                if (await r.NextResultAsync() && await r.ReadAsync() && !r.IsDBNull(0))
+                    lastSyncAt = r.GetDateTime(0).ToString("o");
+            }
+            catch { }
+
+            var hasAiKey = !string.IsNullOrWhiteSpace(_configuration["Ocr:GeminiApiKey"])
+                || !string.IsNullOrWhiteSpace(_configuration["GeminiApiKey"])
+                || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
+
+            return Ok(new
+            {
+                appVersion = "2.2.0",
+                backendConnected = dbConnected,
+                lastSuccessfulSyncAt = lastSyncAt,
+                transactionCount = txCount,
+                aiServiceAvailable = hasAiKey,
+                serverTimeUtc = DateTime.UtcNow.ToString("o")
             });
         }
 

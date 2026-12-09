@@ -9,6 +9,11 @@ export interface Transaction {
     paymentMethod: string;
     imageUrl?: string | null;
     slipUrl?: string | null;
+    accountingType?: string;
+    targetPaymentMethod?: string | null;
+    currencyCode?: string;
+    originalAmount?: number | null;
+    exchangeRate?: number;
 }
 
 export interface TransactionRequest {
@@ -19,6 +24,11 @@ export interface TransactionRequest {
     paymentMethod: string;
     imageUrl?: string | null;
     slipUrl?: string | null;
+    accountingType?: string;
+    targetPaymentMethod?: string | null;
+    currencyCode?: string;
+    originalAmount?: number | null;
+    exchangeRate?: number;
 }
 
 export interface Category {

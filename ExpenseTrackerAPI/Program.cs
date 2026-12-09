@@ -39,6 +39,7 @@ builder.Services.AddScoped<IReconciliationRepository, ReconciliationRepository>(
 builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddScoped<ISyncRepository, SyncRepository>();
 builder.Services.AddScoped<IUltimateSchemaInitializer, UltimateSchemaInitializer>();
+builder.Services.AddScoped<IFinancialCalculationService, FinancialCalculationService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITransactionService, TransactionService>();
 builder.Services.AddScoped<ISlipParserService, SlipParserService>();
@@ -80,6 +81,32 @@ builder.Services.AddAuthentication(options =>
                 context.Token = accessToken;
             }
             return Task.CompletedTask;
+        },
+        OnTokenValidated = async context =>
+        {
+            var tvClaim = context.Principal?.FindFirst("tv")?.Value;
+            var uidClaim = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrEmpty(tvClaim) && int.TryParse(tvClaim, out var tokenVer) && int.TryParse(uidClaim, out var uid))
+            {
+                var cs = builder.Configuration.GetConnectionString("DefaultConnection");
+                if (!string.IsNullOrWhiteSpace(cs))
+                {
+                    try
+                    {
+                        using var conn = new SqlConnection(cs);
+                        await conn.OpenAsync();
+                        const string sql = "IF COL_LENGTH('dbo.T_User', 'TokenVersion') IS NOT NULL SELECT ISNULL(TokenVersion, 1) FROM dbo.T_User WHERE UserID = @Uid; ELSE SELECT 1;";
+                        using var cmd = new SqlCommand(sql, conn);
+                        cmd.Parameters.AddWithValue("@Uid", uid);
+                        var dbVer = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                        if (dbVer != tokenVer)
+                        {
+                            context.Fail("Session has been revoked.");
+                        }
+                    }
+                    catch { }
+                }
+            }
         }
     };
 });

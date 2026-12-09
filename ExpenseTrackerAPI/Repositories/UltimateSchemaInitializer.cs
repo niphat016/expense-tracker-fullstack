@@ -185,6 +185,87 @@ namespace ExpenseTrackerAPI.Repositories
                         ALTER TABLE dbo.T_SavingsGoal ADD Status NVARCHAR(20) NOT NULL CONSTRAINT DF_Goal_Status DEFAULT N'Active';
                     IF COL_LENGTH('dbo.T_SavingsGoal', 'MonthlyTarget') IS NULL
                         ALTER TABLE dbo.T_SavingsGoal ADD MonthlyTarget DECIMAL(18,2) NULL;
+                END;
+
+                IF OBJECT_ID('dbo.T_Transaction', 'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH('dbo.T_Transaction', 'AccountingType') IS NULL
+                        ALTER TABLE dbo.T_Transaction ADD AccountingType NVARCHAR(40) NOT NULL CONSTRAINT DF_Tx_AcctType DEFAULT N'Normal';
+                    IF COL_LENGTH('dbo.T_Transaction', 'TargetPaymentMethod') IS NULL
+                        ALTER TABLE dbo.T_Transaction ADD TargetPaymentMethod NVARCHAR(50) NULL;
+                    IF COL_LENGTH('dbo.T_Transaction', 'CurrencyCode') IS NULL
+                        ALTER TABLE dbo.T_Transaction ADD CurrencyCode NVARCHAR(10) NOT NULL CONSTRAINT DF_Tx_Curr DEFAULT N'THB';
+                    IF COL_LENGTH('dbo.T_Transaction', 'OriginalAmount') IS NULL
+                        ALTER TABLE dbo.T_Transaction ADD OriginalAmount DECIMAL(18,2) NULL;
+                    IF COL_LENGTH('dbo.T_Transaction', 'ExchangeRate') IS NULL
+                        ALTER TABLE dbo.T_Transaction ADD ExchangeRate DECIMAL(18,6) NOT NULL CONSTRAINT DF_Tx_ExRate DEFAULT 1.0;
+                END;
+
+                IF OBJECT_ID('dbo.T_User', 'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH('dbo.T_User', 'FailedLoginAttempts') IS NULL
+                        ALTER TABLE dbo.T_User ADD FailedLoginAttempts INT NOT NULL CONSTRAINT DF_User_FailLogin DEFAULT 0;
+                    IF COL_LENGTH('dbo.T_User', 'LockoutUntilUtc') IS NULL
+                        ALTER TABLE dbo.T_User ADD LockoutUntilUtc DATETIME2 NULL;
+                    IF COL_LENGTH('dbo.T_User', 'TokenVersion') IS NULL
+                        ALTER TABLE dbo.T_User ADD TokenVersion INT NOT NULL CONSTRAINT DF_User_TokenVer DEFAULT 1;
+                END;
+
+                IF OBJECT_ID('dbo.T_AuditLog', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.T_AuditLog (
+                        AuditId INT IDENTITY(1,1) PRIMARY KEY,
+                        UserId INT NOT NULL,
+                        ActionType NVARCHAR(60) NOT NULL,
+                        EntityType NVARCHAR(60) NOT NULL,
+                        EntityId NVARCHAR(60) NULL,
+                        SafeSummary NVARCHAR(400) NOT NULL,
+                        CorrelationId NVARCHAR(80) NULL,
+                        TimestampUtc DATETIME2 NOT NULL CONSTRAINT DF_Audit_Ts DEFAULT SYSUTCDATETIME()
+                    );
+                END;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_T_AuditLog_User_Ts' AND object_id = OBJECT_ID('dbo.T_AuditLog'))
+                BEGIN
+                    CREATE INDEX IX_T_AuditLog_User_Ts ON dbo.T_AuditLog (UserId, TimestampUtc DESC);
+                END;
+
+                IF OBJECT_ID('dbo.T_DuplicateDecision', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.T_DuplicateDecision (
+                        DecisionId INT IDENTITY(1,1) PRIMARY KEY,
+                        UserId INT NOT NULL,
+                        SignatureKey NVARCHAR(200) NOT NULL,
+                        Decision NVARCHAR(30) NOT NULL,
+                        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_DupDec_At DEFAULT SYSUTCDATETIME()
+                    );
+                END;
+
+                IF OBJECT_ID('dbo.T_WalletCurrency', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.T_WalletCurrency (
+                        WalletCurrencyId INT IDENTITY(1,1) PRIMARY KEY,
+                        UserId INT NOT NULL,
+                        WalletName NVARCHAR(80) NOT NULL,
+                        CurrencyCode NVARCHAR(10) NOT NULL CONSTRAINT DF_WC_Code DEFAULT N'THB',
+                        ManualExchangeRate DECIMAL(18,6) NOT NULL CONSTRAINT DF_WC_Rate DEFAULT 1.0,
+                        UpdatedAt DATETIME2 NOT NULL CONSTRAINT DF_WC_Upd DEFAULT SYSUTCDATETIME(),
+                        CONSTRAINT UQ_T_WalletCurrency_User_Wallet UNIQUE (UserId, WalletName)
+                    );
+                END;
+
+                IF OBJECT_ID('dbo.T_Milestone', 'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.T_Milestone (
+                        MilestoneId INT IDENTITY(1,1) PRIMARY KEY,
+                        UserId INT NOT NULL,
+                        Title NVARCHAR(150) NOT NULL,
+                        Category NVARCHAR(60) NOT NULL,
+                        Description NVARCHAR(400) NULL,
+                        IsArchived BIT NOT NULL CONSTRAINT DF_Ms_Arch DEFAULT 0,
+                        CompletedDate DATE NOT NULL CONSTRAINT DF_Ms_Date DEFAULT CAST(GETDATE() AS DATE),
+                        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Ms_Created DEFAULT SYSUTCDATETIME()
+                    );
                 END;";
 
             using var cmd = new SqlCommand(sql, conn);

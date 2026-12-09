@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { WorldApiService } from './world-api.service';
+import { WorldSfxService } from './world-sfx.service';
 import {
   UpdateCompanionRequest,
   WorldRegion,
@@ -11,6 +12,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class WorldStateService {
   private readonly api = inject(WorldApiService);
+  private readonly sfx = inject(WorldSfxService);
 
   readonly state = signal<WorldState | null>(null);
   readonly loading = signal<boolean>(false);
@@ -149,6 +151,7 @@ export class WorldStateService {
   }
 
   triggerXpPopup(amount: number, label: string): void {
+    this.sfx.playXpReward();
     this.xpPopup.set({ id: ++this.xpPopupSeq, amount, label });
     if (this.xpPopupTimer) clearTimeout(this.xpPopupTimer);
     this.xpPopupTimer = setTimeout(() => {

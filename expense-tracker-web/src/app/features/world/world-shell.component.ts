@@ -3,6 +3,7 @@ import { Component, Input, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { WorldStateService } from './services/world-state.service';
+import { WorldSfxService } from './services/world-sfx.service';
 import { WorldIslandComponent } from './components/world-island.component';
 import { WorldQuestsComponent } from './components/world-quests.component';
 import { WorldCollectionsComponent } from './components/world-collections.component';
@@ -87,7 +88,15 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
 
       <!-- TOP-RIGHT FLOATING GLASS HUD -->
       <div class="hud-top-right">
-        <button type="button" (click)="world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
+        <button
+          type="button"
+          (click)="sfx.toggleMute()"
+          [attr.aria-label]="sfx.muted() ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'"
+          class="hud-btn"
+          [class.active]="!sfx.muted()">
+          <span>{{ sfx.muted() ? '🔇' : '🔊' }}</span>
+        </button>
+        <button type="button" (click)="sfx.playTap(); world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
           <span>{{ timeIcon() }}</span>
           <span class="hud-btn-text">{{ timeLabel() }}</span>
         </button>
@@ -244,6 +253,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
 export class WorldShellComponent implements OnInit {
   @Input() embedded = false;
   readonly world = inject(WorldStateService);
+  readonly sfx = inject(WorldSfxService);
 
   readonly dockItems: { key: DockModalKey; label: string; emoji: string; title: string }[] = [
     { key: 'quests', label: 'ภารกิจ', emoji: '📜', title: 'กระดานภารกิจประจำเกาะ' },
@@ -258,15 +268,18 @@ export class WorldShellComponent implements OnInit {
   }
 
   openModal(key: DockModalKey): void {
+    this.sfx.playCardOpen();
     this.world.showMiniMap.set(false);
     this.world.activeModal.set(this.world.activeModal() === key ? null : key);
   }
 
   closeModal(): void {
+    this.sfx.playTap();
     this.world.activeModal.set(null);
   }
 
   jumpToRegion(code: string): void {
+    this.sfx.playTap();
     void this.world.selectRegion(code);
     this.world.showMiniMap.set(false);
   }

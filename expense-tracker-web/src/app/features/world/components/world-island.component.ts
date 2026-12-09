@@ -4,20 +4,22 @@ import {
   ElementRef,
   EventEmitter,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   OnInit,
   Output,
   SimpleChanges,
   ViewChild,
+  inject,
   signal
 } from '@angular/core';
 import { WorldCompanion, WorldRegion } from '../models/world.models';
 
 interface ZoneCoord {
   code: string;
-  wx: number; // world-space offset from island center (-420..420)
-  wy: number; // world-space offset from island center (-220..220)
+  wx: number;
+  wy: number;
 }
 
 interface Particle {
@@ -37,18 +39,32 @@ interface Particle {
   imports: [CommonModule],
   template: `
     <div
-      class="relative w-full h-full overflow-hidden select-none touch-none"
+      class="relative w-full h-full overflow-hidden select-none touch-none bg-[#062825]"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerup)="onPointerUp($event)"
       (pointercancel)="onPointerCancel()"
       (wheel)="onWheel($event)">
 
-      <canvas
-        #worldCanvas
-        class="block w-full h-full cursor-grab active:cursor-grabbing"
-        role="img"
-        aria-label="ฉากเกาะลอยฟ้า Spendly World 2.5D"></canvas>
+      @if (renderError(); as errMsg) {
+        <div class="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-b from-[#0D4A42] to-[#062825]">
+          <div class="text-3xl">🏝️</div>
+          <p class="text-sm font-bold text-emerald-100">ไม่สามารถแสดงผลฉากเกาะได้ชั่วคราว</p>
+          <p class="text-xs text-emerald-200/75 max-w-xs">{{ errMsg }}</p>
+          <button
+            type="button"
+            (click)="retryRender()"
+            class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow-lg">
+            โหลดฉากใหม่
+          </button>
+        </div>
+      } @else {
+        <canvas
+          #worldCanvas
+          class="block w-full h-full cursor-grab active:cursor-grabbing"
+          role="img"
+          aria-label="ฉากเกาะลอยฟ้า Spendly World 2.5D"></canvas>
+      }
 
       <!-- Zoom Controls -->
       <div
@@ -77,7 +93,7 @@ interface Particle {
         </button>
       </div>
 
-      <!-- Mobile / Compact Floating Game Card when a Zone is tapped -->
+      <!-- Mobile Floating Game Card when a Zone is tapped -->
       @if (showInfoCard() && selectedRegion; as region) {
         <div
           (pointerdown)="$event.stopPropagation()"
@@ -125,7 +141,9 @@ interface Particle {
   `
 })
 export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
-  @ViewChild('worldCanvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('worldCanvas', { static: false }) canvasRef?: ElementRef<HTMLCanvasElement>;
+
+  private readonly ngZone = inject(NgZone);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
   @Input() selectedCode = 'emerald-village';
@@ -136,14 +154,25 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   @Output() selectRegion = new EventEmitter<string>();
 
   readonly showInfoCard = signal(false);
+  readonly renderError = signal<string | null>(null);
 
   private ctx: CanvasRenderingContext2D | null = null;
   private resizeObs: ResizeObserver | null = null;
   private rafId: number | null = null;
-  private width = 900;
-  private height = 620;
+  private resizeRafId: number | null = null;
+  private destroyed = false;
+  private width = 800;
+  private height = 560;
   private dpr = 1;
   private reducedMotion = false;
+
+  // Cached gradients (rebuilt only when dimensions or timeOfDay change)
+  private cachedSkyGrad: CanvasGradient | null = null;
+  private cachedSunGrad: CanvasGradient | null = null;
+  private cachedCliffGrad: CanvasGradient | null = null;
+  private cachedGrassGrad: CanvasGradient | null = null;
+  private cachedWaterGrad: CanvasGradient | null = null;
+  private gradCacheKey = '';
 
   private zoom = 1;
   private panX = 0;
@@ -155,9 +184,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private basePanX = 0;
   private basePanY = 0;
 
-  // Companion walk & speech state
-  private compX = -150;
-  private compY = 30;
+  private compX = -140;
+  private compY = 25;
   private compTargetIdx = 0;
   private compJump = 0;
   private speechText: string | null = null;
@@ -171,168 +199,188 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     { x: -85, y: -25 }
   ];
 
-  private readonly zoneCoords: ZoneCoord[] = [
-    { code: 'emerald-village', wx: -195, wy: 10 },
-    { code: 'savings-forest', wx: -95, wy: -85 },
-    { code: 'crystal-lake', wx: 5, wy: 55 },
+  // Pre-sorted back-to-front by wy so we never allocate/sort per frame
+  private readonly sortedZones: ZoneCoord[] = [
+    { code: 'future-expansion', wx: 265, wy: -175 },
     { code: 'achievement-mountain', wx: 15, wy: -125 },
+    { code: 'savings-forest', wx: -95, wy: -85 },
     { code: 'dream-district', wx: 145, wy: -55 },
+    { code: 'emerald-village', wx: -195, wy: 10 },
+    { code: 'crystal-lake', wx: 5, wy: 55 },
     { code: 'adventure-harbor', wx: 170, wy: 65 },
-    { code: 'collectors-garden', wx: -135, wy: 90 },
-    { code: 'future-expansion', wx: 265, wy: -175 }
+    { code: 'collectors-garden', wx: -135, wy: 90 }
   ];
 
-  private clouds: { x: number; y: number; s: number; speed: number }[] = [
-    { x: -340, y: -210, s: 1.0, speed: 0.14 },
-    { x: 160, y: -235, s: 0.85, speed: 0.1 },
-    { x: -80, y: -175, s: 0.7, speed: 0.18 }
+  private readonly clouds = [
+    { x: -320, y: -205, s: 1.0, speed: 0.14 },
+    { x: 160, y: -230, s: 0.85, speed: 0.1 },
+    { x: -80, y: -170, s: 0.7, speed: 0.18 }
   ];
 
-  private fireflies: Particle[] = [];
-  private burstParticles: Particle[] = [];
-  private stars: { x: number; y: number; r: number; phase: number }[] = [];
-  private hitBoxes: { code: string; sx: number; sy: number; r: number }[] = [];
-  private compScreenPos = { sx: 0, sy: 0 };
+  private readonly trees = [
+    { x: -235, y: -15, s: 1 },
+    { x: -155, y: -65, s: 0.9 },
+    { x: 215, y: -5, s: 1.05 },
+    { x: -65, y: 110, s: 0.85 },
+    { x: 95, y: 95, s: 0.9 }
+  ];
+
+  private readonly fireflies: Particle[] = [];
+  private readonly burstParticles: Particle[] = [];
+  private readonly stars: { x: number; y: number; r: number; phase: number }[] = [];
+
+  private readonly onVisibilityChange = () => {
+    if (document.hidden) {
+      this.stopLoop();
+    } else if (!this.destroyed && !this.renderError()) {
+      this.startLoop();
+    }
+  };
 
   ngOnInit(): void {
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 18; i++) {
       this.fireflies.push({
-        x: (Math.random() - 0.5) * 620,
-        y: (Math.random() - 0.5) * 320,
-        vx: (Math.random() - 0.5) * 0.25,
-        vy: (Math.random() - 0.5) * 0.2,
-        size: 1.6 + Math.random() * 2.2,
+        x: (Math.random() - 0.5) * 580,
+        y: (Math.random() - 0.5) * 300,
+        vx: (Math.random() - 0.5) * 0.24,
+        vy: (Math.random() - 0.5) * 0.18,
+        size: 1.6 + Math.random() * 2,
         alpha: 0.4 + Math.random() * 0.6,
         color: i % 2 === 0 ? '#F4C76A' : '#6EE7B7'
       });
     }
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 32; i++) {
       this.stars.push({
         x: Math.random(),
         y: Math.random() * 0.65,
-        r: 0.8 + Math.random() * 1.5,
+        r: 0.8 + Math.random() * 1.4,
         phase: Math.random() * Math.PI * 2
       });
     }
 
-    const canvas = this.canvasRef.nativeElement;
-    this.ctx = canvas.getContext('2d');
-    this.updateCanvasSize();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObs = new ResizeObserver(() => {
-        requestAnimationFrame(() => this.updateCanvasSize());
-      });
-      this.resizeObs.observe(canvas.parentElement ?? canvas);
-    }
-
-    const loop = (t: number) => {
-      this.step(t);
-      this.render(t);
-      this.rafId = requestAnimationFrame(loop);
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.ngZone.runOutsideAngular(() => {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+      setTimeout(() => this.initCanvas(), 0);
+    });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['timeOfDay']) {
+      this.gradCacheKey = '';
+      if (this.reducedMotion) this.renderSingleFrame();
+    }
     if (changes['burstTrigger'] && !changes['burstTrigger'].firstChange && this.burstTrigger > 0) {
       this.spawnSparkleBurst();
+      if (this.reducedMotion) this.renderSingleFrame();
     }
   }
 
   ngOnDestroy(): void {
-    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.destroyed = true;
+    this.stopLoop();
+    if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
     this.resizeObs?.disconnect();
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  retryRender(): void {
+    this.renderError.set(null);
+    this.ngZone.runOutsideAngular(() => setTimeout(() => this.initCanvas(), 0));
+  }
+
+  private initCanvas(): void {
+    if (this.destroyed) return;
+    try {
+      const canvas = this.canvasRef?.nativeElement;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) {
+        this.ngZone.run(() => this.renderError.set('เบราว์เซอร์ไม่รองรับ Canvas 2D'));
+        return;
+      }
+      this.ctx = ctx;
+      this.updateCanvasSize();
+
+      if (typeof ResizeObserver !== 'undefined' && !this.resizeObs) {
+        this.resizeObs = new ResizeObserver(() => {
+          if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
+          this.resizeRafId = requestAnimationFrame(() => this.updateCanvasSize());
+        });
+        this.resizeObs.observe(canvas.parentElement ?? canvas);
+      }
+
+      if (this.reducedMotion) {
+        this.renderSingleFrame();
+      } else {
+        this.startLoop();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเริ่มต้นฉาก';
+      this.ngZone.run(() => this.renderError.set(msg));
+    }
+  }
+
+  private startLoop(): void {
+    if (this.rafId !== null || this.destroyed || document.hidden) return;
+    const loop = (t: number) => {
+      if (this.destroyed || document.hidden) {
+        this.rafId = null;
+        return;
+      }
+      try {
+        this.step(t);
+        this.render(t);
+        this.rafId = requestAnimationFrame(loop);
+      } catch (err: unknown) {
+        this.stopLoop();
+        const msg = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดระหว่างวาดฉาก';
+        this.ngZone.run(() => this.renderError.set(msg));
+      }
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
+  private renderSingleFrame(): void {
+    if (!this.ctx) return;
+    try {
+      this.render(performance.now());
+    } catch {
+      // Non-fatal
+    }
   }
 
   private updateCanvasSize(): void {
-    const canvas = this.canvasRef.nativeElement;
-    const parent = canvas.parentElement;
-    if (!parent) return;
+    const canvas = this.canvasRef?.nativeElement;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
     const rect = parent.getBoundingClientRect();
-    const nextW = Math.max(300, Math.round(rect.width));
-    const nextH = Math.max(360, Math.round(rect.height));
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextW = Math.min(1920, Math.max(300, Math.round(rect.width)));
+    const nextH = Math.min(1200, Math.max(360, Math.round(rect.height)));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.75);
     const targetPw = Math.round(nextW * nextDpr);
     const targetPh = Math.round(nextH * nextDpr);
     if (canvas.width === targetPw && canvas.height === targetPh) return;
+
     this.width = nextW;
     this.height = nextH;
     this.dpr = nextDpr;
     canvas.width = targetPw;
     canvas.height = targetPh;
+    this.gradCacheKey = '';
   }
 
-  private spawnSparkleBurst(): void {
-    for (let i = 0; i < 28; i++) {
-      const ang = (Math.PI * 2 * i) / 28;
-      const spd = 1.4 + Math.random() * 2.4;
-      this.burstParticles.push({
-        x: this.compX,
-        y: this.compY - 14,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.8,
-        size: 2.5 + Math.random() * 2.5,
-        alpha: 1,
-        life: 55,
-        color: i % 2 === 0 ? '#F4C76A' : '#34D399'
-      });
-    }
-  }
+  private ensureGradients(ctx: CanvasRenderingContext2D): void {
+    const key = `${this.width}x${this.height}:${this.timeOfDay}`;
+    if (this.gradCacheKey === key && this.cachedSkyGrad) return;
 
-  private step(t: number): void {
-    if (this.reducedMotion) return;
-
-    // Drift clouds
-    for (const c of this.clouds) {
-      c.x += c.speed;
-      if (c.x > 460) c.x = -460;
-    }
-
-    // Companion gentle walk
-    const target = this.waypoints[this.compTargetIdx];
-    const dx = target.x - this.compX;
-    const dy = target.y - this.compY;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 2.5) {
-      if (Math.floor(t / 2800) % this.waypoints.length === this.compTargetIdx) {
-        this.compTargetIdx = (this.compTargetIdx + 1) % this.waypoints.length;
-      }
-    } else {
-      this.compX += (dx / dist) * 0.45;
-      this.compY += (dy / dist) * 0.45;
-    }
-    if (this.compJump > 0) this.compJump *= 0.88;
-
-    // Fireflies
-    for (const f of this.fireflies) {
-      f.x += f.vx;
-      f.y += f.vy;
-      if (f.x > 330 || f.x < -330) f.vx *= -1;
-      if (f.y > 180 || f.y < -180) f.vy *= -1;
-    }
-
-    // XP burst particles
-    for (let i = this.burstParticles.length - 1; i >= 0; i--) {
-      const p = this.burstParticles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.04;
-      p.life = (p.life ?? 0) - 1;
-      p.alpha = Math.max(0, (p.life ?? 0) / 55);
-      if ((p.life ?? 0) <= 0) this.burstParticles.splice(i, 1);
-    }
-  }
-
-  private render(t: number): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-
-    // 1. Sky Gradient
     const sky = ctx.createLinearGradient(0, 0, 0, this.height);
     if (this.timeOfDay === 'sunset') {
       sky.addColorStop(0, '#2E1042');
@@ -347,82 +395,178 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       sky.addColorStop(0.55, '#0F766E');
       sky.addColorStop(1, '#062825');
     }
-    ctx.fillStyle = sky;
+    this.cachedSkyGrad = sky;
+
+    const sun = ctx.createRadialGradient(
+      this.width * 0.5, this.height * 0.22, 10,
+      this.width * 0.5, this.height * 0.22, this.width * 0.45
+    );
+    sun.addColorStop(0, this.timeOfDay === 'sunset' ? 'rgba(251, 191, 36, 0.32)' : 'rgba(167, 243, 208, 0.24)');
+    sun.addColorStop(1, 'rgba(6, 40, 37, 0)');
+    this.cachedSunGrad = sun;
+
+    const cliff = ctx.createLinearGradient(0, 20, 0, 215);
+    cliff.addColorStop(0, '#334155');
+    cliff.addColorStop(0.55, '#1E293B');
+    cliff.addColorStop(1, '#090D16');
+    this.cachedCliffGrad = cliff;
+
+    const grass = ctx.createRadialGradient(-60, -40, 30, 0, 0, 310);
+    if (this.timeOfDay === 'night') {
+      grass.addColorStop(0, '#115E59');
+      grass.addColorStop(0.65, '#0D4A42');
+      grass.addColorStop(1, '#062825');
+    } else if (this.timeOfDay === 'sunset') {
+      grass.addColorStop(0, '#34D399');
+      grass.addColorStop(0.7, '#059669');
+      grass.addColorStop(1, '#064E3B');
+    } else {
+      grass.addColorStop(0, '#6EE7B7');
+      grass.addColorStop(0.55, '#10B981');
+      grass.addColorStop(1, '#047857');
+    }
+    this.cachedGrassGrad = grass;
+
+    const water = ctx.createLinearGradient(-45, 30, 55, 85);
+    water.addColorStop(0, '#7DD3FC');
+    water.addColorStop(1, '#0284C7');
+    this.cachedWaterGrad = water;
+
+    this.gradCacheKey = key;
+  }
+
+  private spawnSparkleBurst(): void {
+    if (this.burstParticles.length > 40) this.burstParticles.length = 0;
+    for (let i = 0; i < 22; i++) {
+      const ang = (Math.PI * 2 * i) / 22;
+      const spd = 1.4 + Math.random() * 2.2;
+      this.burstParticles.push({
+        x: this.compX,
+        y: this.compY - 14,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.8,
+        size: 2.5 + Math.random() * 2.2,
+        alpha: 1,
+        life: 50,
+        color: i % 2 === 0 ? '#F4C76A' : '#34D399'
+      });
+    }
+  }
+
+  private getCameraTransform() {
+    const baseScale = Math.min(this.width / 760, this.height / 540);
+    const scale = Math.max(0.58, baseScale) * this.zoom;
+    const cx = this.width * 0.5 + this.panX;
+    const cy = this.height * 0.52 + this.panY;
+    return { scale, cx, cy };
+  }
+
+  private step(t: number): void {
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
+      c.x += c.speed;
+      if (c.x > 460) c.x = -460;
+    }
+
+    const target = this.waypoints[this.compTargetIdx];
+    const dx = target.x - this.compX;
+    const dy = target.y - this.compY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2.5) {
+      if (Math.floor(t / 2800) % this.waypoints.length === this.compTargetIdx) {
+        this.compTargetIdx = (this.compTargetIdx + 1) % this.waypoints.length;
+      }
+    } else {
+      this.compX += (dx / dist) * 0.45;
+      this.compY += (dy / dist) * 0.45;
+    }
+    if (this.compJump > 0.01) this.compJump *= 0.88;
+    else this.compJump = 0;
+
+    if (this.timeOfDay !== 'day') {
+      for (let i = 0; i < this.fireflies.length; i++) {
+        const f = this.fireflies[i];
+        f.x += f.vx;
+        f.y += f.vy;
+        if (f.x > 310 || f.x < -310) f.vx *= -1;
+        if (f.y > 165 || f.y < -165) f.vy *= -1;
+      }
+    }
+
+    for (let i = this.burstParticles.length - 1; i >= 0; i--) {
+      const p = this.burstParticles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.04;
+      p.life = (p.life ?? 0) - 1;
+      p.alpha = Math.max(0, (p.life ?? 0) / 50);
+      if ((p.life ?? 0) <= 0) this.burstParticles.splice(i, 1);
+    }
+  }
+
+  private render(t: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+
+    this.ensureGradients(ctx);
+
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+    // 1. Sky
+    ctx.fillStyle = this.cachedSkyGrad!;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Stars at night
     if (this.timeOfDay === 'night') {
-      for (const s of this.stars) {
+      for (let i = 0; i < this.stars.length; i++) {
+        const s = this.stars[i];
         const twinkle = 0.4 + 0.6 * Math.sin(t * 0.002 + s.phase);
         ctx.fillStyle = `rgba(254, 249, 195, ${twinkle.toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(s.x * this.width, s.y * this.height, s.r, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else {
-      // Soft Sun/Sunset Halo
-      const sunGrad = ctx.createRadialGradient(this.width * 0.5, this.height * 0.22, 10, this.width * 0.5, this.height * 0.22, this.width * 0.45);
-      sunGrad.addColorStop(0, this.timeOfDay === 'sunset' ? 'rgba(251, 191, 36, 0.32)' : 'rgba(167, 243, 208, 0.24)');
-      sunGrad.addColorStop(1, 'rgba(6, 40, 37, 0)');
-      ctx.fillStyle = sunGrad;
+    } else if (this.cachedSunGrad) {
+      ctx.fillStyle = this.cachedSunGrad;
       ctx.fillRect(0, 0, this.width, this.height);
     }
 
-    // World Camera Transform
-    const baseScale = Math.min(this.width / 760, this.height / 540);
-    const scale = Math.max(0.58, baseScale) * this.zoom;
-    const cx = this.width * 0.5 + this.panX;
-    const cy = this.height * 0.52 + this.panY;
-
+    const { scale, cx, cy } = this.getCameraTransform();
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
 
-    // 2. Drifting Clouds
-    for (const c of this.clouds) {
+    // 2. Clouds
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
       this.drawCloud(ctx, c.x, c.y, c.s);
     }
 
-    // 3. Organic Floating Island + Layered Cliffs + Drop Shadow
-    this.drawOrganicIsland(ctx, t);
-
-    // 4. Satellite Future Island
+    // 3. Organic Island
+    this.drawOrganicIsland(ctx);
     this.drawSatelliteIsland(ctx, t);
-
-    // 5. Crystal Lake, River, Wooden Bridge & Waterfall
     this.drawWaterAndBridge(ctx, t);
-
-    // 6. Cozy Rounded Trees
     this.drawCozyTrees(ctx);
 
-    // 7. Landmarks & Zones (sorted by wy for proper 2.5D depth overlap)
-    this.hitBoxes = [];
-    const sortedZones = [...this.zoneCoords].sort((a, b) => a.wy - b.wy);
-    for (const z of sortedZones) {
+    // 4. Landmarks (pre-sorted)
+    for (let i = 0; i < this.sortedZones.length; i++) {
+      const z = this.sortedZones[i];
       const region = this.regions.find((r) => r.code === z.code);
-      if (!region) continue;
-      this.drawLandmark(ctx, region, z.wx, z.wy, t);
-      this.hitBoxes.push({
-        code: region.code,
-        sx: cx + z.wx * scale,
-        sy: cy + z.wy * scale,
-        r: 42 * scale
-      });
+      if (region) this.drawLandmark(ctx, region, z.wx, z.wy, t);
     }
 
-    // 8. Live Walking Companion "น้องมรกต"
+    // 5. Companion
     if (this.companion) {
       const bob = this.reducedMotion ? 0 : Math.sin(t * 0.005) * 2.5;
       const jumpY = -this.compJump * 18;
       this.drawCompanion(ctx, this.compX, this.compY + bob + jumpY);
-      this.compScreenPos = { sx: cx + this.compX * scale, sy: cy + this.compY * scale };
     }
 
-    // 9. Fireflies & Sparkle Burst
+    // 6. Particles
     if (this.timeOfDay !== 'day') {
-      for (const f of this.fireflies) {
-        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.003 + f.x));
+      for (let i = 0; i < this.fireflies.length; i++) {
+        const f = this.fireflies[i];
         ctx.fillStyle = f.color;
-        ctx.globalAlpha = f.alpha * pulse;
+        ctx.globalAlpha = f.alpha * (0.4 + 0.6 * Math.abs(Math.sin(t * 0.003 + f.x)));
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
         ctx.fill();
@@ -430,7 +574,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       ctx.globalAlpha = 1;
     }
 
-    for (const p of this.burstParticles) {
+    for (let i = 0; i < this.burstParticles.length; i++) {
+      const p = this.burstParticles[i];
       ctx.fillStyle = p.color;
       ctx.globalAlpha = p.alpha;
       ctx.beginPath();
@@ -446,7 +591,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(248, 250, 252, 0.36)';
+    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(248, 250, 252, 0.34)';
     ctx.beginPath();
     ctx.ellipse(0, 0, 44, 14, 0, 0, Math.PI * 2);
     ctx.ellipse(24, -8, 28, 13, 0, 0, Math.PI * 2);
@@ -455,19 +600,13 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.restore();
   }
 
-  private drawOrganicIsland(ctx: CanvasRenderingContext2D, t: number): void {
-    // Ambient shadow under floating island
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+  private drawOrganicIsland(ctx: CanvasRenderingContext2D): void {
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.4)';
     ctx.beginPath();
     ctx.ellipse(0, 235, 240, 45, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Sculpted rocky cliff underside (organic rounded tapered hull)
-    const cliffGrad = ctx.createLinearGradient(0, 20, 0, 215);
-    cliffGrad.addColorStop(0, '#334155');
-    cliffGrad.addColorStop(0.55, '#1E293B');
-    cliffGrad.addColorStop(1, '#090D16');
-    ctx.fillStyle = cliffGrad;
+    ctx.fillStyle = this.cachedCliffGrad!;
     ctx.beginPath();
     ctx.moveTo(-290, 10);
     ctx.bezierCurveTo(-270, 120, -140, 205, 0, 215);
@@ -475,7 +614,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.closePath();
     ctx.fill();
 
-    // Faceted rock highlights
     ctx.fillStyle = 'rgba(71, 85, 105, 0.35)';
     ctx.beginPath();
     ctx.moveTo(-210, 40);
@@ -485,28 +623,12 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.closePath();
     ctx.fill();
 
-    // Warm soil rim
     ctx.fillStyle = '#7C4D2B';
     ctx.beginPath();
     ctx.ellipse(0, 14, 294, 148, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Lush organic grass plateau
-    const grassGrad = ctx.createRadialGradient(-60, -40, 30, 0, 0, 310);
-    if (this.timeOfDay === 'night') {
-      grassGrad.addColorStop(0, '#115E59');
-      grassGrad.addColorStop(0.65, '#0D4A42');
-      grassGrad.addColorStop(1, '#062825');
-    } else if (this.timeOfDay === 'sunset') {
-      grassGrad.addColorStop(0, '#34D399');
-      grassGrad.addColorStop(0.7, '#059669');
-      grassGrad.addColorStop(1, '#064E3B');
-    } else {
-      grassGrad.addColorStop(0, '#6EE7B7');
-      grassGrad.addColorStop(0.55, '#10B981');
-      grassGrad.addColorStop(1, '#047857');
-    }
-    ctx.fillStyle = grassGrad;
+    ctx.fillStyle = this.cachedGrassGrad!;
     ctx.beginPath();
     ctx.ellipse(0, 0, 292, 144, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -514,15 +636,13 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Soft elevated meadow mound in upper-center
     ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(20, 184, 166, 0.14)' : 'rgba(167, 243, 208, 0.2)';
     ctx.beginPath();
     ctx.ellipse(0, -45, 165, 72, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Curved stone stepping path
-    ctx.strokeStyle = 'rgba(254, 243, 199, 0.72)';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.7)';
+    ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.setLineDash([4, 14]);
     ctx.beginPath();
@@ -531,7 +651,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.quadraticCurveTo(95, 50, 155, -35);
     ctx.stroke();
     ctx.setLineDash([]);
-    void t;
   }
 
   private drawSatelliteIsland(ctx: CanvasRenderingContext2D, t: number): void {
@@ -556,11 +675,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private drawWaterAndBridge(ctx: CanvasRenderingContext2D, t: number): void {
-    // Crystal Lake
-    const waterGrad = ctx.createLinearGradient(-45, 30, 55, 85);
-    waterGrad.addColorStop(0, '#7DD3FC');
-    waterGrad.addColorStop(1, '#0284C7');
-    ctx.fillStyle = waterGrad;
+    ctx.fillStyle = this.cachedWaterGrad!;
     ctx.beginPath();
     ctx.ellipse(5, 55, 72, 34, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -568,43 +683,32 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Animated ripple
     const rip = this.reducedMotion ? 0 : (Math.sin(t * 0.003) + 1) * 4;
-    ctx.strokeStyle = 'rgba(240, 249, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(240, 249, 255, 0.52)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.ellipse(5, 55, 38 + rip, 16 + rip * 0.4, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Stream & Waterfall off cliff
     ctx.fillStyle = '#38BDF8';
     ctx.fillRect(-10, 82, 24, 128);
-    ctx.fillStyle = 'rgba(240, 249, 255, 0.75)';
+    ctx.fillStyle = 'rgba(240, 249, 255, 0.72)';
     const flow = this.reducedMotion ? 0 : (t * 0.06) % 24;
     for (let y = 90 + flow; y < 200; y += 24) {
       ctx.fillRect(-5, y, 4, 10);
       ctx.fillRect(4, y + 8, 4, 9);
     }
 
-    // Wooden Bridge
     ctx.fillStyle = '#92400E';
-    ctx.beginPath();
-    ctx.roundRect(-24, 108, 52, 16, 4);
-    ctx.fill();
+    ctx.fillRect(-24, 108, 52, 16);
     ctx.strokeStyle = '#FDE68A';
     ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.strokeRect(-24, 108, 52, 16);
   }
 
   private drawCozyTrees(ctx: CanvasRenderingContext2D): void {
-    const trees = [
-      { x: -235, y: -15, s: 1 },
-      { x: -155, y: -65, s: 0.9 },
-      { x: 215, y: -5, s: 1.05 },
-      { x: -65, y: 110, s: 0.85 },
-      { x: 95, y: 95, s: 0.9 }
-    ];
-    for (const tr of trees) {
+    for (let i = 0; i < this.trees.length; i++) {
+      const tr = this.trees[i];
       ctx.save();
       ctx.translate(tr.x, tr.y);
       ctx.scale(tr.s, tr.s);
@@ -643,7 +747,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       ctx.stroke();
     }
 
-    // Ground shadow
     ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
     ctx.beginPath();
     ctx.ellipse(0, 12, 28, 12, 0, 0, Math.PI * 2);
@@ -651,7 +754,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
 
     switch (region.code) {
       case 'emerald-village': {
-        // Cozy Pitched-Roof Cottage
         ctx.fillStyle = '#FEF3C7';
         ctx.fillRect(-20, -14, 40, 24);
         ctx.fillStyle = '#047857';
@@ -800,11 +902,9 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       }
     }
 
-    // Compact Capsule / Wooden Name Pill
+    // Capsule Pill Label
     ctx.fillStyle = selected ? '#10B981' : 'rgba(2, 6, 23, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(-48, 18, 96, 18, 9);
-    ctx.fill();
+    this.fillRoundRect(ctx, -48, 18, 96, 18, 9);
     ctx.strokeStyle = selected ? '#ECFDF5' : 'rgba(16, 185, 129, 0.38)';
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -830,13 +930,11 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.save();
     ctx.translate(x, y);
 
-    // Shadow
     ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
     ctx.beginPath();
     ctx.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ears
     ctx.fillStyle = skin;
     ctx.beginPath();
     ctx.moveTo(-11, -12);
@@ -847,7 +945,6 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.lineTo(1, -16);
     ctx.fill();
 
-    // Body & Head
     ctx.beginPath();
     ctx.ellipse(0, 2, 11, 9, 0, 0, Math.PI * 2);
     ctx.arc(0, -9, 11, 0, Math.PI * 2);
@@ -858,27 +955,22 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.ellipse(0, -6, 7.5, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Scarf
     if (this.companion?.accessoryCode === 'explorer-scarf') {
       ctx.fillStyle = '#F4C76A';
       ctx.fillRect(-9, -1, 18, 4);
     }
 
-    // Eyes
     ctx.fillStyle = '#062825';
     ctx.beginPath();
     ctx.arc(-4, -9.5, 1.7, 0, Math.PI * 2);
     ctx.arc(4, -9.5, 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Speech Bubble
     if (this.speechText && Date.now() < this.speechUntil) {
       ctx.fillStyle = '#FFF9ED';
+      this.fillRoundRect(ctx, -72, -56, 144, 24, 10);
       ctx.strokeStyle = '#10B981';
       ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(-72, -56, 144, 24, 10);
-      ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#062825';
@@ -891,18 +983,36 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.restore();
   }
 
+  private fillRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   zoomIn(): void {
     this.zoom = Math.min(1.65, Number((this.zoom + 0.15).toFixed(2)));
+    if (this.reducedMotion) this.renderSingleFrame();
   }
 
   zoomOut(): void {
     this.zoom = Math.max(0.75, Number((this.zoom - 0.15).toFixed(2)));
+    if (this.reducedMotion) this.renderSingleFrame();
   }
 
   resetView(): void {
     this.zoom = 1;
     this.panX = 0;
     this.panY = 0;
+    if (this.reducedMotion) this.renderSingleFrame();
   }
 
   onWheel(ev: WheelEvent): void {
@@ -937,25 +1047,33 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.dragging = false;
     if (this.movedDist > 8) return;
 
-    const rect = this.canvasRef.nativeElement.getBoundingClientRect();
+    const canvas = this.canvasRef?.nativeElement;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
     const px = ev.clientX - rect.left;
     const py = ev.clientY - rect.top;
 
-    // Check companion tap first
-    if (Math.hypot(px - this.compScreenPos.sx, py - this.compScreenPos.sy) < 34) {
+    const { scale, cx, cy } = this.getCameraTransform();
+    const compSx = cx + this.compX * scale;
+    const compSy = cy + this.compY * scale;
+
+    if (Math.hypot(px - compSx, py - compSy) < 34) {
       this.compJump = 1;
       const lines = ['สวัสดี! เกาะมรกตสดใสมาก 🌿', 'ไปเช็กภารกิจรับ XP กัน!', 'การออมสร้างโลกของเรา ✨'];
       this.speechText = lines[Math.floor(Math.random() * lines.length)];
       this.speechUntil = Date.now() + 3000;
+      if (this.reducedMotion) this.renderSingleFrame();
       return;
     }
 
-    // Check zone landmarks
-    for (let i = this.hitBoxes.length - 1; i >= 0; i--) {
-      const hb = this.hitBoxes[i];
-      if (Math.hypot(px - hb.sx, py - hb.sy) <= hb.r) {
-        this.selectRegion.emit(hb.code);
+    for (let i = this.sortedZones.length - 1; i >= 0; i--) {
+      const z = this.sortedZones[i];
+      const sx = cx + z.wx * scale;
+      const sy = cy + z.wy * scale;
+      if (Math.hypot(px - sx, py - sy) <= 42 * scale) {
+        this.selectRegion.emit(z.code);
         this.showInfoCard.set(true);
+        if (this.reducedMotion) this.renderSingleFrame();
         return;
       }
     }

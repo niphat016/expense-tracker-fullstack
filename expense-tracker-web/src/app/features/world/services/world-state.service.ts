@@ -19,6 +19,10 @@ export class WorldStateService {
   readonly toast = signal<string | null>(null);
   readonly isOffline = signal<boolean>(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   readonly activeTab = signal<WorldTab>('overview');
+  readonly activeModal = signal<Exclude<WorldTab, 'overview' | 'island'> | null>(null);
+  readonly showMiniMap = signal<boolean>(false);
+  readonly timeOfDay = signal<'day' | 'sunset' | 'night'>('day');
+  readonly xpPopup = signal<{ id: number; amount: number; label: string } | null>(null);
   readonly selectedRegionCode = signal<string>('emerald-village');
 
   readonly selectedRegion = computed<WorldRegion | null>(() => {
@@ -36,6 +40,8 @@ export class WorldStateService {
   );
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private xpPopupTimer: ReturnType<typeof setTimeout> | null = null;
+  private xpPopupSeq = 0;
 
   async load(force = false): Promise<void> {
     if (this.loading() && !force) return;
@@ -86,6 +92,9 @@ export class WorldStateService {
     try {
       const res = await firstValueFrom(this.api.claimQuest(questCode));
       this.showToast(res.message);
+      if (res.xpAwarded > 0) {
+        this.triggerXpPopup(res.xpAwarded, 'ภารกิจสำเร็จ!');
+      }
       await this.load(true);
     } catch {
       this.showToast('ไม่สามารถรับรางวัลภารกิจได้ในขณะนี้');
@@ -103,6 +112,9 @@ export class WorldStateService {
     try {
       const res = await firstValueFrom(this.api.discoverCollectible(collectibleCode));
       this.showToast(res.message);
+      if (res.xpAwarded > 0) {
+        this.triggerXpPopup(res.xpAwarded, 'ค้นพบของสะสม!');
+      }
       await this.load(true);
     } catch {
       this.showToast('ไม่สามารถบันทึกการค้นพบได้ในขณะนี้');
@@ -134,5 +146,18 @@ export class WorldStateService {
     this.toastTimer = setTimeout(() => {
       this.toast.set(null);
     }, 3500);
+  }
+
+  triggerXpPopup(amount: number, label: string): void {
+    this.xpPopup.set({ id: ++this.xpPopupSeq, amount, label });
+    if (this.xpPopupTimer) clearTimeout(this.xpPopupTimer);
+    this.xpPopupTimer = setTimeout(() => {
+      this.xpPopup.set(null);
+    }, 2200);
+  }
+
+  cycleTimeOfDay(): void {
+    const cur = this.timeOfDay();
+    this.timeOfDay.set(cur === 'day' ? 'sunset' : cur === 'sunset' ? 'night' : 'day');
   }
 }

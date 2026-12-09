@@ -370,7 +370,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'crystal-lake', x: 2.5, y: 0.34, z: 2.5 },
     { code: 'achievement-mountain', x: -1.0, y: 1.9, z: -14.5 },
     { code: 'dream-district', x: 11.5, y: 1.25, z: -6.5 },
-    { code: 'adventure-harbor', x: 18.2, y: -0.12, z: 16.2 },
+    { code: 'adventure-harbor', x: 16.8, y: -0.12, z: 14.5 },
     { code: 'collectors-garden', x: -3.5, y: 0.33, z: 13.5 },
     { code: 'future-expansion', x: 11.8, y: 7.2, z: -13.5 }
   ];
@@ -609,6 +609,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.controls.update();
   }
 
+  private getDefaultCameraPose(w: number, h: number): { pos: [number, number, number]; target: [number, number, number] } {
+    const aspect = w / Math.max(1, h);
+    const scale = aspect < 1.0 ? THREE.MathUtils.clamp(0.86 / Math.max(0.4, aspect), 1.25, 1.85) : 1.0;
+    return {
+      pos: [32.5 * scale, 28.5 * scale, 40.5 * scale],
+      target: [0.6, 2.2, 1.0]
+    };
+  }
+
   resetCamera(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
@@ -616,8 +625,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.camera.position.set(6.5, 6.8, 7.5);
       this.controls.target.set(0, 0.9, 0);
     } else {
-      this.camera.position.set(31.2, 27.3, 39.0);
-      this.controls.target.set(0, 1.0, 0);
+      const stage = this.stageRef?.nativeElement;
+      const w = stage?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 390);
+      const h = stage?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 844);
+      const pose = this.getDefaultCameraPose(w, h);
+      this.camera.position.set(...pose.pos);
+      this.controls.target.set(...pose.target);
     }
     this.controls.update();
   }
@@ -770,7 +783,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.scene = scene;
 
       const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 600);
-      camera.position.set(31.2, 27.3, 39.0);
+      const initPose = this.getDefaultCameraPose(w, h);
+      camera.position.set(...initPose.pos);
       this.camera = camera;
 
       const controls = new OrbitControls(camera, canvas);
@@ -779,8 +793,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.maxPolarAngle = Math.PI * 0.46;
       controls.minPolarAngle = 0.22;
       controls.minDistance = 6;
-      controls.maxDistance = 85;
-      controls.target.set(0, 1.0, 0);
+      controls.maxDistance = 130;
+      controls.target.set(...initPose.target);
       controls.update();
       this.controls = controls;
 
@@ -1133,10 +1147,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const oUniforms: Record<string, THREE.IUniform> = {
       uTime: { value: 0 },
       uShallowColor: { value: new THREE.Color(0x9cead8) },
-      uDeepColor: { value: new THREE.Color(0x4a98e8) },
+      uDeepColor: { value: new THREE.Color(0x79b8f2) },
       uFogColor: { value: new THREE.Color(0xcfefff) },
-      uFogNear: { value: 48 },
-      uFogFar: { value: 175 }
+      uFogNear: { value: 68 },
+      uFogFar: { value: 210 }
     };
     this.oceanUniforms = oUniforms;
     const oceanMat = new THREE.ShaderMaterial({
@@ -1168,7 +1182,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         varying vec3 vWorldPos;
         varying float vFogDepth;
         void main() {
-          float depthT = smoothstep(24.0, 78.0, vDist);
+          float depthT = smoothstep(24.0, 96.0, vDist);
           vec3 col = mix(uShallowColor, uDeepColor, depthT);
           float foamBand = 1.0 - smoothstep(24.2, 27.6, vDist);
           float foamPulse = 0.55 + 0.45 * sin(vDist * 2.4 - uTime * 1.6);
@@ -1177,7 +1191,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           float spB = sin(vWorldPos.z * 1.13 - vWorldPos.x * 0.53 - uTime * 0.28);
           float sparkle = pow(max(0.0, spA * spB), 16.0) * smoothstep(26.0, 52.0, vDist);
           col += vec3(0.75, 0.92, 1.0) * sparkle * 0.38;
-          float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
+          float fogFactor = pow(smoothstep(uFogNear, uFogFar, vFogDepth), 0.85);
           col = mix(col, uFogColor, fogFactor);
           gl_FragColor = vec4(col, 1.0);
         }
@@ -1739,23 +1753,23 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Wooden Pier extending cleanly from SE Beach into Ocean + Sailboat)
+    // 6. Adventure Harbor (Compact Wooden Pier tucked at SE Shoreline + Sailboat)
     const harbor = new THREE.Group();
-    harbor.position.set(18.2, -0.12, 16.2);
-    harbor.rotation.y = Math.atan2(18.2, 16.2);
+    harbor.position.set(16.8, -0.12, 14.5);
+    harbor.rotation.y = Math.atan2(16.8, 14.5);
     harbor.userData['regionCode'] = 'adventure-harbor';
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 5.0), woodMat);
-    pier.position.set(0, 0.14, 1.6);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 4.2), woodMat);
+    pier.position.set(0, 0.14, 1.2);
     pier.castShadow = true;
-    for (let pz = -0.2; pz <= 3.6; pz += 1.3) {
-      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.0, 10), woodMat);
-      postL.position.set(-0.7, -0.18, pz);
+    for (let pz = -0.3; pz <= 2.8; pz += 1.05) {
+      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.95, 10), woodMat);
+      postL.position.set(-0.65, -0.18, pz);
       const postR = postL.clone();
-      postR.position.x = 0.7;
+      postR.position.x = 0.65;
       harbor.add(postL, postR);
     }
     const boat = new THREE.Group();
-    boat.position.set(1.75, -0.26, 3.8);
+    boat.position.set(1.55, -0.26, 3.1);
     const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 14), wallMat);
     hull.rotation.x = Math.PI / 2;
     hull.scale.set(1.05, 1.0, 0.52);
@@ -2343,8 +2357,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!this.sunLight || !this.hemiLight) return;
     const isRain = this.weather === 'rain';
     const isSnow = this.weather === 'snow';
-    const fogNear = isRain ? 38 : 48;
-    const fogFar = isRain ? 145 : 175;
+    const camDist = this.camera ? this.camera.position.length() : 58;
+    const baseNear = Math.max(68, camDist * 1.15);
+    const baseFar = Math.max(210, camDist * 3.1);
+    const fogNear = isRain ? baseNear * 0.72 : baseNear;
+    const fogFar = isRain ? baseFar * 0.78 : baseFar;
 
     if (this.timeOfDay === 'sunset') {
       this.sunLight.color.setHex(0xfb923c);
@@ -2590,7 +2607,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         const dist = this.camera.position.distanceTo(cg.position);
         const distFade = THREE.MathUtils.clamp((dist - 10) / 14, 0, 1);
         const proj = cg.position.clone().project(this.camera);
-        const topFade = THREE.MathUtils.clamp((0.82 - proj.y) / 0.28, 0, 1);
+        const topFade = THREE.MathUtils.clamp((0.64 - proj.y) / 0.24, 0, 1);
         cMat.opacity = Math.min(distFade, topFade) * 0.88;
       }
     }

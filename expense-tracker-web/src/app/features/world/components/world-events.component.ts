@@ -7,82 +7,86 @@ import { WorldActivity, WorldEvent, WorldStoryChapter } from '../models/world.mo
   standalone: true,
   imports: [CommonModule],
   template: `
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4" aria-label="เทศกาลและประวัติความคืบหน้า">
-      <div class="lg:col-span-6 space-y-3">
-        <div>
-          <h3 class="text-lg font-bold text-white">เทศกาลและกิจกรรมตามฤดูกาล</h3>
-          <p class="text-xs text-slate-400">กิจกรรมพิเศษที่ช่วยกระตุ้นวินัยการออมและการบันทึก</p>
-        </div>
-
-        @for (ev of events; track ev.code) {
-          <article class="rounded-2xl border border-emerald-500/30 bg-slate-900/85 p-4 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full" [style.backgroundColor]="ev.themeColor"></span>
-                <h4 class="text-sm font-bold text-white">{{ ev.titleTh }}</h4>
+    <section class="e-wrap" aria-label="เทศกาลและเรื่องราว">
+      <div class="e-cols">
+        <div class="e-col">
+          <h3 class="e-title">เทศกาลตามฤดูกาล</h3>
+          @for (ev of events; track ev.code) {
+            <article class="e-card">
+              <div class="e-top">
+                <span class="e-name">{{ ev.titleTh }}</span>
+                <span class="e-badge">{{ ev.isActive ? 'กำลังจัดกิจกรรม' : 'เร็วๆ นี้' }}</span>
               </div>
-              <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                {{ ev.isActive ? 'กำลังจัดกิจกรรม' : 'เร็วๆ นี้' }}
-              </span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed">{{ ev.descriptionTh }}</p>
-            <div class="rounded-xl bg-slate-950/70 border border-slate-800 px-3 py-2 text-[11px] text-amber-200">
-              🎁 {{ ev.bonusSummaryTh }}
-            </div>
-          </article>
-        }
-      </div>
-
-      <div class="lg:col-span-6 space-y-3">
-        <div>
-          <h3 class="text-lg font-bold text-white">บันทึกการเติบโตของโลก</h3>
-          <p class="text-xs text-slate-400">ประวัติการรับ XP และเหตุการณ์สำคัญล่าสุด</p>
-        </div>
-
-        <div class="rounded-2xl border border-slate-700/70 bg-slate-900/85 divide-y divide-slate-800">
-          @if (history.length === 0) {
-            <div class="p-6 text-center text-xs text-slate-400">
-              ยังไม่มีประวัติในโลกมรกต ลองทำภารกิจแรกเพื่อรับ XP ได้เลย!
-            </div>
-          } @else {
-            @for (item of history; track item.activityId) {
-              <div class="px-4 py-3 flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="text-xs font-semibold text-slate-200 truncate">{{ item.titleTh }}</p>
-                  <p class="text-[11px] text-slate-400">{{ formatThaiDate(item.createdAtUtc) }}</p>
-                </div>
-                <span class="text-xs font-bold text-emerald-400 shrink-0">+{{ item.xpDelta }} XP</span>
-              </div>
-            }
+              <p class="e-desc">{{ ev.descriptionTh }}</p>
+              <div class="e-bonus">🎁 {{ ev.bonusSummaryTh }}</div>
+            </article>
           }
         </div>
+
+        <div class="e-col">
+          <h3 class="e-title">บันทึกการเติบโต</h3>
+          <div class="e-history">
+            @if (history.length === 0) {
+              <div class="e-empty">ยังไม่มีประวัติในโลกมรกต ลองทำภารกิจแรกเพื่อรับ XP ได้เลย!</div>
+            } @else {
+              @for (item of history; track item.activityId) {
+                <div class="e-hist-row">
+                  <div style="min-width:0;">
+                    <div class="e-hist-title">{{ item.titleTh }}</div>
+                    <div class="e-hist-date">{{ formatThaiDate(item.createdAtUtc) }}</div>
+                  </div>
+                  <span class="e-hist-xp">+{{ item.xpDelta }} XP</span>
+                </div>
+              }
+            }
+          </div>
+        </div>
       </div>
 
-      <!-- World Story Chapters -->
       @if (storyChapters.length > 0) {
-        <div class="lg:col-span-12 space-y-3 pt-2">
-          <div>
-            <h3 class="text-lg font-bold text-white">เรื่องราวการเดินทางของเกาะมรกต</h3>
-            <p class="text-xs text-slate-400">ปลดล็อกบทเรื่องราวใหม่เมื่อโลกของคุณเติบโตขึ้น</p>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div class="e-story-wrap">
+          <h3 class="e-title">เรื่องราวการเดินทางของเกาะมรกต</h3>
+          <div class="e-story-grid">
             @for (ch of storyChapters; track ch.code) {
-              <article class="rounded-2xl border p-4 space-y-2"
-                [ngClass]="ch.isUnlocked ? 'bg-slate-900/85 border-emerald-500/35' : 'bg-slate-950/60 border-slate-800 opacity-75'">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-emerald-300">{{ ch.titleTh }}</span>
-                  <span class="text-xs">{{ ch.isUnlocked ? '📖' : '🔒' }}</span>
+              <article class="e-story-card" [class.unlocked]="ch.isUnlocked">
+                <div class="e-top">
+                  <span class="e-story-title">{{ ch.titleTh }}</span>
+                  <span>{{ ch.isUnlocked ? '📖' : '🔒' }}</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">
-                  {{ ch.isUnlocked ? ch.narrativeTh : 'เงื่อนไข: ' + ch.unlockHintTh }}
-                </p>
+                <p class="e-desc">{{ ch.isUnlocked ? ch.narrativeTh : 'เงื่อนไข: ' + ch.unlockHintTh }}</p>
               </article>
             }
           </div>
         </div>
       }
     </section>
-  `
+  `,
+  styles: [`
+    .e-wrap { display: flex; flex-direction: column; gap: 16px; }
+    .e-cols { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 768px) { .e-cols { grid-template-columns: 1fr 1fr; } }
+    .e-col { display: flex; flex-direction: column; gap: 10px; }
+    .e-title { margin: 0; font-size: 15px; font-weight: 800; color: #FFFFFF; }
+    .e-card { background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 16px; padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+    .e-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .e-name { font-size: 13.5px; font-weight: 800; color: #FFFFFF; }
+    .e-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #6EE7B7; }
+    .e-desc { margin: 0; font-size: 11.5px; color: #CBD5E1; line-height: 1.45; }
+    .e-bonus { font-size: 11px; color: #FDE68A; background: #0B1120; border: 1px solid #1E293B; border-radius: 10px; padding: 7px 10px; }
+    .e-history { background: rgba(15, 23, 42, 0.9); border: 1px solid #1E293B; border-radius: 16px; overflow: hidden; }
+    .e-empty { padding: 20px; text-align: center; font-size: 11.5px; color: #94A3B8; }
+    .e-hist-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 13px; border-bottom: 1px solid #1E293B; }
+    .e-hist-row:last-child { border-bottom: none; }
+    .e-hist-title { font-size: 12px; font-weight: 700; color: #E2E8F0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .e-hist-date { font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
+    .e-hist-xp { font-size: 11.5px; font-weight: 800; color: #6EE7B7; flex-shrink: 0; }
+    .e-story-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .e-story-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .e-story-grid { grid-template-columns: repeat(2, 1fr); } }
+    .e-story-card { background: rgba(11, 17, 32, 0.85); border: 1px solid #1E293B; border-radius: 16px; padding: 13px; display: flex; flex-direction: column; gap: 6px; opacity: 0.75; }
+    .e-story-card.unlocked { background: rgba(15, 23, 42, 0.9); border-color: rgba(16, 185, 129, 0.38); opacity: 1; }
+    .e-story-title { font-size: 12.5px; font-weight: 800; color: #6EE7B7; }
+  `]
 })
 export class WorldEventsComponent {
   @Input({ required: true }) events: WorldEvent[] = [];

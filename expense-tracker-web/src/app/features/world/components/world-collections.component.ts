@@ -7,65 +7,62 @@ import { WorldCollectible } from '../models/world.models';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <section class="space-y-4" aria-label="สมุดสะสมแห่งเกาะมรกต">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <section class="c-wrap" aria-label="สมุดสะสมแห่งเกาะมรกต">
+      <div class="c-head">
         <div>
-          <h3 class="text-lg font-bold text-white">สมุดสะสมพฤกษชาติและวัตถุล้ำค่า</h3>
-          <p class="text-xs text-slate-400">ค้นพบของสะสมตามโซนต่างๆ เพื่อบันทึกเรื่องราวของเกาะ (+45 XP ต่อชิ้น)</p>
+          <h3 class="c-title">สมุดสะสมพฤกษชาติและวัตถุล้ำค่า</h3>
+          <p class="c-sub">ค้นพบของสะสมตามโซนต่างๆ (+45 XP ต่อชิ้น)</p>
         </div>
-        <div class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-emerald-300">
-          ค้นพบแล้ว {{ discoveredCount() }} / {{ collectibles.length }} ชิ้น
-        </div>
+        <div class="c-count">ค้นพบแล้ว {{ discoveredCount() }} / {{ collectibles.length }} ชิ้น</div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="c-grid">
         @for (item of collectibles; track item.code) {
-          <article class="rounded-2xl border p-4 flex flex-col justify-between gap-3 transition"
-            [ngClass]="item.isDiscovered
-              ? 'bg-slate-900/90 border-emerald-500/40'
-              : (item.canDiscover
-                  ? 'bg-emerald-950/45 border-amber-400/60 shadow-lg shadow-amber-500/10'
-                  : 'bg-slate-950/60 border-slate-800 opacity-80')">
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-2xl">{{ item.isDiscovered ? rarityIcon(item.category) : (item.canDiscover ? '✨' : '❓') }}</span>
-                <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border"
-                  [ngClass]="rarityBadgeClass(item.rarity)">
-                  {{ item.rarity }}
-                </span>
+          <article class="c-card" [class.discovered]="item.isDiscovered" [class.ready]="item.canDiscover">
+            <div class="c-card-body">
+              <div class="c-top">
+                <span class="c-emoji">{{ item.isDiscovered ? rarityIcon(item.category) : (item.canDiscover ? '✨' : '❓') }}</span>
+                <span class="c-rarity">{{ item.rarity }}</span>
               </div>
-              <h4 class="text-sm font-bold text-white">
-                {{ item.isDiscovered || item.canDiscover ? item.nameTh : '??? (ยังไม่ค้นพบ)' }}
-              </h4>
-              <p class="text-xs text-slate-300 leading-relaxed">
-                {{ item.isDiscovered ? item.loreTh : item.descriptionTh }}
-              </p>
+              <h4 class="c-name">{{ item.isDiscovered || item.canDiscover ? item.nameTh : '??? (ยังไม่ค้นพบ)' }}</h4>
+              <p class="c-desc">{{ item.isDiscovered ? item.loreTh : item.descriptionTh }}</p>
             </div>
 
-            <div class="pt-1">
-              @if (item.isDiscovered) {
-                <span class="block text-center text-[11px] font-medium text-emerald-400 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  ✓ บันทึกในสมุดสะสมแล้ว
-                </span>
-              } @else if (item.canDiscover) {
-                <button
-                  type="button"
-                  [disabled]="busyCode === 'collect:' + item.code"
-                  (click)="discover.emit(item.code)"
-                  class="w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs transition disabled:opacity-50">
-                  {{ busyCode === 'collect:' + item.code ? 'กำลังเก็บ...' : 'เก็บเข้าสมุดสะสม (+45 XP)' }}
-                </button>
-              } @else {
-                <p class="text-[11px] text-slate-400 bg-slate-900/80 rounded-xl px-2.5 py-1.5 border border-slate-800">
-                  เงื่อนไข: {{ item.discoverHintTh }}
-                </p>
-              }
-            </div>
+            @if (item.isDiscovered) {
+              <span class="c-done">✓ บันทึกในสมุดสะสมแล้ว</span>
+            } @else if (item.canDiscover) {
+              <button type="button" [disabled]="busyCode === 'collect:' + item.code" (click)="discover.emit(item.code)" class="c-btn">
+                {{ busyCode === 'collect:' + item.code ? 'กำลังเก็บ...' : 'เก็บเข้าสมุด (+45 XP)' }}
+              </button>
+            } @else {
+              <p class="c-hint">เงื่อนไข: {{ item.discoverHintTh }}</p>
+            }
           </article>
         }
       </div>
     </section>
-  `
+  `,
+  styles: [`
+    .c-wrap { display: flex; flex-direction: column; gap: 14px; }
+    .c-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .c-title { margin: 0; font-size: 16px; font-weight: 800; color: #FFFFFF; }
+    .c-sub { margin: 2px 0 0; font-size: 11.5px; color: #94A3B8; }
+    .c-count { font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: #0F172A; border: 1px solid #334155; color: #6EE7B7; }
+    .c-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 600px) { .c-grid { grid-template-columns: 1fr 1fr; } }
+    .c-card { background: rgba(15, 23, 42, 0.85); border: 1px solid #1E293B; border-radius: 16px; padding: 13px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .c-card.discovered { border-color: rgba(16, 185, 129, 0.45); }
+    .c-card.ready { background: rgba(6, 40, 37, 0.65); border-color: rgba(244, 199, 106, 0.6); }
+    .c-card-body { display: flex; flex-direction: column; gap: 6px; }
+    .c-top { display: flex; justify-content: space-between; align-items: center; }
+    .c-emoji { font-size: 22px; }
+    .c-rarity { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: #1E293B; color: #CBD5E1; }
+    .c-name { margin: 0; font-size: 13.5px; font-weight: 800; color: #FFFFFF; }
+    .c-desc { margin: 0; font-size: 11.5px; color: #CBD5E1; line-height: 1.45; }
+    .c-done { text-align: center; font-size: 11px; font-weight: 700; color: #6EE7B7; padding: 6px; border-radius: 10px; background: rgba(16, 185, 129, 0.12); }
+    .c-btn { width: 100%; padding: 8px; border-radius: 10px; border: none; background: #F4C76A; color: #062825; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .c-hint { margin: 0; font-size: 11px; color: #94A3B8; background: #0B1120; border: 1px solid #1E293B; border-radius: 10px; padding: 6px 10px; }
+  `]
 })
 export class WorldCollectionsComponent {
   @Input({ required: true }) collectibles: WorldCollectible[] = [];
@@ -83,15 +80,6 @@ export class WorldCollectionsComponent {
       case 'treasure': return '🌰';
       case 'legendary': return '🔮';
       default: return '🧭';
-    }
-  }
-
-  rarityBadgeClass(rarity: string): string {
-    switch (rarity) {
-      case 'legendary': return 'bg-amber-500/20 text-amber-300 border-amber-400/50';
-      case 'epic': return 'bg-purple-500/20 text-purple-300 border-purple-400/50';
-      case 'rare': return 'bg-sky-500/20 text-sky-300 border-sky-400/50';
-      default: return 'bg-slate-800 text-slate-300 border-slate-700';
     }
   }
 }

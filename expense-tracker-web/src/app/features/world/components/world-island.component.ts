@@ -39,7 +39,7 @@ interface Particle {
   imports: [CommonModule],
   template: `
     <div
-      class="relative w-full h-full overflow-hidden select-none touch-none bg-[#062825]"
+      class="island-stage"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerup)="onPointerUp($event)"
@@ -47,98 +47,88 @@ interface Particle {
       (wheel)="onWheel($event)">
 
       @if (renderError(); as errMsg) {
-        <div class="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-b from-[#0D4A42] to-[#062825]">
-          <div class="text-3xl">🏝️</div>
-          <p class="text-sm font-bold text-emerald-100">ไม่สามารถแสดงผลฉากเกาะได้ชั่วคราว</p>
-          <p class="text-xs text-emerald-200/75 max-w-xs">{{ errMsg }}</p>
-          <button
-            type="button"
-            (click)="retryRender()"
-            class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow-lg">
-            โหลดฉากใหม่
-          </button>
+        <div class="island-fallback">
+          <div style="font-size:34px;">🏝️</div>
+          <p class="fallback-title">ไม่สามารถแสดงผลฉากเกาะได้ชั่วคราว</p>
+          <p class="fallback-sub">{{ errMsg }}</p>
+          <button type="button" (click)="retryRender()" class="fallback-btn">โหลดฉากใหม่</button>
         </div>
       } @else {
         <canvas
           #worldCanvas
-          class="block w-full h-full cursor-grab active:cursor-grabbing"
+          class="island-canvas"
           role="img"
           aria-label="ฉากเกาะลอยฟ้า Spendly World 2.5D"></canvas>
       }
 
       <!-- Zoom Controls -->
-      <div
-        class="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5"
-        (pointerdown)="$event.stopPropagation()">
-        <button
-          type="button"
-          (click)="zoomIn()"
-          aria-label="ซูมเข้า"
-          class="w-9 h-9 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-emerald-400/35 text-emerald-100 hover:border-emerald-300 flex items-center justify-center text-base font-bold shadow-lg transition active:scale-95">
-          +
-        </button>
-        <button
-          type="button"
-          (click)="zoomOut()"
-          aria-label="ซูมออก"
-          class="w-9 h-9 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-emerald-400/35 text-emerald-100 hover:border-emerald-300 flex items-center justify-center text-base font-bold shadow-lg transition active:scale-95">
-          −
-        </button>
-        <button
-          type="button"
-          (click)="resetView()"
-          aria-label="รีเซ็ตมุมกล้อง"
-          class="w-9 h-9 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-emerald-400/35 text-emerald-200 hover:border-emerald-300 flex items-center justify-center text-[10px] font-bold shadow-lg transition active:scale-95">
-          1:1
-        </button>
+      <div class="zoom-rack" (pointerdown)="$event.stopPropagation()">
+        <button type="button" (click)="zoomIn()" aria-label="ซูมเข้า" class="zoom-btn">+</button>
+        <button type="button" (click)="zoomOut()" aria-label="ซูมออก" class="zoom-btn">−</button>
+        <button type="button" (click)="resetView()" aria-label="รีเซ็ตมุมกล้อง" class="zoom-btn zoom-reset">1:1</button>
       </div>
 
       <!-- Mobile Floating Game Card when a Zone is tapped -->
       @if (showInfoCard() && selectedRegion; as region) {
-        <div
-          (pointerdown)="$event.stopPropagation()"
-          class="lg:hidden absolute left-3 right-3 bottom-24 z-20 rounded-3xl bg-slate-950/90 backdrop-blur-xl border border-emerald-400/40 p-3.5 shadow-2xl space-y-2">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.backgroundColor]="region.themeColor"></span>
-                <h3 class="text-sm font-extrabold text-white truncate">{{ region.nameTh }}</h3>
-                <span
-                  class="text-[10px] px-2 py-0.5 rounded-full border shrink-0"
-                  [ngClass]="region.isUnlocked ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-400'">
+        <div class="zone-popup-card" (pointerdown)="$event.stopPropagation()">
+          <div class="zone-popup-head">
+            <div style="min-width:0;flex:1;">
+              <div class="zone-title-row">
+                <span class="zone-dot" [style.backgroundColor]="region.themeColor"></span>
+                <h3 class="zone-title">{{ region.nameTh }}</h3>
+                <span class="zone-badge" [class.unlocked]="region.isUnlocked">
                   {{ region.isUnlocked ? 'ปลดล็อก' : 'ล็อก' }}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-300 mt-1 line-clamp-2">{{ region.descriptionTh }}</p>
+              <p class="zone-desc">{{ region.descriptionTh }}</p>
             </div>
-            <button
-              type="button"
-              (click)="showInfoCard.set(false)"
-              aria-label="ปิดรายละเอียดโซน"
-              class="w-7 h-7 rounded-full bg-slate-900 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-xs shrink-0">
-              ✕
-            </button>
+            <button type="button" (click)="showInfoCard.set(false)" aria-label="ปิดรายละเอียดโซน" class="zone-close-btn">✕</button>
           </div>
 
           @for (lm of region.landmarks; track lm.code) {
-            <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 space-y-1">
-              <div class="flex items-center justify-between gap-2 text-xs">
-                <span class="font-bold text-emerald-300 truncate">{{ lm.nameTh }}</span>
-                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 shrink-0">
-                  ขั้น {{ lm.stage }}/{{ lm.maxStage }}
-                </span>
+            <div class="landmark-box">
+              <div class="landmark-row">
+                <span class="landmark-name">{{ lm.nameTh }}</span>
+                <span class="landmark-stage">ขั้น {{ lm.stage }}/{{ lm.maxStage }}</span>
               </div>
-              <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-[#F4C76A] transition-all duration-500"
-                  [style.width.%]="lm.progressPercent"></div>
+              <div class="lm-track">
+                <div class="lm-fill" [style.width.%]="lm.progressPercent"></div>
               </div>
             </div>
           }
         </div>
       }
     </div>
-  `
+  `,
+  styles: [`
+    :host { display: block; width: 100%; height: 100%; }
+    .island-stage { position: relative; width: 100%; height: 100%; overflow: hidden; user-select: none; touch-action: none; background: #062825; }
+    .island-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    .island-canvas:active { cursor: grabbing; }
+    .island-fallback { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; background: linear-gradient(180deg, #0D4A42, #062825); }
+    .fallback-title { margin: 0; font-size: 14px; font-weight: 800; color: #ECFDF5; }
+    .fallback-sub { margin: 0; font-size: 12px; color: #A7F3D0; max-width: 280px; }
+    .fallback-btn { padding: 8px 16px; border-radius: 12px; border: none; background: #10B981; color: #062825; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .zoom-rack { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 20; display: flex; flex-direction: column; gap: 6px; }
+    .zoom-btn { width: 34px; height: 34px; border-radius: 12px; background: rgba(11, 17, 32, 0.8); backdrop-filter: blur(8px); border: 1px solid rgba(16, 185, 129, 0.35); color: #ECFDF5; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+    .zoom-reset { font-size: 10px; color: #6EE7B7; }
+    .zone-popup-card { position: absolute; left: 10px; right: 10px; bottom: 74px; z-index: 20; border-radius: 20px; background: rgba(11, 17, 32, 0.92); backdrop-filter: blur(12px); border: 1px solid rgba(16, 185, 129, 0.4); padding: 12px 14px; box-shadow: 0 12px 30px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 8px; }
+    .zone-popup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .zone-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .zone-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+    .zone-title { margin: 0; font-size: 13.5px; font-weight: 800; color: #FFFFFF; }
+    .zone-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #1E293B; color: #94A3B8; border: 1px solid #334155; }
+    .zone-badge.unlocked { background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border-color: rgba(16, 185, 129, 0.4); }
+    .zone-desc { margin: 4px 0 0; font-size: 11px; color: #CBD5E1; line-height: 1.4; }
+    .zone-close-btn { width: 26px; height: 26px; border-radius: 999px; background: #0F172A; border: 1px solid #334155; color: #CBD5E1; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+    .landmark-box { background: rgba(15, 23, 42, 0.85); border: 1px solid #1E293B; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; }
+    .landmark-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; }
+    .landmark-name { font-weight: 700; color: #6EE7B7; }
+    .landmark-stage { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.15); color: #6EE7B7; }
+    .lm-track { height: 6px; border-radius: 999px; background: #1E293B; overflow: hidden; }
+    .lm-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10B981, #F4C76A); transition: width 0.4s ease; }
+    @media (min-width: 1024px) { .zone-popup-card { display: none; } }
+  `]
 })
 export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('worldCanvas', { static: false }) canvasRef?: ElementRef<HTMLCanvasElement>;

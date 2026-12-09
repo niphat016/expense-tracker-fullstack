@@ -7,50 +7,60 @@ import { WorldAchievement } from '../models/world.models';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <section class="space-y-4" aria-label="ความสำเร็จใน Spendly World">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <section class="a-wrap" aria-label="ความสำเร็จใน Spendly World">
+      <div class="a-head">
         <div>
-          <h3 class="text-lg font-bold text-white">หอเกียรติยศและความสำเร็จ</h3>
-          <p class="text-xs text-slate-400">ปลดล็อกอัตโนมัติเมื่อคุณสร้างวินัยทางการเงินครบตามเงื่อนไข</p>
+          <h3 class="a-title">หอเกียรติยศและความสำเร็จ</h3>
+          <p class="a-sub">ปลดล็อกอัตโนมัติเมื่อคุณสร้างวินัยทางการเงินครบตามเงื่อนไข</p>
         </div>
-        <span class="text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-amber-300">
-          ปลดล็อกแล้ว {{ unlockedCount() }} / {{ achievements.length }}
-        </span>
+        <span class="a-count">ปลดล็อกแล้ว {{ unlockedCount() }} / {{ achievements.length }}</span>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="a-grid">
         @for (a of achievements; track a.code) {
-          <article class="rounded-2xl border p-4 flex items-start gap-3.5 transition"
-            [ngClass]="a.isUnlocked
-              ? 'bg-slate-900/90 border-amber-400/45 shadow-lg shadow-amber-500/5'
-              : 'bg-slate-950/65 border-slate-800/80 opacity-85'">
-            <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 border"
-              [ngClass]="a.isUnlocked ? 'bg-amber-400/15 border-amber-400/40' : 'bg-slate-900 border-slate-800'">
-              {{ a.isUnlocked ? '🏆' : '🔒' }}
-            </div>
-            <div class="flex-1 min-w-0 space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <h4 class="text-sm font-bold text-white truncate">{{ a.titleTh }}</h4>
-                <span class="text-[11px] font-semibold text-emerald-300 shrink-0">+{{ a.xpReward }} XP</span>
+          <article class="a-card" [class.unlocked]="a.isUnlocked">
+            <div class="a-icon" [class.unlocked]="a.isUnlocked">{{ a.isUnlocked ? '🏆' : '🔒' }}</div>
+            <div class="a-body">
+              <div class="a-top">
+                <h4 class="a-name">{{ a.titleTh }}</h4>
+                <span class="a-xp">+{{ a.xpReward }} XP</span>
               </div>
-              <p class="text-xs text-slate-400">{{ a.descriptionTh }}</p>
-              <div class="space-y-1">
-                <div class="flex justify-between text-[11px] text-slate-300">
-                  <span>{{ a.isUnlocked ? 'ปลดล็อกแล้ว' : 'ความคืบหน้า' }}</span>
-                  <span>{{ a.currentProgress }} / {{ a.targetProgress }}</span>
-                </div>
-                <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                  <div class="h-full rounded-full transition-all"
-                    [ngClass]="a.isUnlocked ? 'bg-amber-400' : 'bg-emerald-500'"
-                    [style.width.%]="(a.currentProgress / (a.targetProgress || 1)) * 100"></div>
-                </div>
+              <p class="a-desc">{{ a.descriptionTh }}</p>
+              <div class="a-prog-row">
+                <span>{{ a.isUnlocked ? 'ปลดล็อกแล้ว' : 'ความคืบหน้า' }}</span>
+                <span>{{ a.currentProgress }} / {{ a.targetProgress }}</span>
+              </div>
+              <div class="a-track">
+                <div class="a-fill" [class.unlocked]="a.isUnlocked" [style.width.%]="(a.currentProgress / (a.targetProgress || 1)) * 100"></div>
               </div>
             </div>
           </article>
         }
       </div>
     </section>
-  `
+  `,
+  styles: [`
+    .a-wrap { display: flex; flex-direction: column; gap: 14px; }
+    .a-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .a-title { margin: 0; font-size: 16px; font-weight: 800; color: #FFFFFF; }
+    .a-sub { margin: 2px 0 0; font-size: 11.5px; color: #94A3B8; }
+    .a-count { font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: #0F172A; border: 1px solid #334155; color: #F4C76A; }
+    .a-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .a-grid { grid-template-columns: 1fr 1fr; } }
+    .a-card { background: rgba(15, 23, 42, 0.85); border: 1px solid #1E293B; border-radius: 16px; padding: 13px; display: flex; gap: 12px; align-items: flex-start; }
+    .a-card.unlocked { border-color: rgba(244, 199, 106, 0.5); }
+    .a-icon { width: 42px; height: 42px; border-radius: 13px; background: #0B1120; border: 1px solid #1E293B; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .a-icon.unlocked { background: rgba(244, 199, 106, 0.15); border-color: rgba(244, 199, 106, 0.4); }
+    .a-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .a-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .a-name { margin: 0; font-size: 13.5px; font-weight: 800; color: #FFFFFF; }
+    .a-xp { font-size: 11px; font-weight: 800; color: #6EE7B7; flex-shrink: 0; }
+    .a-desc { margin: 0; font-size: 11.5px; color: #94A3B8; }
+    .a-prog-row { display: flex; justify-content: space-between; font-size: 10.5px; color: #CBD5E1; margin-top: 2px; }
+    .a-track { height: 6px; border-radius: 999px; background: #1E293B; overflow: hidden; }
+    .a-fill { height: 100%; border-radius: 999px; background: #10B981; }
+    .a-fill.unlocked { background: #F4C76A; }
+  `]
 })
 export class WorldAchievementsComponent {
   @Input({ required: true }) achievements: WorldAchievement[] = [];

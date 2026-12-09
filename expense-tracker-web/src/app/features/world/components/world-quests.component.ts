@@ -7,86 +7,86 @@ import { WorldQuest } from '../models/world.models';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <section class="space-y-4" aria-label="ภารกิจประจำเกาะ">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <section class="q-wrap" aria-label="ภารกิจประจำเกาะ">
+      <div class="q-head">
         <div>
-          <h3 class="text-lg font-bold text-white">ภารกิจเสริมสร้างวินัยการเงิน</h3>
-          <p class="text-xs text-slate-400">ทุกภารกิจอ้างอิงจากพฤติกรรมการบันทึกและการวางแผนจริง</p>
+          <h3 class="q-title">ภารกิจเสริมสร้างวินัยการเงิน</h3>
+          <p class="q-sub">ทุกภารกิจอ้างอิงจากพฤติกรรมการบันทึกและการวางแผนจริง</p>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="q-filters">
           @for (f of filters; track f.key) {
-            <button
-              type="button"
-              (click)="filter.set(f.key)"
-              class="px-3 py-1.5 rounded-xl text-xs font-medium border transition"
-              [ngClass]="filter() === f.key
-                ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-semibold'
-                : 'bg-slate-900/80 text-slate-300 border-slate-700/70 hover:border-emerald-500/40'">
+            <button type="button" (click)="filter.set(f.key)" class="q-filter-btn" [class.active]="filter() === f.key">
               {{ f.label }}
             </button>
           }
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="q-grid">
         @for (q of filteredQuests(); track q.code) {
-          <article class="rounded-2xl border p-4 space-y-3 transition"
-            [ngClass]="q.canClaim
-              ? 'bg-emerald-950/50 border-emerald-400/60 shadow-lg shadow-emerald-500/10'
-              : 'bg-slate-900/80 border-slate-700/70'">
-            <div class="flex items-start justify-between gap-2">
+          <article class="q-card" [class.claimable]="q.canClaim">
+            <div class="q-card-top">
               <div>
-                <span class="inline-block text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border mb-1.5"
-                  [ngClass]="q.category === 'daily'
-                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                    : (q.category === 'weekly'
-                        ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
-                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30')">
-                  {{ categoryLabel(q.category) }}
-                </span>
-                <h4 class="text-sm font-bold text-white">{{ q.titleTh }}</h4>
-                <p class="text-xs text-slate-400 mt-0.5">{{ q.descriptionTh }}</p>
+                <span class="q-cat">{{ categoryLabel(q.category) }}</span>
+                <h4 class="q-card-title">{{ q.titleTh }}</h4>
+                <p class="q-card-desc">{{ q.descriptionTh }}</p>
               </div>
-              <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                +{{ q.xpReward }} XP
-              </span>
+              <span class="q-xp">+{{ q.xpReward }} XP</span>
             </div>
 
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs text-slate-300">
+            <div class="q-prog-wrap">
+              <div class="q-prog-row">
                 <span>ความคืบหน้า</span>
-                <span class="font-semibold">{{ q.currentProgress }} / {{ q.targetProgress }}</span>
+                <span>{{ q.currentProgress }} / {{ q.targetProgress }}</span>
               </div>
-              <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
-                <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all"
-                  [style.width.%]="(q.currentProgress / (q.targetProgress || 1)) * 100"></div>
+              <div class="q-track">
+                <div class="q-fill" [style.width.%]="(q.currentProgress / (q.targetProgress || 1)) * 100"></div>
               </div>
             </div>
 
-            <div class="flex justify-end">
+            <div class="q-actions">
               @if (q.isClaimed) {
-                <span class="text-xs font-semibold text-emerald-400 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                  ✓ รับรางวัลแล้ว
-                </span>
+                <span class="q-done-pill">✓ รับรางวัลแล้ว</span>
               } @else if (q.canClaim) {
-                <button
-                  type="button"
-                  [disabled]="busyCode === 'quest:' + q.code"
-                  (click)="claim.emit(q.code)"
-                  class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs shadow-md shadow-emerald-500/20 transition disabled:opacity-50">
-                  {{ busyCode === 'quest:' + q.code ? 'กำลังรับรางวัล...' : 'รับรางวัล +' + q.xpReward + ' XP' }}
+                <button type="button" [disabled]="busyCode === 'quest:' + q.code" (click)="claim.emit(q.code)" class="q-claim-btn">
+                  {{ busyCode === 'quest:' + q.code ? 'กำลังรับ...' : 'รับรางวัล +' + q.xpReward + ' XP' }}
                 </button>
               } @else {
-                <span class="text-xs text-slate-400 px-3 py-1.5 rounded-xl bg-slate-950/60 border border-slate-800">
-                  กำลังดำเนินการ
-                </span>
+                <span class="q-wait-pill">กำลังดำเนินการ</span>
               }
             </div>
           </article>
         }
       </div>
     </section>
-  `
+  `,
+  styles: [`
+    .q-wrap { display: flex; flex-direction: column; gap: 14px; }
+    .q-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .q-title { margin: 0; font-size: 16px; font-weight: 800; color: #FFFFFF; }
+    .q-sub { margin: 2px 0 0; font-size: 11.5px; color: #94A3B8; }
+    .q-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .q-filter-btn { padding: 6px 12px; border-radius: 10px; border: 1px solid #334155; background: #0F172A; color: #CBD5E1; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .q-filter-btn.active { background: #10B981; color: #062825; border-color: #6EE7B7; }
+    .q-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .q-grid { grid-template-columns: 1fr 1fr; } }
+    .q-card { background: rgba(15, 23, 42, 0.9); border: 1px solid #1E293B; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .q-card.claimable { background: rgba(6, 40, 37, 0.7); border-color: rgba(16, 185, 129, 0.55); }
+    .q-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .q-cat { display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.15); color: #7DD3FC; margin-bottom: 4px; }
+    .q-card-title { margin: 0; font-size: 13.5px; font-weight: 800; color: #FFFFFF; }
+    .q-card-desc { margin: 3px 0 0; font-size: 11.5px; color: #94A3B8; }
+    .q-xp { flex-shrink: 0; font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 10px; background: rgba(16, 185, 129, 0.18); color: #6EE7B7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .q-prog-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .q-prog-row { display: flex; justify-content: space-between; font-size: 11px; color: #CBD5E1; font-weight: 600; }
+    .q-track { height: 7px; border-radius: 999px; background: #1E293B; overflow: hidden; }
+    .q-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10B981, #5EEAD4); }
+    .q-actions { display: flex; justify-content: flex-end; }
+    .q-claim-btn { padding: 7px 14px; border-radius: 10px; border: none; background: #10B981; color: #062825; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .q-claim-btn:disabled { opacity: 0.5; }
+    .q-done-pill { font-size: 11px; font-weight: 700; color: #6EE7B7; padding: 5px 10px; border-radius: 10px; background: rgba(16, 185, 129, 0.12); }
+    .q-wait-pill { font-size: 11px; color: #94A3B8; padding: 5px 10px; border-radius: 10px; background: #0B1120; border: 1px solid #1E293B; }
+  `]
 })
 export class WorldQuestsComponent {
   @Input({ required: true }) set quests(val: WorldQuest[]) {

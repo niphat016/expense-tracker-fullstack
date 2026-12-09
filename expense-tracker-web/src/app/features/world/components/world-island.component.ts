@@ -16,11 +16,10 @@ import {
 } from '@angular/core';
 import { WorldCompanion, WorldRegion } from '../models/world.models';
 
-interface IsoPoint {
+interface ZoneCoord {
   code: string;
-  ix: number;
-  iy: number;
-  iz: number;
+  wx: number;
+  wy: number;
 }
 
 interface FloatingPin {
@@ -49,11 +48,12 @@ interface Particle {
   imports: [CommonModule],
   template: `
     <div
+      #stageEl
       class="island-stage"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerup)="onPointerUp($event)"
-      (pointercancel)="onPointerCancel()"
+      (pointercancel)="onPointerCancel($event)"
       (wheel)="onWheel($event)">
 
       @if (renderError(); as errMsg) {
@@ -70,7 +70,7 @@ interface Particle {
           role="img"
           aria-label="ฉากเกาะลอยฟ้า Spendly World 3D Isometric"></canvas>
 
-        <!-- Crisp Floating HTML Capsule Pins -->
+        <!-- Compact Non-Blocking Floating Zone Pins -->
         <div class="pins-layer">
           @for (pin of pins(); track pin.code) {
             <button
@@ -80,8 +80,7 @@ interface Particle {
               [class.locked]="!pin.isUnlocked"
               [style.left.px]="pin.sx"
               [style.top.px]="pin.sy"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="onPinTap(pin.code)">
+              (click)="onPinClick($event, pin.code)">
               <span class="pin-dot" [style.backgroundColor]="pin.themeColor"></span>
               <span class="pin-text">{{ pin.isUnlocked ? pin.nameTh : '🔒 ' + pin.nameTh }}</span>
             </button>
@@ -141,14 +140,13 @@ interface Particle {
   `,
   styles: [`
     :host{display:block;width:100%;height:100%}
-    .island-stage{position:relative;width:100%;height:100%;overflow:hidden;user-select:none;touch-action:none;background:#062825}
-    .island-canvas{display:block;width:100%;height:100%;cursor:grab}.island-canvas:active{cursor:grabbing}
+    .island-stage{position:relative;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:#062825}
+    .island-canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}.island-canvas:active{cursor:grabbing}
     .pins-layer{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden}
-    .iso-pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.45);color:#ECFDF5;font-size:10.5px;font-weight:800;white-space:nowrap;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.42);transition:transform .15s,background .15s}
-    .iso-pin:hover{transform:translate(-50%,-54%) scale(1.04)}
-    .iso-pin.selected{background:#10B981;color:#062825;border-color:#ECFDF5;box-shadow:0 0 18px rgba(16,185,129,.6)}
-    .iso-pin.locked{opacity:.78;border-color:#475569}
-    .pin-dot{width:7px;height:7px;border-radius:999px;flex-shrink:0}
+    .iso-pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:rgba(11,17,32,.76);border:1px solid rgba(16,185,129,.42);color:#ECFDF5;font-size:9.5px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+    .iso-pin.selected{background:#10B981;color:#062825;border-color:#ECFDF5;font-weight:800;box-shadow:0 0 14px rgba(16,185,129,.55)}
+    .iso-pin.locked{opacity:.72;border-color:#475569}
+    .pin-dot{width:5px;height:5px;border-radius:999px;flex-shrink:0}
     .comp-speech{position:absolute;transform:translate(-50%,-100%);padding:6px 11px;border-radius:14px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.35)}
     .island-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(180deg,#0D4A42,#062825)}
     .fallback-title{margin:0;font-size:14px;font-weight:800;color:#ECFDF5}.fallback-sub{margin:0;font-size:12px;color:#A7F3D0;max-width:280px}
@@ -175,6 +173,7 @@ interface Particle {
 })
 export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('worldCanvas', { static: false }) canvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('stageEl', { static: false }) stageRef?: ElementRef<HTMLDivElement>;
 
   private readonly ngZone = inject(NgZone);
 
@@ -204,6 +203,10 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
 
   private cachedSkyGrad: CanvasGradient | null = null;
   private cachedSunGrad: CanvasGradient | null = null;
+  private cachedCliffGrad: CanvasGradient | null = null;
+  private cachedGrassGrad: CanvasGradient | null = null;
+  private cachedWaterGrad: CanvasGradient | null = null;
+  private cachedWfGrad: CanvasGradient | null = null;
   private gradCacheKey = '';
 
   private zoom = 1;
@@ -215,39 +218,56 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private startY = 0;
   private basePanX = 0;
   private basePanY = 0;
+  private pinsDirty = true;
 
-  // Companion 3D isometric coords (ix, iy, iz)
-  private compIx = -25;
-  private compIy = 35;
+  private compX = -125;
+  private compY = 25;
   private compTargetIdx = 0;
   private compJump = 0;
   private speechText: string | null = null;
   private speechUntil = 0;
 
   private readonly waypoints = [
-    { x: -35, y: 35 },
-    { x: 10, y: 55 },
-    { x: 65, y: 30 },
-    { x: 35, y: -25 },
-    { x: -20, y: -15 }
+    { x: -135, y: 20 },
+    { x: -45, y: 52 },
+    { x: 85, y: 32 },
+    { x: 35, y: -32 },
+    { x: -80, y: -22 }
   ];
 
-  // 8 zones in 3D Isometric space (ix, iy, iz), pre-sorted back-to-front by (ix + iy)
-  private readonly isoZones: IsoPoint[] = [
-    { code: 'future-expansion', ix: -95, iy: -125, iz: 72 },
-    { code: 'achievement-mountain', ix: -65, iy: -65, iz: 18 },
-    { code: 'savings-forest', ix: -85, iy: 15, iz: 16 },
-    { code: 'dream-district', ix: 45, iy: -75, iz: 16 },
-    { code: 'emerald-village', ix: -55, iy: 75, iz: 16 },
-    { code: 'crystal-lake', ix: 25, iy: 25, iz: 14 },
-    { code: 'adventure-harbor', ix: 95, iy: 15, iz: 14 },
-    { code: 'collectors-garden', ix: 45, iy: 85, iz: 16 }
+  // Organic 2.5D coordinates (pre-sorted back-to-front by wy)
+  private readonly sortedZones: ZoneCoord[] = [
+    { code: 'future-expansion', wx: 255, wy: -175 },
+    { code: 'achievement-mountain', wx: 15, wy: -120 },
+    { code: 'savings-forest', wx: -115, wy: -75 },
+    { code: 'dream-district', wx: 145, wy: -55 },
+    { code: 'emerald-village', wx: -195, wy: 5 },
+    { code: 'crystal-lake', wx: 5, wy: 45 },
+    { code: 'adventure-harbor', wx: 170, wy: 60 },
+    { code: 'collectors-garden', wx: -125, wy: 88 }
   ];
 
   private readonly clouds = [
-    { x: -260, y: -175, s: 1.0, speed: 0.14 },
-    { x: 180, y: -195, s: 0.85, speed: 0.1 },
-    { x: -40, y: -150, s: 0.72, speed: 0.17 }
+    { x: -320, y: -205, s: 1.0, speed: 0.14 },
+    { x: 160, y: -230, s: 0.85, speed: 0.1 },
+    { x: -80, y: -170, s: 0.7, speed: 0.18 }
+  ];
+
+  private readonly trees = [
+    { x: -245, y: -15, s: 1.0 },
+    { x: -175, y: -62, s: 0.9 },
+    { x: 215, y: -8, s: 1.05 },
+    { x: -65, y: 105, s: 0.85 },
+    { x: 95, y: 92, s: 0.9 }
+  ];
+
+  private readonly flowers = [
+    { x: -160, y: 35, c: '#F472B6' },
+    { x: -152, y: 40, c: '#FDE047' },
+    { x: -82, y: 78, c: '#F472B6' },
+    { x: 75, y: 75, c: '#FFF9ED' },
+    { x: 83, y: 70, c: '#FDE047' },
+    { x: 120, y: -20, c: '#F472B6' }
   ];
 
   private readonly fireflies: Particle[] = [];
@@ -263,8 +283,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for (let i = 0; i < 18; i++) {
       this.fireflies.push({
-        x: (Math.random() - 0.5) * 420,
-        y: (Math.random() - 0.5) * 240,
+        x: (Math.random() - 0.5) * 560,
+        y: (Math.random() - 0.5) * 280,
         vx: (Math.random() - 0.5) * 0.24,
         vy: (Math.random() - 0.5) * 0.18,
         size: 1.6 + Math.random() * 2,
@@ -288,6 +308,7 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
       if (this.reducedMotion) this.renderSingleFrame();
     }
     if (changes['regions']) {
+      this.pinsDirty = true;
       this.syncPins();
     }
     if (changes['burstTrigger'] && !changes['burstTrigger'].firstChange && this.burstTrigger > 0) {
@@ -309,46 +330,33 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.ngZone.runOutsideAngular(() => setTimeout(() => this.initCanvas(), 0));
   }
 
-  // 3D Isometric projection: (ix, iy, iz) -> 2D world coordinates
-  private iso(ix: number, iy: number, iz: number): { x: number; y: number } {
-    return {
-      x: (ix - iy) * 1.15,
-      y: (ix + iy) * 0.58 - iz * 1.15
-    };
-  }
-
   private getCamera() {
-    const baseScale = Math.min(this.width / 520, this.height / 430);
-    const scale = Math.max(0.66, Math.min(1.45, baseScale)) * this.zoom;
+    const baseScale = Math.min(this.width / 720, this.height / 520);
+    const scale = Math.max(0.6, Math.min(1.5, baseScale)) * this.zoom;
     const cx = this.width * 0.5 + this.panX;
-    const cy = this.height * 0.54 + this.panY;
+    const cy = this.height * 0.52 + this.panY;
     return { scale, cx, cy };
-  }
-
-  private projectToScreen(ix: number, iy: number, iz: number): { sx: number; sy: number } {
-    const p = this.iso(ix, iy, iz);
-    const { scale, cx, cy } = this.getCamera();
-    return { sx: cx + p.x * scale, sy: cy + p.y * scale };
   }
 
   private syncPins(): void {
     if (!this.regions || this.regions.length === 0) return;
+    const { scale, cx, cy } = this.getCamera();
     const next: FloatingPin[] = [];
-    for (let i = 0; i < this.isoZones.length; i++) {
-      const z = this.isoZones[i];
+    for (let i = 0; i < this.sortedZones.length; i++) {
+      const z = this.sortedZones[i];
       const region = this.regions.find((r) => r.code === z.code);
       if (!region) continue;
-      const sc = this.projectToScreen(z.ix, z.iy, z.iz + 34);
       next.push({
         code: region.code,
         nameTh: region.nameTh,
         isUnlocked: region.isUnlocked,
         themeColor: region.themeColor,
-        sx: Math.round(sc.sx),
-        sy: Math.round(sc.sy)
+        sx: Math.round(cx + z.wx * scale),
+        sy: Math.round(cy + (z.wy + 26) * scale)
       });
     }
     this.ngZone.run(() => this.pins.set(next));
+    this.pinsDirty = false;
   }
 
   private initCanvas(): void {
@@ -462,18 +470,51 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     sun.addColorStop(0, this.timeOfDay === 'sunset' ? 'rgba(251, 191, 36, 0.34)' : 'rgba(167, 243, 208, 0.26)');
     sun.addColorStop(1, 'rgba(6, 40, 37, 0)');
     this.cachedSunGrad = sun;
+
+    const cliff = ctx.createLinearGradient(0, 20, 0, 215);
+    cliff.addColorStop(0, '#475569');
+    cliff.addColorStop(0.5, '#1E293B');
+    cliff.addColorStop(1, '#090D16');
+    this.cachedCliffGrad = cliff;
+
+    const grass = ctx.createRadialGradient(-60, -40, 30, 0, 0, 310);
+    if (this.timeOfDay === 'night') {
+      grass.addColorStop(0, '#115E59');
+      grass.addColorStop(0.65, '#0D4A42');
+      grass.addColorStop(1, '#062825');
+    } else if (this.timeOfDay === 'sunset') {
+      grass.addColorStop(0, '#34D399');
+      grass.addColorStop(0.7, '#059669');
+      grass.addColorStop(1, '#064E3B');
+    } else {
+      grass.addColorStop(0, '#6EE7B7');
+      grass.addColorStop(0.55, '#10B981');
+      grass.addColorStop(1, '#047857');
+    }
+    this.cachedGrassGrad = grass;
+
+    const water = ctx.createLinearGradient(-45, 25, 55, 80);
+    water.addColorStop(0, '#7DD3FC');
+    water.addColorStop(1, '#0284C7');
+    this.cachedWaterGrad = water;
+
+    const wf = ctx.createLinearGradient(0, 75, 0, 205);
+    wf.addColorStop(0, 'rgba(125, 211, 252, 0.95)');
+    wf.addColorStop(0.7, 'rgba(56, 189, 248, 0.82)');
+    wf.addColorStop(1, 'rgba(224, 242, 254, 0.15)');
+    this.cachedWfGrad = wf;
+
     this.gradCacheKey = key;
   }
 
   private spawnSparkleBurst(): void {
     if (this.burstParticles.length > 40) this.burstParticles.length = 0;
-    const p = this.iso(this.compIx, this.compIy, 28);
     for (let i = 0; i < 22; i++) {
       const ang = (Math.PI * 2 * i) / 22;
       const spd = 1.4 + Math.random() * 2.2;
       this.burstParticles.push({
-        x: p.x,
-        y: p.y,
+        x: this.compX,
+        y: this.compY - 14,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 0.8,
         size: 2.5 + Math.random() * 2,
@@ -485,23 +526,25 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private step(t: number): void {
+    if (this.pinsDirty) this.syncPins();
+
     for (let i = 0; i < this.clouds.length; i++) {
       const c = this.clouds[i];
       c.x += c.speed;
-      if (c.x > 360) c.x = -360;
+      if (c.x > 460) c.x = -460;
     }
 
     const target = this.waypoints[this.compTargetIdx];
-    const dx = target.x - this.compIx;
-    const dy = target.y - this.compIy;
+    const dx = target.x - this.compX;
+    const dy = target.y - this.compY;
     const dist = Math.hypot(dx, dy);
-    if (dist < 1.8) {
+    if (dist < 2.5) {
       if (Math.floor(t / 2800) % this.waypoints.length === this.compTargetIdx) {
         this.compTargetIdx = (this.compTargetIdx + 1) % this.waypoints.length;
       }
     } else {
-      this.compIx += (dx / dist) * 0.28;
-      this.compIy += (dy / dist) * 0.28;
+      this.compX += (dx / dist) * 0.45;
+      this.compY += (dy / dist) * 0.45;
     }
     if (this.compJump > 0.01) this.compJump *= 0.88;
     else this.compJump = 0;
@@ -509,8 +552,14 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     if (this.speechBubble() && Date.now() > this.speechUntil) {
       this.ngZone.run(() => this.speechBubble.set(null));
     } else if (this.speechBubble()) {
-      const sc = this.projectToScreen(this.compIx, this.compIy, 42 + this.compJump * 12);
-      this.ngZone.run(() => this.speechBubble.set({ text: this.speechText ?? '', sx: Math.round(sc.sx), sy: Math.round(sc.sy) }));
+      const { scale, cx, cy } = this.getCamera();
+      this.ngZone.run(() =>
+        this.speechBubble.set({
+          text: this.speechText ?? '',
+          sx: Math.round(cx + this.compX * scale),
+          sy: Math.round(cy + (this.compY - 32 - this.compJump * 16) * scale)
+        })
+      );
     }
 
     if (this.timeOfDay !== 'day') {
@@ -518,8 +567,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
         const f = this.fireflies[i];
         f.x += f.vx;
         f.y += f.vy;
-        if (f.x > 220 || f.x < -220) f.vx *= -1;
-        if (f.y > 130 || f.y < -130) f.vy *= -1;
+        if (f.x > 310 || f.x < -310) f.vx *= -1;
+        if (f.y > 165 || f.y < -165) f.vy *= -1;
       }
     }
 
@@ -563,37 +612,26 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
 
-    // 3D Clouds
     for (let i = 0; i < this.clouds.length; i++) {
       this.drawCloud(ctx, this.clouds[i].x, this.clouds[i].y, this.clouds[i].s);
     }
 
-    // 1. Main 3D Isometric Multi-Layered Island + Cliff + Waterfall
-    this.drawIsoIsland(ctx, t);
-
-    // 2. Satellite Future Island
+    this.drawOrganicIsland(ctx);
     this.drawSatelliteIsland(ctx, t);
+    this.drawWaterAndBridge(ctx, t);
+    this.drawCozyTreesAndFlowers(ctx);
 
-    // 3. 3D Trees
-    this.drawIsoTree(ctx, -105, 55, 16, 1.1);
-    this.drawIsoTree(ctx, -98, -25, 16, 0.95);
-    this.drawIsoTree(ctx, 95, -45, 16, 1.05);
-    this.drawIsoTree(ctx, -10, 105, 16, 0.9);
-
-    // 4. 3D Landmarks (pre-sorted back to front)
-    for (let i = 0; i < this.isoZones.length; i++) {
-      const z = this.isoZones[i];
+    for (let i = 0; i < this.sortedZones.length; i++) {
+      const z = this.sortedZones[i];
       const region = this.regions.find((r) => r.code === z.code);
-      if (region) this.drawIsoLandmark(ctx, region, z, t);
+      if (region) this.drawLandmark(ctx, region, z.wx, z.wy, t);
     }
 
-    // 5. 3D Companion
     if (this.companion) {
-      const bob = this.reducedMotion ? 0 : Math.sin(t * 0.005) * 1.8;
-      this.drawIsoCompanion(ctx, this.compIx, this.compIy, 16 + bob + this.compJump * 14);
+      const bob = this.reducedMotion ? 0 : Math.sin(t * 0.005) * 2.4;
+      this.drawCompanion(ctx, this.compX, this.compY + bob - this.compJump * 18);
     }
 
-    // 6. Fireflies & Sparkle Burst
     if (this.timeOfDay !== 'day') {
       for (let i = 0; i < this.fireflies.length; i++) {
         const f = this.fireflies[i];
@@ -618,277 +656,401 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     ctx.restore();
   }
 
-  // Draw a true 3D Isometric Box with directional lighting (top bright, left mid, right dark)
-  private drawIsoBox(
-    ctx: CanvasRenderingContext2D,
-    ix: number, iy: number, iz: number,
-    w: number, d: number, h: number,
-    topCol: string, leftCol: string, rightCol: string
-  ): void {
-    const hw = w / 2, hd = d / 2;
-    const t0 = this.iso(ix - hw, iy - hd, iz + h);
-    const t1 = this.iso(ix + hw, iy - hd, iz + h);
-    const t2 = this.iso(ix + hw, iy + hd, iz + h);
-    const t3 = this.iso(ix - hw, iy + hd, iz + h);
-
-    const b1 = this.iso(ix + hw, iy - hd, iz);
-    const b2 = this.iso(ix + hw, iy + hd, iz);
-    const b3 = this.iso(ix - hw, iy + hd, iz);
-
-    // Top face
-    ctx.fillStyle = topCol;
+  private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(248, 250, 252, 0.36)';
     ctx.beginPath();
-    ctx.moveTo(t0.x, t0.y); ctx.lineTo(t1.x, t1.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(t3.x, t3.y);
-    ctx.closePath();
+    ctx.ellipse(0, 0, 44, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(24, -8, 28, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(-22, -5, 24, 11, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // Left-front face (ix-hw .. ix+hw at iy+hd)
-    ctx.fillStyle = leftCol;
-    ctx.beginPath();
-    ctx.moveTo(t3.x, t3.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b3.x, b3.y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Right-front face (iy-hd .. iy+hd at ix+hw)
-    ctx.fillStyle = rightCol;
-    ctx.beginPath();
-    ctx.moveTo(t2.x, t2.y); ctx.lineTo(t1.x, t1.y); ctx.lineTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y);
-    ctx.closePath();
-    ctx.fill();
+    ctx.restore();
   }
 
-  private drawIsoPyramid(
-    ctx: CanvasRenderingContext2D,
-    ix: number, iy: number, iz: number,
-    w: number, d: number, h: number,
-    leftCol: string, rightCol: string
-  ): void {
-    const hw = w / 2, hd = d / 2;
-    const apex = this.iso(ix, iy, iz + h);
-    const c1 = this.iso(ix + hw, iy - hd, iz);
-    const c2 = this.iso(ix + hw, iy + hd, iz);
-    const c3 = this.iso(ix - hw, iy + hd, iz);
-
-    ctx.fillStyle = leftCol;
+  private drawOrganicIsland(ctx: CanvasRenderingContext2D): void {
+    // Deep drop shadow
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
     ctx.beginPath();
-    ctx.moveTo(apex.x, apex.y); ctx.lineTo(c3.x, c3.y); ctx.lineTo(c2.x, c2.y);
+    ctx.ellipse(0, 232, 240, 45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sculpted rocky cliff underside
+    ctx.fillStyle = this.cachedCliffGrad!;
+    ctx.beginPath();
+    ctx.moveTo(-290, 10);
+    ctx.bezierCurveTo(-270, 120, -140, 205, 0, 215);
+    ctx.bezierCurveTo(150, 205, 270, 120, 290, 10);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = rightCol;
+    // Rock facets & warm highlights
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
     ctx.beginPath();
-    ctx.moveTo(apex.x, apex.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(c1.x, c1.y);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  private drawIsoIsland(ctx: CanvasRenderingContext2D, t: number): void {
-    // Deep drop shadow below floating island
-    const sh = this.iso(0, 0, -110);
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
-    ctx.beginPath();
-    ctx.ellipse(sh.x, sh.y, 195, 62, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Tapered 3D Rocky Cliff Underside
-    const cFront = this.iso(115, 115, 0);
-    const cLeft = this.iso(-115, 115, 0);
-    const cRight = this.iso(115, -115, 0);
-    const cTip = this.iso(0, 0, -92);
-
-    ctx.fillStyle = '#334155';
-    ctx.beginPath();
-    ctx.moveTo(cLeft.x, cLeft.y); ctx.lineTo(cFront.x, cFront.y); ctx.lineTo(cTip.x, cTip.y);
+    ctx.moveTo(-215, 42);
+    ctx.lineTo(-95, 172);
+    ctx.lineTo(-22, 195);
+    ctx.lineTo(-105, 45);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#1E293B';
+    // Soil rim + hanging moss tufts
+    ctx.fillStyle = '#7C4D2B';
     ctx.beginPath();
-    ctx.moveTo(cFront.x, cFront.y); ctx.lineTo(cRight.x, cRight.y); ctx.lineTo(cTip.x, cTip.y);
-    ctx.closePath();
+    ctx.ellipse(0, 14, 294, 148, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soil Rim Slab (3D Isometric)
-    this.drawIsoBox(ctx, 0, 0, 0, 230, 230, 10, '#8B5A2B', '#7C4D2B', '#5C3A21');
-
-    // Grass Plateau Slab (3D Isometric)
-    const gTop = this.timeOfDay === 'night' ? '#0F766E' : (this.timeOfDay === 'sunset' ? '#10B981' : '#34D399');
-    const gLeft = this.timeOfDay === 'night' ? '#0D4A42' : '#059669';
-    const gRight = this.timeOfDay === 'night' ? '#062825' : '#047857';
-    this.drawIsoBox(ctx, 0, 0, 10, 230, 230, 6, gTop, gLeft, gRight);
-
-    // Elevated Meadow Terrace
-    this.drawIsoBox(ctx, -35, -35, 16, 115, 115, 6, '#6EE7B7', '#10B981', '#059669');
-
-    // Crystal Lake Basin & Cascading Waterfall
-    const lake = this.iso(25, 25, 16);
-    ctx.fillStyle = '#0284C7';
+    // Grass plateau
+    ctx.fillStyle = this.cachedGrassGrad!;
     ctx.beginPath();
-    ctx.ellipse(lake.x, lake.y, 44, 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 292, 144, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = 'rgba(167, 243, 208, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Elevated meadow hill
+    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(20, 184, 166, 0.14)' : 'rgba(167, 243, 208, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(lake.x, lake.y - 1, 38, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -45, 165, 72, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Waterfall cascading off the front-right cliff edge
-    const wfTop = this.iso(75, 115, 16);
-    const wfBot = this.iso(75, 115, -62);
-    ctx.fillStyle = '#7DD3FC';
-    ctx.fillRect(wfTop.x - 10, wfTop.y, 20, wfBot.y - wfTop.y);
-    ctx.fillStyle = 'rgba(240, 249, 255, 0.8)';
-    const flow = this.reducedMotion ? 0 : (t * 0.05) % 18;
-    for (let y = wfTop.y + flow; y < wfBot.y - 8; y += 18) {
-      ctx.fillRect(wfTop.x - 5, y, 4, 8);
-      ctx.fillRect(wfTop.x + 2, y + 6, 4, 7);
+    // Warm cobblestone stepping path
+    const pathPts = [
+      [-185, 18], [-150, 32], [-115, 45], [-75, 52], [-35, 52],
+      [48, 45], [88, 35], [122, 12], [145, -20]
+    ];
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.72)';
+    for (let i = 0; i < pathPts.length; i++) {
+      ctx.beginPath();
+      ctx.ellipse(pathPts[i][0], pathPts[i][1], 9, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
-
-    // Wooden Isometric Bridge
-    this.drawIsoBox(ctx, 55, 68, 16, 28, 14, 3, '#D97706', '#92400E', '#78350F');
   }
 
   private drawSatelliteIsland(ctx: CanvasRenderingContext2D, t: number): void {
-    const bob = this.reducedMotion ? 0 : Math.sin(t * 0.0025) * 3;
-    const ix = -95, iy = -125, iz = 64 + bob;
-    this.drawIsoPyramid(ctx, ix, iy, iz, 58, 58, -28, '#334155', '#1E293B');
-    this.drawIsoBox(ctx, ix, iy, iz, 60, 60, 8, '#34D399', '#059669', '#047857');
+    const bob = this.reducedMotion ? 0 : Math.sin(t * 0.0025) * 4;
+    ctx.save();
+    ctx.translate(255, -162 + bob);
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(-54, 6);
+    ctx.quadraticCurveTo(0, 56, 54, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0F766E';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 56, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(244, 199, 106, 0.65)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
   }
 
-  private drawIsoTree(ctx: CanvasRenderingContext2D, ix: number, iy: number, iz: number, s: number): void {
-    const base = this.iso(ix, iy, iz);
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.3)';
+  private drawWaterAndBridge(ctx: CanvasRenderingContext2D, t: number): void {
+    // Crystal Lake
+    ctx.fillStyle = this.cachedWaterGrad!;
     ctx.beginPath();
-    ctx.ellipse(base.x, base.y + 2, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(5, 48, 72, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Smooth concentric ripple
+    const rip = this.reducedMotion ? 0 : (Math.sin(t * 0.003) + 1) * 4;
+    ctx.strokeStyle = 'rgba(240, 249, 255, 0.5)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(5, 48, 36 + rip, 15 + rip * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Smooth flowing waterfall (no dashed lines!)
+    ctx.fillStyle = this.cachedWfGrad!;
+    ctx.beginPath();
+    ctx.moveTo(-11, 78);
+    ctx.lineTo(15, 78);
+    ctx.quadraticCurveTo(18, 150, 12, 206);
+    ctx.lineTo(-8, 206);
+    ctx.quadraticCurveTo(-14, 150, -11, 78);
+    ctx.closePath();
     ctx.fill();
 
-    this.drawIsoBox(ctx, ix, iy, iz, 5 * s, 5 * s, 10 * s, '#92400E', '#78350F', '#451A03');
-    this.drawIsoPyramid(ctx, ix, iy, iz + 9 * s, 18 * s, 18 * s, 20 * s, '#10B981', '#047857');
-    this.drawIsoPyramid(ctx, ix, iy, iz + 19 * s, 13 * s, 13 * s, 16 * s, '#6EE7B7', '#10B981');
+    // Soft animated foam ribbons
+    const wave = this.reducedMotion ? 0 : Math.sin(t * 0.006) * 2.5;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(2 + wave * 0.4, 206, 18, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arched Wooden Bridge
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.roundRect(-24, 102, 52, 16, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
   }
 
-  private drawIsoLandmark(ctx: CanvasRenderingContext2D, region: WorldRegion, z: IsoPoint, t: number): void {
+  private drawCozyTreesAndFlowers(ctx: CanvasRenderingContext2D): void {
+    for (let i = 0; i < this.trees.length; i++) {
+      const tr = this.trees[i];
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.scale(tr.s, tr.s);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 15, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(-3, 0, 6, 12);
+      ctx.fillStyle = '#047857';
+      ctx.beginPath();
+      ctx.arc(0, -10, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#10B981';
+      ctx.beginPath();
+      ctx.arc(-5, -14, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6EE7B7';
+      ctx.beginPath();
+      ctx.arc(-7, -17, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (let i = 0; i < this.flowers.length; i++) {
+      const fl = this.flowers[i];
+      ctx.fillStyle = fl.c;
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawLandmark(ctx: CanvasRenderingContext2D, region: WorldRegion, x: number, y: number, t: number): void {
     const selected = this.selectedCode === region.code;
-    const base = this.iso(z.ix, z.iy, z.iz);
+    const stage = region.landmarks?.[0]?.stage ?? 1;
+
+    ctx.save();
+    ctx.translate(x, y);
 
     if (selected) {
-      ctx.fillStyle = 'rgba(244, 199, 106, 0.25)';
+      ctx.fillStyle = 'rgba(244, 199, 106, 0.24)';
       ctx.strokeStyle = '#F4C76A';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(base.x, base.y + 2, 28, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 12, 36, 17, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 26, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     switch (region.code) {
       case 'emerald-village': {
-        this.drawIsoBox(ctx, z.ix, z.iy, z.iz, 26, 22, 18, '#FEF3C7', '#FDE68A', '#F59E0B');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz + 18, 30, 26, 16, '#10B981', '#047857');
-        const win = this.iso(z.ix + 4, z.iy + 11, z.iz + 9);
+        // Cozy Shingled Cottage + Chimney + Lit Window
+        ctx.fillStyle = '#92400E';
+        ctx.fillRect(10, -34, 7, 14);
+        ctx.fillStyle = '#FEF3C7';
+        ctx.fillRect(-20, -14, 40, 24);
+        ctx.fillStyle = '#047857';
+        ctx.beginPath();
+        ctx.moveTo(-25, -13);
+        ctx.lineTo(0, -35);
+        ctx.lineTo(25, -13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath();
+        ctx.roundRect(-6, -2, 11, 12, [5, 5, 0, 0]);
+        ctx.fill();
         ctx.fillStyle = this.timeOfDay === 'day' ? '#38BDF8' : '#FBBF24';
-        ctx.fillRect(win.x - 4, win.y - 4, 8, 7);
+        ctx.fillRect(8, -8, 8, 7);
         break;
       }
       case 'savings-forest': {
-        this.drawIsoTree(ctx, z.ix, z.iy, z.iz, 1.45);
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(-6, -10, 12, 22);
+        ctx.fillStyle = '#065F46';
+        ctx.beginPath();
+        ctx.arc(0, -22, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#34D399';
+        ctx.beginPath();
+        ctx.arc(-8, -24, 13, 0, Math.PI * 2);
+        ctx.fill();
+        if (stage >= 2) {
+          ctx.fillStyle = '#F4C76A';
+          ctx.beginPath();
+          ctx.arc(8, -18, 3.5, 0, Math.PI * 2);
+          ctx.arc(-4, -14, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         break;
       }
       case 'crystal-lake': {
-        const floatZ = z.iz + 14 + (this.reducedMotion ? 0 : Math.sin(t * 0.004) * 3);
-        this.drawIsoPyramid(ctx, z.ix, z.iy, floatZ, 16, 16, 20, '#67E8F9', '#0891B2');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, floatZ, 16, 16, -12, '#A5F3FC', '#0E7490');
+        const floatC = this.reducedMotion ? 0 : Math.sin(t * 0.004) * 3;
+        ctx.fillStyle = '#67E8F9';
+        ctx.beginPath();
+        ctx.moveTo(0, -30 + floatC);
+        ctx.lineTo(12, -10 + floatC);
+        ctx.lineTo(0, 6 + floatC);
+        ctx.lineTo(-12, -10 + floatC);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ECFEFF';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         break;
       }
       case 'achievement-mountain': {
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz, 48, 48, 42, '#64748B', '#334155');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz + 26, 18, 18, 16, '#F8FAFC', '#CBD5E1');
+        // Rounded Layered Mountain Ridges + Snow Cap + Lighthouse Beacon
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-34, 12);
+        ctx.quadraticCurveTo(-15, -28, 0, -36);
+        ctx.quadraticCurveTo(18, -26, 34, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-11, -18);
+        ctx.quadraticCurveTo(0, -38, 11, -18);
+        ctx.quadraticCurveTo(0, -14, -11, -18);
+        ctx.fill();
+        ctx.fillStyle = region.isUnlocked ? '#F4C76A' : '#64748B';
+        ctx.beginPath();
+        ctx.arc(0, -40, 5.5, 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
       case 'dream-district': {
-        this.drawIsoBox(ctx, z.ix, z.iy, z.iz, 18, 18, 28, '#FFF9ED', '#E2E8F0', '#94A3B8');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz + 28, 22, 22, 14, '#818CF8', '#4F46E5');
-        const hub = this.iso(z.ix, z.iy + 10, z.iz + 22);
+        ctx.fillStyle = '#FFF9ED';
+        ctx.fillRect(-12, -22, 24, 32);
+        ctx.fillStyle = '#6366F1';
+        ctx.beginPath();
+        ctx.moveTo(-15, -22);
+        ctx.lineTo(0, -36);
+        ctx.lineTo(15, -22);
+        ctx.closePath();
+        ctx.fill();
         ctx.save();
-        ctx.translate(hub.x, hub.y);
+        ctx.translate(0, -14);
         ctx.rotate(this.reducedMotion ? 0.3 : t * 0.0012);
         ctx.strokeStyle = '#F4C76A';
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-18, 0); ctx.lineTo(18, 0);
-        ctx.moveTo(0, -18); ctx.lineTo(0, 18);
+        ctx.moveTo(-20, 0); ctx.lineTo(20, 0);
+        ctx.moveTo(0, -20); ctx.lineTo(0, 20);
         ctx.stroke();
         ctx.restore();
         break;
       }
       case 'adventure-harbor': {
-        this.drawIsoBox(ctx, z.ix, z.iy, z.iz, 26, 14, 4, '#B45309', '#92400E', '#78350F');
-        this.drawIsoBox(ctx, z.ix + 8, z.iy + 14, z.iz + 2, 16, 10, 5, '#F8FAFC', '#CBD5E1', '#94A3B8');
-        this.drawIsoPyramid(ctx, z.ix + 8, z.iy + 14, z.iz + 7, 10, 8, 18, '#2DD4BF', '#0D9488');
+        ctx.fillStyle = '#92400E';
+        ctx.fillRect(-22, 4, 44, 8);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-10, -2); ctx.lineTo(14, -2); ctx.lineTo(9, 6); ctx.lineTo(-6, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2DD4BF';
+        ctx.beginPath();
+        ctx.moveTo(1, -2); ctx.lineTo(1, -24); ctx.lineTo(14, -8);
+        ctx.closePath();
+        ctx.fill();
         break;
       }
       case 'collectors-garden': {
-        this.drawIsoBox(ctx, z.ix, z.iy, z.iz, 26, 26, 10, '#A7F3D0', '#6EE7B7', '#10B981');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz + 10, 26, 26, 14, '#34D399', '#059669');
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.42)';
+        ctx.strokeStyle = '#6EE7B7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 8, 22, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#F472B6';
+        ctx.beginPath();
+        ctx.arc(-6, 3, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F4C76A';
+        ctx.beginPath();
+        ctx.arc(6, 4, 4, 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
       default: {
-        this.drawIsoBox(ctx, z.ix, z.iy, z.iz, 22, 22, 20, '#FEF3C7', '#F4C76A', '#D97706');
-        this.drawIsoPyramid(ctx, z.ix, z.iy, z.iz + 20, 26, 26, 16, '#FDE68A', '#F59E0B');
+        ctx.fillStyle = '#F4C76A';
+        ctx.fillRect(-14, -18, 28, 26);
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.moveTo(-17, -18); ctx.lineTo(0, -34); ctx.lineTo(17, -18);
+        ctx.closePath();
+        ctx.fill();
         break;
       }
     }
+
+    ctx.restore();
   }
 
-  private drawIsoCompanion(ctx: CanvasRenderingContext2D, ix: number, iy: number, iz: number): void {
-    const p = this.iso(ix, iy, iz);
-    const sh = this.iso(ix, iy, 16);
-    const skin = this.companion?.skinCode === 'golden-meadow' ? '#F4C76A' : this.companion?.skinCode === 'aurora-spirit' ? '#2DD4BF' : '#10B981';
-
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(sh.x, sh.y, 10, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+  private drawCompanion(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const skin =
+      this.companion?.skinCode === 'golden-meadow'
+        ? '#F4C76A'
+        : this.companion?.skinCode === 'aurora-spirit'
+          ? '#2DD4BF'
+          : '#10B981';
 
     ctx.save();
-    ctx.translate(p.x, p.y);
+    ctx.translate(x, y);
+
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.moveTo(-9, -10); ctx.lineTo(-6, -22); ctx.lineTo(-1, -14);
-    ctx.moveTo(9, -10); ctx.lineTo(6, -22); ctx.lineTo(1, -14);
+    ctx.moveTo(-11, -12); ctx.lineTo(-7, -26); ctx.lineTo(-1, -16);
+    ctx.moveTo(11, -12); ctx.lineTo(7, -26); ctx.lineTo(1, -16);
     ctx.fill();
 
     ctx.beginPath();
-    ctx.ellipse(0, 0, 9, 8, 0, 0, Math.PI * 2);
-    ctx.arc(0, -9, 9.5, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 11, 9, 0, 0, Math.PI * 2);
+    ctx.arc(0, -9, 11, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#FFF9ED';
     ctx.beginPath();
-    ctx.ellipse(0, -6.5, 6.5, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -6, 7.5, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    if (this.companion?.accessoryCode === 'explorer-scarf') {
+      ctx.fillStyle = '#F4C76A';
+      ctx.fillRect(-9, -1, 18, 4);
+    }
 
     ctx.fillStyle = '#062825';
     ctx.beginPath();
-    ctx.arc(-3.5, -9.5, 1.5, 0, Math.PI * 2);
-    ctx.arc(3.5, -9.5, 1.5, 0, Math.PI * 2);
+    ctx.arc(-4, -9.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(4, -9.5, 1.7, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.restore();
   }
 
-  private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(s, s);
-    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(248, 250, 252, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 38, 12, 0, 0, Math.PI * 2);
-    ctx.ellipse(20, -7, 24, 11, 0, 0, Math.PI * 2);
-    ctx.ellipse(-18, -4, 20, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  onPinTap(code: string): void {
+  onPinClick(ev: Event, code: string): void {
+    ev.stopPropagation();
+    if (this.movedDist > 8) return;
     this.selectRegion.emit(code);
     this.showInfoCard.set(true);
   }
@@ -926,6 +1088,9 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     this.startY = ev.clientY;
     this.basePanX = this.panX;
     this.basePanY = this.panY;
+    try {
+      this.stageRef?.nativeElement?.setPointerCapture(ev.pointerId);
+    } catch {}
   }
 
   onPointerMove(ev: PointerEvent): void {
@@ -933,17 +1098,23 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     const dx = ev.clientX - this.startX;
     const dy = ev.clientY - this.startY;
     this.movedDist = Math.hypot(dx, dy);
-    this.panX = Math.max(-160, Math.min(160, this.basePanX + dx));
-    this.panY = Math.max(-110, Math.min(110, this.basePanY + dy));
-    this.syncPins();
+    this.panX = Math.max(-220, Math.min(220, this.basePanX + dx));
+    this.panY = Math.max(-150, Math.min(150, this.basePanY + dy));
+    this.pinsDirty = true;
   }
 
-  onPointerCancel(): void {
+  onPointerCancel(ev: PointerEvent): void {
     this.dragging = false;
+    try {
+      this.stageRef?.nativeElement?.releasePointerCapture(ev.pointerId);
+    } catch {}
   }
 
   onPointerUp(ev: PointerEvent): void {
     this.dragging = false;
+    try {
+      this.stageRef?.nativeElement?.releasePointerCapture(ev.pointerId);
+    } catch {}
     if (this.movedDist > 8) return;
 
     const canvas = this.canvasRef?.nativeElement;
@@ -952,22 +1123,32 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     const px = ev.clientX - rect.left;
     const py = ev.clientY - rect.top;
 
-    const compSc = this.projectToScreen(this.compIx, this.compIy, 20);
-    if (Math.hypot(px - compSc.sx, py - compSc.sy) < 34) {
+    const { scale, cx, cy } = this.getCamera();
+    const compSx = cx + this.compX * scale;
+    const compSy = cy + this.compY * scale;
+
+    if (Math.hypot(px - compSx, py - compSy) < 34) {
       this.compJump = 1;
       const lines = ['สวัสดี! เกาะมรกตสดใสมาก 🌿', 'ไปเช็กภารกิจรับ XP กัน!', 'การออมสร้างโลกของเรา ✨'];
       this.speechText = lines[Math.floor(Math.random() * lines.length)];
       this.speechUntil = Date.now() + 3000;
-      const bSc = this.projectToScreen(this.compIx, this.compIy, 44);
-      this.ngZone.run(() => this.speechBubble.set({ text: this.speechText!, sx: Math.round(bSc.sx), sy: Math.round(bSc.sy) }));
+      this.ngZone.run(() =>
+        this.speechBubble.set({
+          text: this.speechText!,
+          sx: Math.round(compSx),
+          sy: Math.round(cy + (this.compY - 34) * scale)
+        })
+      );
       return;
     }
 
-    for (let i = this.isoZones.length - 1; i >= 0; i--) {
-      const z = this.isoZones[i];
-      const sc = this.projectToScreen(z.ix, z.iy, z.iz + 12);
-      if (Math.hypot(px - sc.sx, py - sc.sy) <= 38) {
-        this.onPinTap(z.code);
+    for (let i = this.sortedZones.length - 1; i >= 0; i--) {
+      const z = this.sortedZones[i];
+      const sx = cx + z.wx * scale;
+      const sy = cy + z.wy * scale;
+      if (Math.hypot(px - sx, py - sy) <= 42 * scale) {
+        this.selectRegion.emit(z.code);
+        this.showInfoCard.set(true);
         return;
       }
     }

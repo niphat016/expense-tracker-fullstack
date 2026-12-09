@@ -192,7 +192,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
   `,
   styles: [`
     :host{display:block;width:100%}
-    .world-viewport{position:relative;width:100%;height:100dvh;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none}
+    .world-viewport{position:relative;width:100%;height:100dvh;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
     .world-viewport.embedded{height:calc(100dvh - 76px);min-height:540px;border-radius:20px;border:1px solid rgba(16,185,129,.32);box-shadow:0 18px 40px rgba(0,0,0,.45)}
     .world-center-state{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#0D4A42,#062825)}
     .loading-badge{width:54px;height:54px;border-radius:18px;background:rgba(16,185,129,.2);border:1px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px}

@@ -370,7 +370,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'crystal-lake', x: 2.5, y: 0.34, z: 2.5 },
     { code: 'achievement-mountain', x: -1.0, y: 1.9, z: -14.5 },
     { code: 'dream-district', x: 11.5, y: 1.25, z: -6.5 },
-    { code: 'adventure-harbor', x: 16.5, y: -0.15, z: 13.5 },
+    { code: 'adventure-harbor', x: 18.2, y: -0.12, z: 16.2 },
     { code: 'collectors-garden', x: -3.5, y: 0.33, z: 13.5 },
     { code: 'future-expansion', x: 16.0, y: 5.8, z: -15.5 }
   ];
@@ -616,7 +616,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.camera.position.set(6.5, 6.8, 7.5);
       this.controls.target.set(0, 0.9, 0);
     } else {
-      this.camera.position.set(24, 21, 30);
+      this.camera.position.set(28.3, 24.8, 35.4);
       this.controls.target.set(0, 1.0, 0);
     }
     this.controls.update();
@@ -770,7 +770,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.scene = scene;
 
       const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 600);
-      camera.position.set(24, 21, 30);
+      camera.position.set(28.3, 24.8, 35.4);
       this.camera = camera;
 
       const controls = new OrbitControls(camera, canvas);
@@ -1173,8 +1173,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           float foamBand = 1.0 - smoothstep(24.2, 27.6, vDist);
           float foamPulse = 0.55 + 0.45 * sin(vDist * 2.4 - uTime * 1.6);
           col = mix(col, vec3(0.96, 0.99, 1.0), foamBand * foamPulse * 0.65);
-          float sparkle = pow(max(0.0, sin(vWorldPos.x * 1.35 + uTime * 0.9) * sin(vWorldPos.z * 1.35 - uTime * 0.8)), 10.0);
-          col += vec3(0.75, 0.92, 1.0) * sparkle * 0.55;
+          float spA = sin(vWorldPos.x * 0.95 + vWorldPos.z * 0.41 + uTime * 0.35);
+          float spB = sin(vWorldPos.z * 1.13 - vWorldPos.x * 0.53 - uTime * 0.28);
+          float sparkle = pow(max(0.0, spA * spB), 16.0) * smoothstep(26.0, 52.0, vDist);
+          col += vec3(0.75, 0.92, 1.0) * sparkle * 0.38;
           float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
           col = mix(col, uFogColor, fogFactor);
           gl_FragColor = vec4(col, 1.0);
@@ -1708,35 +1710,35 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Long Wooden Pier extending from Beach out into Ocean + Sailboat on Ocean)
+    // 6. Adventure Harbor (Wooden Pier extending cleanly from SE Beach into Ocean + Sailboat)
     const harbor = new THREE.Group();
-    harbor.position.set(16.5, -0.15, 13.5);
-    harbor.rotation.y = -0.65;
+    harbor.position.set(18.2, -0.12, 16.2);
+    harbor.rotation.y = Math.atan2(18.2, 16.2);
     harbor.userData['regionCode'] = 'adventure-harbor';
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 6.2), woodMat);
-    pier.position.set(0, 0.15, 2.2);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 5.0), woodMat);
+    pier.position.set(0, 0.14, 1.6);
     pier.castShadow = true;
-    for (let pz = 0; pz <= 4.5; pz += 1.5) {
-      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 10), woodMat);
-      postL.position.set(-0.7, -0.15, pz);
+    for (let pz = -0.2; pz <= 3.6; pz += 1.3) {
+      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.0, 10), woodMat);
+      postL.position.set(-0.7, -0.18, pz);
       const postR = postL.clone();
       postR.position.x = 0.7;
       harbor.add(postL, postR);
     }
     const boat = new THREE.Group();
-    boat.position.set(1.9, -0.22, 4.4);
-    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 1.35, 8, 14), wallMat);
+    boat.position.set(1.75, -0.26, 3.8);
+    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 14), wallMat);
     hull.rotation.x = Math.PI / 2;
-    hull.scale.set(1.1, 1.0, 0.55);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.35, 0.7), woodMat);
-    cabin.position.set(0, 0.28, -0.25);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.1, 10), woodMat);
-    mast.position.set(0, 1.15, 0.1);
+    hull.scale.set(1.05, 1.0, 0.52);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.32, 0.65), woodMat);
+    cabin.position.set(0, 0.25, -0.22);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.85, 10), woodMat);
+    mast.position.set(0, 1.05, 0.08);
     const sail = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.95, 1.65, 12, 1, false, 0, Math.PI * 0.75),
-      new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.6, side: THREE.DoubleSide })
+      new THREE.CylinderGeometry(0.05, 0.82, 1.45, 12, 1, false, 0, Math.PI * 0.72),
+      new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.6, side: THREE.DoubleSide })
     );
-    sail.position.set(0, 1.2, 0.15);
+    sail.position.set(0, 1.1, 0.12);
     boat.add(hull, cabin, mast, sail);
     this.harborBoat = boat;
     harbor.add(pier, boat);
@@ -2557,7 +2559,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
       if (cMat && this.camera) {
         const dist = this.camera.position.distanceTo(cg.position);
-        cMat.opacity = THREE.MathUtils.clamp((dist - 10) / 14, 0, 0.88);
+        const distFade = THREE.MathUtils.clamp((dist - 10) / 14, 0, 1);
+        const proj = cg.position.clone().project(this.camera);
+        const topFade = THREE.MathUtils.clamp((0.82 - proj.y) / 0.28, 0, 1);
+        cMat.opacity = Math.min(distFade, topFade) * 0.88;
       }
     }
     if (this.weatherPoints && this.weatherPoints.visible) {
@@ -2703,8 +2708,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       const sx = Math.round((v.x * 0.5 + 0.5) * w);
       const sy = Math.round((-v.y * 0.5 + 0.5) * h);
-      const cx = Math.max(24, Math.min(Math.max(24, w - 24), sx));
-      const cy = Math.max(108, Math.min(Math.max(108, h - 100), sy));
+      const safeTop = w < 640 ? 126 : 84;
+      const safeBottom = Math.max(safeTop + 20, h - 106);
+      if (sy < safeTop - 44 || sy > h - 60 || sx < -20 || sx > w + 20) {
+        el.style.display = 'none';
+        continue;
+      }
+      const cx = Math.max(28, Math.min(Math.max(28, w - 28), sx));
+      const cy = Math.max(safeTop, Math.min(safeBottom, sy));
       el.style.display = 'flex';
       el.style.left = `${cx}px`;
       el.style.top = `${cy}px`;

@@ -29,65 +29,15 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
   template: `
     <div class="world-viewport" [class.embedded]="embedded">
       @if (world.state(); as s) {
-        <div class="world-layout">
-          <div class="world-canvas-wrap">
-            <app-world-island
-              [regions]="s.regions"
-              [selectedCode]="world.selectedRegionCode()"
-              [selectedRegion]="world.selectedRegion()"
-              [companion]="s.companion"
-              [timeOfDay]="world.timeOfDay()"
-              [burstTrigger]="world.xpPopup()?.id ?? 0"
-              (selectRegion)="world.selectRegion($event)" />
-          </div>
-
-          <aside class="world-side-panel" aria-label="แผงข้อมูลเกม Spendly World">
-            <div class="stat-grid">
-              <div class="stat-pill">
-                <div class="stat-label">โซน</div>
-                <div class="stat-val emerald">{{ s.profile.unlockedRegionsCount }}/{{ s.regions.length }}</div>
-              </div>
-              <div class="stat-pill">
-                <div class="stat-label">สะสม</div>
-                <div class="stat-val gold">{{ s.profile.discoveredCollectiblesCount }}/{{ s.collectibles.length }}</div>
-              </div>
-              <div class="stat-pill">
-                <div class="stat-label">รางวัล</div>
-                <div class="stat-val sky">{{ s.profile.unlockedAchievementsCount }}/{{ s.achievements.length }}</div>
-              </div>
-            </div>
-
-            @if (world.selectedRegion(); as region) {
-              <div class="side-card">
-                <div class="side-card-head">
-                  <span class="side-card-title">{{ region.nameTh }}</span>
-                  <span class="status-chip" [class.unlocked]="region.isUnlocked">
-                    {{ region.isUnlocked ? 'ปลดล็อก' : 'ล็อก' }}
-                  </span>
-                </div>
-                @for (lm of region.landmarks; track lm.code) {
-                  <div class="lm-item">
-                    <div class="lm-head">
-                      <span class="lm-title">{{ lm.nameTh }}</span>
-                      <span class="lm-stage">ขั้น {{ lm.stage }}/{{ lm.maxStage }}</span>
-                    </div>
-                    <div class="xp-track">
-                      <div class="xp-fill" [style.width.%]="lm.progressPercent"></div>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-
-            <div class="side-card companion-card">
-              <div class="side-card-head">
-                <span class="side-card-title">🦊 {{ s.companion.name }}</span>
-                <span class="status-chip unlocked">คู่หู</span>
-              </div>
-              <p class="companion-quote">“{{ s.companion.greetingTh }}”</p>
-            </div>
-          </aside>
-        </div>
+        <app-world-island
+          [regions]="s.regions"
+          [selectedCode]="world.selectedRegionCode()"
+          [selectedRegion]="world.selectedRegion()"
+          [companion]="s.companion"
+          [timeOfDay]="world.timeOfDay()"
+          [embedded]="embedded"
+          [burstTrigger]="world.xpPopup()?.id ?? 0"
+          (selectRegion)="world.selectRegion($event)" />
       } @else if (world.loading()) {
         <div class="world-center-state">
           <div class="loading-badge">🏝️</div>
@@ -100,7 +50,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
       }
 
-      <!-- TOP-LEFT GAME HUD -->
+      <!-- TOP-LEFT FLOATING GLASS HUD -->
       <div class="hud-top-left">
         <div class="hud-profile-pill">
           @if (!embedded) {
@@ -135,7 +85,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         }
       </div>
 
-      <!-- TOP-RIGHT GAME HUD -->
+      <!-- TOP-RIGHT FLOATING GLASS HUD -->
       <div class="hud-top-right">
         <button type="button" (click)="world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
           <span>{{ timeIcon() }}</span>
@@ -183,8 +133,8 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         <div class="world-toast">{{ toastMsg }}</div>
       }
 
-      <!-- BOTTOM FLOATING GAME DOCK -->
-      <nav class="world-dock" aria-label="เมนูด็อกเกม Spendly World">
+      <!-- FLOATING GAME DOCK (Lifted above main app Bottom Nav when embedded) -->
+      <nav class="world-dock" [class.embedded]="embedded" aria-label="เมนูด็อกเกม Spendly World">
         @for (item of dockItems; track item.key) {
           <button
             type="button"
@@ -243,32 +193,13 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
   styles: [`
     :host{display:block;width:100%}
     .world-viewport{position:relative;width:100%;height:100dvh;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none}
-    .world-viewport.embedded{height:calc(100dvh - 158px);min-height:520px;border-radius:22px;border:1px solid rgba(16,185,129,.32);box-shadow:0 20px 40px rgba(0,0,0,.45)}
-    .world-layout{display:flex;width:100%;height:100%}
-    .world-canvas-wrap{position:relative;flex:1;height:100%;min-width:0}
-    .world-side-panel{display:none;width:300px;height:100%;flex-direction:column;gap:12px;padding:62px 14px 78px;background:rgba(11,17,32,.82);backdrop-filter:blur(12px);border-left:1px solid rgba(16,185,129,.25);overflow-y:auto;z-index:20;box-sizing:border-box}
-    @media(min-width:1024px){.world-side-panel{display:flex}}
-    .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
-    .stat-pill{background:rgba(15,23,42,.9);border:1px solid rgba(16,185,129,.25);border-radius:14px;padding:8px 4px}
-    .stat-label{font-size:10px;color:#94A3B8}
-    .stat-val{font-size:14px;font-weight:800;margin-top:2px}
-    .stat-val.emerald{color:#6EE7B7}.stat-val.gold{color:#F4C76A}.stat-val.sky{color:#7DD3FC}
-    .side-card{background:rgba(15,23,42,.88);border:1px solid rgba(16,185,129,.28);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px}
-    .companion-card{background:rgba(6,40,37,.72)}
-    .side-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .side-card-title{font-size:13px;font-weight:800;color:#fff}
-    .status-chip{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8}
-    .status-chip.unlocked{background:rgba(16,185,129,.2);color:#6EE7B7}
-    .lm-item{display:flex;flex-direction:column;gap:4px}
-    .lm-head{display:flex;justify-content:space-between;font-size:11px}
-    .lm-title{color:#6EE7B7;font-weight:700}.lm-stage{color:#94A3B8}
-    .companion-quote{margin:0;font-size:11.5px;color:#D1FAE5;line-height:1.45}
+    .world-viewport.embedded{height:calc(100dvh - 76px);min-height:540px;border-radius:20px;border:1px solid rgba(16,185,129,.32);box-shadow:0 18px 40px rgba(0,0,0,.45)}
     .world-center-state{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#0D4A42,#062825)}
     .loading-badge{width:54px;height:54px;border-radius:18px;background:rgba(16,185,129,.2);border:1px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px}
     .state-text{margin:0;font-size:13px;font-weight:700;color:#A7F3D0}.state-text.error{color:#FDA4AF}
     .retry-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
     .hud-top-left{position:absolute;top:10px;left:10px;z-index:30;display:flex;flex-direction:column;gap:6px;max-width:62vw}
-    .hud-profile-pill,.hud-btn,.minimap-drawer,.world-dock,.side-card,.stat-pill{background:rgba(11,17,32,.86);border:1px solid rgba(16,185,129,.35)}
+    .hud-profile-pill,.hud-btn,.minimap-drawer,.world-dock{background:rgba(11,17,32,.84);backdrop-filter:blur(10px);border:1px solid rgba(16,185,129,.36)}
     .hud-profile-pill{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
     .hud-back-btn{width:30px;height:30px;border-radius:10px;background:#0F172A;border:1px solid #334155;color:#E2E8F0;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0}
     .hud-lv-badge{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#34D399,#059669);color:#062825;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;flex-shrink:0}
@@ -294,7 +225,8 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .mm-name{font-size:12px;font-weight:700}.mm-sub{font-size:10px;color:#94A3B8}
     .offline-pill{position:absolute;top:58px;left:10px;z-index:25;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.45);color:#FDE68A;font-size:10px;font-weight:700}
     .world-toast{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:14px;background:#10B981;color:#062825;font-size:12px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.4);max-width:88%;text-align:center}
-    .world-dock{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto}
+    .world-dock{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto}
+    .world-dock.embedded{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
     .dock-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:54px;padding:6px 8px;border-radius:15px;border:0;background:transparent;color:#E2E8F0;cursor:pointer}
     .dock-btn:hover{background:rgba(30,41,59,.8)}.dock-btn.active{background:#10B981;color:#062825;font-weight:800;box-shadow:0 4px 14px rgba(16,185,129,.4)}
     .dock-emoji{font-size:17px;line-height:1}.dock-label{font-size:10px;font-weight:700;margin-top:3px;white-space:nowrap}

@@ -10,15 +10,17 @@ import {
   OnChanges,
   OnDestroy,
   Output,
+  QueryList,
   SimpleChanges,
   ViewChild,
+  ViewChildren,
   afterNextRender,
   inject,
   signal
 } from '@angular/core';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { WorldCollectible, WorldCompanion, WorldRegion } from '../models/world.models';
+import { WorldCollectible, WorldCompanion, WorldQuest, WorldRegion } from '../models/world.models';
 import { WorldSfxService } from '../services/world-sfx.service';
 
 interface Zone3D {
@@ -50,10 +52,21 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
       } @else {
         <canvas #glCanvas class="gl-canvas" role="img" aria-label="ฉากเกาะลอยฟ้า 3D Spendly World"></canvas>
 
-        <!-- Single Selected Zone Floating Badge or Speech Bubble (Direct DOM refs, zero Signal churn in rAF) -->
+        <!-- Single Selected Zone Floating Badge, Quest ! Markers & Speech Bubble -->
         <div class="overlay-layer">
           <div #badgeEl class="selected-badge" style="display:none;"></div>
           <div #speechEl class="comp-speech" style="display:none;"></div>
+          @for (z of zones3D; track z.code) {
+            <button
+              #questMarkerEl
+              type="button"
+              class="quest-exclaim"
+              style="display:none;"
+              [attr.data-zone]="z.code"
+              [attr.aria-label]="'เปิดภารกิจโซน ' + z.code"
+              (pointerdown)="$event.stopPropagation()"
+              (click)="onQuestMarkerClick(z.code)">!</button>
+          }
         </div>
       }
 
@@ -115,6 +128,25 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
             </div>
           }
 
+          <div class="zone-quests-box">
+            <div class="zone-quests-head">📜 ภารกิจประจำจุดนี้</div>
+            @for (q of zoneQuests(region.code); track q.code) {
+              <div class="zone-quest-row">
+                <div style="min-width:0;flex:1;">
+                  <div class="zq-title">{{ q.titleTh }}</div>
+                  <div class="zq-sub">{{ q.currentProgress }}/{{ q.targetProgress }} • +{{ q.xpReward }} XP</div>
+                </div>
+                @if (q.canClaim) {
+                  <button type="button" (click)="claimQuest.emit(q.code)" class="zq-claim-btn">รับ +{{ q.xpReward }}</button>
+                } @else if (q.isClaimed) {
+                  <span class="zq-done">สำเร็จแล้ว ✓</span>
+                } @else {
+                  <span class="zq-prog">กำลังทำ</span>
+                }
+              </div>
+            }
+          </div>
+
           <div class="zone-actions">
             @if (region.code === 'emerald-village') {
               <button type="button" (click)="enterHouse()" class="mini-action-btn gold">
@@ -156,6 +188,8 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .selected-badge,.comp-speech{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.4)}
     .selected-badge{padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5;max-width:144px;overflow:hidden;text-overflow:ellipsis}
     .comp-speech{padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;max-width:184px;overflow:hidden;text-overflow:ellipsis}
+    .quest-exclaim{pointer-events:auto;position:absolute;transform:translate(-50%,-100%);width:26px;height:26px;border-radius:999px;border:2px solid #FFFBEB;background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#062825;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(245,158,11,.65);animation:questBounce 1.2s ease-in-out infinite}
+    @keyframes questBounce{0%,100%{margin-top:0}50%{margin-top:-6px}}
     .house-bar{position:absolute;top:58px;left:10px;right:10px;z-index:26;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
     .house-bar.embedded{top:102px}
     .house-exit-btn{pointer-events:auto;padding:7px 12px;border-radius:12px;border:1px solid #6EE7B7;background:rgba(6,40,37,.92);color:#ECFDF5;font-size:12px;font-weight:800;cursor:pointer}
@@ -179,6 +213,12 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .landmark-name{font-weight:700;color:#6EE7B7}.landmark-stage{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.15);color:#6EE7B7}
     .landmark-sub{font-size:10.5px;color:#94A3B8}.lm-track{height:6px;border-radius:999px;background:#1E293B;overflow:hidden}.lm-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A)}
     .zone-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+    .zone-quests-box{background:rgba(15,23,42,.88);border:1px solid #1E293B;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto}
+    .zone-quests-head{font-size:11px;font-weight:800;color:#FDE68A}
+    .zone-quest-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid rgba(148,163,184,.14)}
+    .zq-title{font-size:11.5px;font-weight:700;color:#F1F5F9}.zq-sub{font-size:10px;color:#94A3B8}
+    .zq-claim-btn{padding:4px 10px;border-radius:999px;border:0;background:linear-gradient(90deg,#34D399,#F4C76A);color:#062825;font-size:10.5px;font-weight:900;cursor:pointer;flex-shrink:0}
+    .zq-done{font-size:10px;font-weight:700;color:#6EE7B7;flex-shrink:0}.zq-prog{font-size:10px;color:#94A3B8;flex-shrink:0}
     .mini-action-btn{flex:1;min-width:115px;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.16);color:#6EE7B7;font-size:11px;font-weight:800;cursor:pointer}
     .mini-action-btn.gold{border-color:#FDE68A;background:linear-gradient(90deg,#F4C76A,#F59E0B);color:#062825}
   `]
@@ -188,12 +228,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @ViewChild('stageEl', { static: false }) stageRef?: ElementRef<HTMLDivElement>;
   @ViewChild('badgeEl', { static: false }) badgeRef?: ElementRef<HTMLDivElement>;
   @ViewChild('speechEl', { static: false }) speechRef?: ElementRef<HTMLDivElement>;
+  @ViewChildren('questMarkerEl') questMarkerRefs?: QueryList<ElementRef<HTMLButtonElement>>;
 
   private readonly ngZone = inject(NgZone);
   private readonly injector = inject(Injector);
   private readonly sfx = inject(WorldSfxService);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
+  @Input() quests: WorldQuest[] = [];
   @Input() collectibles: WorldCollectible[] = [];
   @Input() selectedCode = 'emerald-village';
   @Input() selectedRegion: WorldRegion | null = null;
@@ -205,6 +247,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() embedded = false;
   @Input() burstTrigger = 0;
   @Output() selectRegion = new EventEmitter<string>();
+  @Output() claimQuest = new EventEmitter<string>();
   @Output() discoverCollectible = new EventEmitter<string>();
   @Output() dailyGemCollected = new EventEmitter<number>();
   @Output() openQuests = new EventEmitter<void>();
@@ -284,7 +327,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private downY = 0;
 
   // Large Multi-Tier Island Coordinates
-  private readonly zones3D: Zone3D[] = [
+  readonly zones3D: Zone3D[] = [
     { code: 'emerald-village', x: -9.5, y: 0.33, z: 9.0 },
     { code: 'savings-forest', x: -11.0, y: 1.15, z: -7.5 },
     { code: 'crystal-lake', x: 2.5, y: 0.34, z: 2.5 },
@@ -333,6 +376,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (changes['quality']) this.applyQuality();
     if (changes['companion']) this.updateCompanionAppearance();
     if (changes['collectibles'] && !this.inHouse()) this.rebuildOrbs();
+    if (changes['quests'] || changes['regions'] || changes['photoMode'] || changes['selectedCode']) {
+      this.updateOverlays();
+    }
     if (changes['selectedCode'] && !changes['selectedCode'].firstChange && !this.inHouse()) {
       this.focusZone(this.selectedCode, false);
     }
@@ -367,6 +413,40 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   zoneDiscoverables(regionCode: string): WorldCollectible[] {
     return this.collectibles.filter((c) => c.regionCode === regionCode && c.canDiscover);
+  }
+
+  zoneQuests(regionCode: string): WorldQuest[] {
+    if (!this.quests.length) return [];
+    const daily = this.quests.filter((q) => q.category === 'daily');
+    const weekly = this.quests.filter((q) => q.category === 'weekly');
+    const milestone = this.quests.filter((q) => q.category === 'milestone');
+    switch (regionCode) {
+      case 'emerald-village':
+        return daily.length ? daily : this.quests.slice(0, 2);
+      case 'savings-forest':
+      case 'dream-district':
+        return weekly.length ? weekly : this.quests.slice(0, 2);
+      case 'achievement-mountain':
+      case 'future-expansion':
+        return milestone.length ? milestone : this.quests.slice(0, 2);
+      case 'crystal-lake':
+      case 'adventure-harbor':
+        return daily.length ? daily.slice(0, 2) : this.quests.slice(0, 2);
+      case 'collectors-garden':
+        return weekly.length ? weekly.slice(0, 2) : this.quests.slice(0, 2);
+      default:
+        return this.quests.slice(0, 2);
+    }
+  }
+
+  hasPendingQuest(regionCode: string): boolean {
+    const reg = this.regions.find((r) => r.code === regionCode);
+    if (reg && !reg.isUnlocked) return false;
+    return this.zoneQuests(regionCode).some((q) => !q.isClaimed);
+  }
+
+  onQuestMarkerClick(regionCode: string): void {
+    this.focusZone(regionCode, true);
   }
 
   onDiscoverAction(item: WorldCollectible): void {
@@ -715,8 +795,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.handleResize();
       }, 300);
 
-      if (this.reducedMotion) renderer.render(scene, camera);
-      else this.startLoop();
+      if (this.reducedMotion) {
+        renderer.render(scene, camera);
+        this.updateOverlays();
+      } else {
+        this.startLoop();
+        this.updateOverlays();
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถเริ่มต้น WebGL 3D ได้';
       this.ngZone.run(() => this.renderError.set(msg));
@@ -1086,7 +1171,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const rail2 = rail1.clone();
     rail2.position.z = -0.68;
     bridge.add(deck, rail1, rail2);
+    bridge.userData['regionCode'] = 'crystal-lake';
     group.add(bridge);
+    this.interactiveMeshes.push(bridge);
 
     // 4. Winding Cobblestone Roads (InstancedMesh for low draw calls)
     const roadPts: [number, number, number][] = [
@@ -1559,7 +1646,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     cfLight.position.y = 0.8;
     this.campfireLight = cfLight;
     camp.add(log1, log2, f1, f2, cfLight);
+    camp.userData['regionCode'] = 'adventure-harbor';
     group.add(camp);
+    this.interactiveMeshes.push(camp);
   }
 
   private buildSkyBodies(scene: THREE.Scene): void {
@@ -2146,6 +2235,33 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       } else {
         speechEl.style.display = 'none';
       }
+    }
+
+    const markerEls = Array.from(stage.querySelectorAll<HTMLButtonElement>('.quest-exclaim'));
+    for (const el of markerEls) {
+      const code = el.getAttribute('data-zone') ?? '';
+      if (this.inHouse() || this.photoMode || !this.hasPendingQuest(code)) {
+        el.style.display = 'none';
+        continue;
+      }
+      const z = this.zones3D.find((item) => item.code === code);
+      if (!z) {
+        el.style.display = 'none';
+        continue;
+      }
+      const yOffset = code === 'achievement-mountain' ? 11.8 : 3.8;
+      const v = new THREE.Vector3(z.x, z.y + yOffset, z.z).project(this.camera);
+      if (v.z > 1) {
+        el.style.display = 'none';
+        continue;
+      }
+      const sx = Math.round((v.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+      const cx = Math.max(24, Math.min(Math.max(24, w - 24), sx));
+      const cy = Math.max(108, Math.min(Math.max(108, h - 100), sy));
+      el.style.display = 'flex';
+      el.style.left = `${cx}px`;
+      el.style.top = `${cy}px`;
     }
   }
 

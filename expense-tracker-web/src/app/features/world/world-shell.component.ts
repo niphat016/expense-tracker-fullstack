@@ -32,6 +32,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       @if (world.state(); as s) {
         <app-world-island
           [regions]="s.regions"
+          [quests]="s.quests"
           [collectibles]="s.collectibles"
           [selectedCode]="world.selectedRegionCode()"
           [selectedRegion]="world.selectedRegion()"
@@ -43,6 +44,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           [embedded]="embedded"
           [burstTrigger]="world.xpPopup()?.id ?? 0"
           (selectRegion)="world.selectRegion($event)"
+          (claimQuest)="world.claimQuest($event)"
           (discoverCollectible)="world.discoverCollectible($event)"
           (dailyGemCollected)="onDailyGemCollected($event)"
           (openQuests)="openModal('quests')"

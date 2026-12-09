@@ -296,6 +296,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private roomGroup: THREE.Group | null = null;
   private grassMesh: THREE.Mesh | null = null;
   private oceanMesh: THREE.Mesh | null = null;
+  private oceanUniforms: Record<string, THREE.IUniform> | null = null;
+  private skyUniforms: Record<string, THREE.IUniform> | null = null;
+  private sunHalo: THREE.Mesh | null = null;
+  private readonly lakeRipples: THREE.Mesh[] = [];
   private foamRing: THREE.Mesh | null = null;
   private foamMat: THREE.MeshBasicMaterial | null = null;
   private harborBoat: THREE.Group | null = null;
@@ -314,7 +318,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly dailyGems: THREE.Group[] = [];
   private pendingGemIdx: number | null = null;
   private readonly npcGroups: THREE.Group[] = [];
-  private skyFog: THREE.FogExp2 | null = null;
+  private skyFog: THREE.Fog | null = null;
+  private lastSec = 0;
   private windmillBlades: THREE.Group | null = null;
   private crystalGroup: THREE.Group | null = null;
   private satelliteGroup: THREE.Group | null = null;
@@ -745,7 +750,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.renderer = renderer;
 
       const scene = new THREE.Scene();
-      const fog = new THREE.FogExp2(0x7dd3fc, 0.0055);
+      const fog = new THREE.Fog(0xcfefff, 60, 220);
       scene.fog = fog;
       this.skyFog = fog;
       this.scene = scene;
@@ -1050,23 +1055,34 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private buildClouds(scene: THREE.Scene): void {
     const cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.95,
+      roughness: 0.92,
       transparent: true,
       opacity: 0.9
     });
-    const puffGeo = new THREE.SphereGeometry(1.15, 16, 12);
-    const spots = [[-18, 12.2, -12], [14, 13.5, -16], [-6, 11.5, 14]];
+    const puffGeo = new THREE.SphereGeometry(1.3, 14, 10);
+    const spots: [number, number, number][] = [
+      [-30, 15.5, -18],
+      [-14, 16.8, -6],
+      [4, 15.2, -20],
+      [22, 16.4, -10],
+      [-20, 14.8, 14],
+      [8, 16.0, 12],
+      [28, 15.0, 18]
+    ];
     for (const [cx, cy, cz] of spots) {
       const cg = new THREE.Group();
       cg.position.set(cx, cy, cz);
       const p1 = new THREE.Mesh(puffGeo, cloudMat);
-      p1.scale.set(1.3, 0.85, 1.0);
+      p1.scale.set(1.45, 0.78, 1.05);
+      p1.castShadow = true;
       const p2 = new THREE.Mesh(puffGeo, cloudMat);
-      p2.position.set(1.15, -0.15, 0.25);
-      p2.scale.set(0.95, 0.72, 0.85);
+      p2.position.set(1.25, -0.15, 0.25);
+      p2.scale.set(1.0, 0.68, 0.85);
+      p2.castShadow = true;
       const p3 = new THREE.Mesh(puffGeo, cloudMat);
-      p3.position.set(-1.1, -0.18, -0.15);
-      p3.scale.set(0.9, 0.68, 0.8);
+      p3.position.set(-1.15, -0.18, -0.15);
+      p3.scale.set(0.95, 0.65, 0.8);
+      p3.castShadow = true;
       cg.add(p1, p2, p3);
       scene.add(cg);
       this.cloudGroups.push(cg);
@@ -1096,31 +1112,75 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return geo;
     };
 
-    // 1. Vast Bright Turquoise Ocean surrounding the island
-    const oceanGeo = new THREE.CircleGeometry(280, 56);
-    const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x26b6fa,
-      map: this.makeProcTex('water', 18, 18),
-      roughness: 0.22,
-      metalness: 0.12
+    // 1. Vast Animated ShaderMaterial Ocean (Amplitude 0.15, Freq 0.8, Speed 0.4, Mint #6FE3C8 -> Deep #1E6FD9)
+    const oceanGeo = new THREE.PlaneGeometry(420, 420, 72, 72);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const oUniforms: Record<string, THREE.IUniform> = {
+      uTime: { value: 0 },
+      uShallowColor: { value: new THREE.Color(0x6fe3c8) },
+      uDeepColor: { value: new THREE.Color(0x1e6fd9) },
+      uFogColor: { value: new THREE.Color(0xcfefff) },
+      uFogNear: { value: 60 },
+      uFogFar: { value: 220 }
+    };
+    this.oceanUniforms = oUniforms;
+    const oceanMat = new THREE.ShaderMaterial({
+      uniforms: oUniforms,
+      vertexShader: `
+        uniform float uTime;
+        varying float vDist;
+        varying vec3 vWorldPos;
+        varying float vFogDepth;
+        void main() {
+          vec3 pos = position;
+          float wave = sin(pos.x * 0.8 + uTime * 0.4) * cos(pos.z * 0.8 + uTime * 0.35) * 0.15;
+          pos.y += wave;
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+          vDist = length(pos.xz);
+          vWorldPos = (modelMatrix * vec4(pos, 1.0)).xyz;
+          vFogDepth = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uShallowColor;
+        uniform vec3 uDeepColor;
+        uniform vec3 uFogColor;
+        uniform float uFogNear;
+        uniform float uFogFar;
+        varying float vDist;
+        varying vec3 vWorldPos;
+        varying float vFogDepth;
+        void main() {
+          float depthT = smoothstep(24.0, 62.0, vDist);
+          vec3 col = mix(uShallowColor, uDeepColor, depthT);
+          float foamBand = 1.0 - smoothstep(24.2, 27.6, vDist);
+          float foamPulse = 0.55 + 0.45 * sin(vDist * 2.4 - uTime * 1.6);
+          col = mix(col, vec3(0.96, 0.99, 1.0), foamBand * foamPulse * 0.65);
+          float sparkle = pow(max(0.0, sin(vWorldPos.x * 1.35 + uTime * 0.9) * sin(vWorldPos.z * 1.35 - uTime * 0.8)), 10.0);
+          col += vec3(0.75, 0.92, 1.0) * sparkle * 0.55;
+          float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
+          col = mix(col, uFogColor, fogFactor);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
     });
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
-    ocean.rotation.x = -Math.PI / 2;
     ocean.position.y = -0.55;
-    ocean.receiveShadow = true;
     group.add(ocean);
     this.oceanMesh = ocean;
 
     // Animated Shoreline Foam Ring matching organic island edge
     const foamMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.38,
       side: THREE.DoubleSide
     });
     const foamRing = new THREE.Mesh(new THREE.RingGeometry(24.8, 26.5, 56), foamMat);
     foamRing.rotation.x = -Math.PI / 2;
-    foamRing.position.y = -0.49;
+    foamRing.position.y = -0.46;
     group.add(foamRing);
     this.foamRing = foamRing;
     this.foamMat = foamMat;
@@ -1175,9 +1235,30 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     );
     lakeRim.rotation.x = Math.PI / 2;
     lakeRim.position.set(2.5, 0.34, 2.5);
-    const lake = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.12, 36), riverMat);
-    lake.position.set(2.5, 0.32, 2.5);
+    const lake = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.6, 4.6, 0.12, 36),
+      new THREE.MeshStandardMaterial({
+        color: 0x7ef2e6,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.14,
+        roughness: 0.12,
+        metalness: 0.1
+      })
+    );
+    lake.position.set(2.5, 0.33, 2.5);
     group.add(lakeRim, lake);
+
+    // Expanding Water Ripples around Central Lake Fountain/Crystal
+    for (let i = 0; i < 2; i++) {
+      const rp = new THREE.Mesh(
+        new THREE.RingGeometry(1.1, 1.28, 32),
+        new THREE.MeshBasicMaterial({ color: 0xecfeff, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+      );
+      rp.rotation.x = -Math.PI / 2;
+      rp.position.set(2.5, 0.41, 2.5);
+      group.add(rp);
+      this.lakeRipples.push(rp);
+    }
 
     const riverCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.6, 1.15, -10.0),
@@ -1691,12 +1772,51 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildSkyBodies(scene: THREE.Scene): void {
-    const celMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const cel = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 14), celMat);
-    cel.position.set(-28, 32, -45);
+    // Gradient Sky Dome (#CFEFFF horizon -> #5AA9F0 zenith)
+    const sUniforms: Record<string, THREE.IUniform> = {
+      uTopColor: { value: new THREE.Color(0x5aa9f0) },
+      uHorizonColor: { value: new THREE.Color(0xcfefff) }
+    };
+    this.skyUniforms = sUniforms;
+    const skyGeo = new THREE.SphereGeometry(240, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: sUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: `
+        varying float vY;
+        void main() {
+          vY = normalize(position).y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        varying float vY;
+        void main() {
+          float h = clamp(vY * 1.15, 0.0, 1.0);
+          gl_FragColor = vec4(mix(uHorizonColor, uTopColor, pow(h, 0.72)), 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    // Glowing Sun aligned with DirectionalLight (-22, 30, -18)
+    const celMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    const cel = new THREE.Mesh(new THREE.SphereGeometry(3.2, 18, 14), celMat);
+    cel.position.set(-58, 79, -47);
     scene.add(cel);
     this.celestialBody = cel;
     this.celestialMat = celMat;
+
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(5.2, 18, 14),
+      new THREE.MeshBasicMaterial({ color: 0xffe8c2, transparent: true, opacity: 0.28 })
+    );
+    halo.position.copy(cel.position);
+    scene.add(halo);
+    this.sunHalo = halo;
 
     const starCount = 90;
     const starPos = new Float32Array(starCount * 3);
@@ -1747,6 +1867,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     } else {
       this.weatherPoints.visible = false;
     }
+    this.applyTimeOfDayLighting();
   }
 
   private applyQuality(): void {
@@ -2023,9 +2144,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   private applyTimeOfDayLighting(): void {
     if (!this.sunLight || !this.hemiLight) return;
+    const isRain = this.weather === 'rain';
+    const isSnow = this.weather === 'snow';
+    const fogNear = isRain ? 42 : 60;
+    const fogFar = isRain ? 165 : 220;
+
     if (this.timeOfDay === 'sunset') {
       this.sunLight.color.setHex(0xfb923c);
-      this.sunLight.intensity = 1.4;
+      this.sunLight.intensity = isRain ? 0.95 : 1.4;
       this.hemiLight.intensity = 0.85;
       if (this.windowMat) this.windowMat.emissiveIntensity = 1.1;
       if (this.villageLight) this.villageLight.intensity = 0.85;
@@ -2033,12 +2159,23 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.fireflyPoints) this.fireflyPoints.visible = true;
       if (this.starPoints) this.starPoints.visible = false;
       if (this.celestialMat) this.celestialMat.color.setHex(0xfb923c);
-      if (this.celestialBody) this.celestialBody.position.set(-28, 14, -45);
-      for (const bf of this.butterflies) bf.visible = true;
-      if (this.skyFog) this.skyFog.color.setHex(0xfb7185);
+      if (this.celestialBody) this.celestialBody.position.set(-58, 28, -47);
+      if (this.sunHalo && this.celestialBody) this.sunHalo.position.copy(this.celestialBody.position);
+      for (const bf of this.butterflies) bf.visible = !isRain;
+      const fCol = isRain ? 0x9f6b7a : 0xfda4af;
+      if (this.skyFog) { this.skyFog.color.setHex(fCol); this.skyFog.near = fogNear; this.skyFog.far = fogFar; }
+      if (this.skyUniforms) {
+        (this.skyUniforms['uTopColor'].value as THREE.Color).setHex(isRain ? 0x475569 : 0x6366f1);
+        (this.skyUniforms['uHorizonColor'].value as THREE.Color).setHex(fCol);
+      }
+      if (this.oceanUniforms) {
+        (this.oceanUniforms['uFogColor'].value as THREE.Color).setHex(fCol);
+        this.oceanUniforms['uFogNear'].value = fogNear;
+        this.oceanUniforms['uFogFar'].value = fogFar;
+      }
     } else if (this.timeOfDay === 'night') {
       this.sunLight.color.setHex(0x93c5fd);
-      this.sunLight.intensity = 0.72;
+      this.sunLight.intensity = isRain ? 0.5 : 0.72;
       this.hemiLight.intensity = 0.52;
       if (this.windowMat) this.windowMat.emissiveIntensity = 1.85;
       if (this.villageLight) this.villageLight.intensity = 1.6;
@@ -2046,27 +2183,49 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.fireflyPoints) this.fireflyPoints.visible = true;
       if (this.starPoints) this.starPoints.visible = true;
       if (this.celestialMat) this.celestialMat.color.setHex(0xfef9c3);
-      if (this.celestialBody) this.celestialBody.position.set(22, 34, -45);
+      if (this.celestialBody) this.celestialBody.position.set(42, 68, -47);
+      if (this.sunHalo && this.celestialBody) this.sunHalo.position.copy(this.celestialBody.position);
       for (const bf of this.butterflies) bf.visible = false;
-      if (this.skyFog) this.skyFog.color.setHex(0x0f172a);
+      const fCol = 0x0f172a;
+      if (this.skyFog) { this.skyFog.color.setHex(fCol); this.skyFog.near = fogNear; this.skyFog.far = fogFar; }
+      if (this.skyUniforms) {
+        (this.skyUniforms['uTopColor'].value as THREE.Color).setHex(0x050918);
+        (this.skyUniforms['uHorizonColor'].value as THREE.Color).setHex(0x1e293b);
+      }
+      if (this.oceanUniforms) {
+        (this.oceanUniforms['uFogColor'].value as THREE.Color).setHex(fCol);
+        this.oceanUniforms['uFogNear'].value = fogNear;
+        this.oceanUniforms['uFogFar'].value = fogFar;
+      }
     } else if (this.useNewLighting()) {
       this.sunLight.color.setHex(0xffe8c2);
-      this.sunLight.intensity = 2.2;
+      this.sunLight.intensity = isRain ? 1.35 : isSnow ? 1.9 : 2.2;
       this.sunLight.position.set(-22, 30, -18);
       this.sunLight.shadow.normalBias = 0.02;
       this.hemiLight.color.setHex(0xbfe4ff);
       this.hemiLight.groundColor.setHex(0x7fb069);
-      this.hemiLight.intensity = 0.9;
+      this.hemiLight.intensity = isRain ? 0.72 : 0.9;
       if (this.renderer) this.renderer.toneMappingExposure = 1.1;
       if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
       if (this.villageLight) this.villageLight.intensity = 0;
       if (this.crystalLight) this.crystalLight.intensity = 0.35;
       if (this.fireflyPoints) this.fireflyPoints.visible = false;
       if (this.starPoints) this.starPoints.visible = false;
-      if (this.celestialMat) this.celestialMat.color.setHex(0xfef08a);
-      if (this.celestialBody) this.celestialBody.position.set(-28, 32, -45);
-      for (const bf of this.butterflies) bf.visible = true;
-      if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
+      if (this.celestialMat) this.celestialMat.color.setHex(0xfff3c4);
+      if (this.celestialBody) this.celestialBody.position.set(-58, 79, -47);
+      if (this.sunHalo && this.celestialBody) this.sunHalo.position.copy(this.celestialBody.position);
+      for (const bf of this.butterflies) bf.visible = !isRain;
+      const fCol = isRain ? 0x94a3b8 : isSnow ? 0xe2e8f0 : 0xcfefff;
+      if (this.skyFog) { this.skyFog.color.setHex(fCol); this.skyFog.near = fogNear; this.skyFog.far = fogFar; }
+      if (this.skyUniforms) {
+        (this.skyUniforms['uTopColor'].value as THREE.Color).setHex(isRain ? 0x64748b : 0x5aa9f0);
+        (this.skyUniforms['uHorizonColor'].value as THREE.Color).setHex(fCol);
+      }
+      if (this.oceanUniforms) {
+        (this.oceanUniforms['uFogColor'].value as THREE.Color).setHex(fCol);
+        this.oceanUniforms['uFogNear'].value = fogNear;
+        this.oceanUniforms['uFogFar'].value = fogFar;
+      }
     } else {
       this.sunLight.color.setHex(0xfffbeb);
       this.sunLight.intensity = 1.85;
@@ -2129,7 +2288,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private animate(sec: number): void {
-    if (this.oceanMesh) this.oceanMesh.position.y = -0.55 + Math.sin(sec * 1.1) * 0.05;
+    const dt = this.lastSec > 0 ? Math.min(0.05, Math.max(0.001, sec - this.lastSec)) : 0.016;
+    this.lastSec = sec;
+    if (this.oceanUniforms) this.oceanUniforms['uTime'].value = sec;
+    for (let i = 0; i < this.lakeRipples.length; i++) {
+      const rp = this.lakeRipples[i];
+      const phase = (sec * 0.45 + i * 0.5) % 1;
+      rp.scale.setScalar(0.6 + phase * 2.4);
+      (rp.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * 0.55;
+    }
     if (this.foamRing && this.foamMat) {
       const wave = Math.sin(sec * 1.4);
       this.foamRing.scale.setScalar(1 + wave * 0.018);
@@ -2179,11 +2346,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
-    const cloudSpeed = this.weather === 'wind' ? 2.2 : 1.0;
+    const cloudSpeed = this.weather === 'wind' ? 0.66 : 0.3;
     for (let i = 0; i < this.cloudGroups.length; i++) {
       const cg = this.cloudGroups[i];
-      cg.position.x += 0.008 * cloudSpeed * (i + 1);
-      if (cg.position.x > 36) cg.position.x = -36;
+      cg.position.x += cloudSpeed * dt;
+      if (cg.position.x > 42) cg.position.x = -42;
     }
     if (this.weatherPoints && this.weatherPoints.visible) {
       const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -2373,6 +2540,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.npcGroups.length = 0;
     this.campfireFlames.length = 0;
     this.dailyGems.length = 0;
+    this.lakeRipples.length = 0;
+    this.oceanUniforms = null;
+    this.skyUniforms = null;
+    this.sunHalo = null;
     this.pendingGemIdx = null;
     this.satRing = null;
     this.campfireLight = null;

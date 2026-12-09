@@ -31,15 +31,79 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       class="relative w-full overflow-hidden bg-[#062825] text-slate-100 select-none"
       [ngClass]="embedded ? 'h-[calc(100dvh-155px)] min-h-[540px] rounded-3xl border border-emerald-500/30 shadow-2xl' : 'h-[100dvh]'">
 
-      <!-- Full-Viewport 2.5D Isometric Island Canvas -->
+      <!-- Full-Viewport 2.5D Canvas + Desktop Side HUD -->
       @if (world.state(); as s) {
-        <app-world-island
-          [regions]="s.regions"
-          [selectedCode]="world.selectedRegionCode()"
-          [selectedRegion]="world.selectedRegion()"
-          [companion]="s.companion"
-          [timeOfDay]="world.timeOfDay()"
-          (selectRegion)="world.selectRegion($event)" />
+        <div class="w-full h-full flex">
+          <div class="relative flex-1 h-full min-w-0">
+            <app-world-island
+              [regions]="s.regions"
+              [selectedCode]="world.selectedRegionCode()"
+              [selectedRegion]="world.selectedRegion()"
+              [companion]="s.companion"
+              [timeOfDay]="world.timeOfDay()"
+              [burstTrigger]="world.xpPopup()?.id ?? 0"
+              (selectRegion)="world.selectRegion($event)" />
+          </div>
+
+          <!-- Desktop Right Translucent Game Panel (Hidden on Mobile) -->
+          <aside
+            class="hidden lg:flex w-80 h-full flex-col justify-between gap-3 p-4 pt-16 pb-20 bg-slate-950/75 backdrop-blur-xl border-l border-emerald-500/25 overflow-y-auto z-20"
+            aria-label="แผงข้อมูลเกม Spendly World">
+            <div class="space-y-3">
+              <!-- Compact Stat Pills -->
+              <div class="grid grid-cols-3 gap-1.5 text-center">
+                <div class="rounded-2xl bg-slate-900/85 border border-emerald-500/25 p-2">
+                  <div class="text-[10px] text-slate-400">โซน</div>
+                  <div class="text-sm font-extrabold text-emerald-300">{{ s.profile.unlockedRegionsCount }}/{{ s.regions.length }}</div>
+                </div>
+                <div class="rounded-2xl bg-slate-900/85 border border-amber-400/25 p-2">
+                  <div class="text-[10px] text-slate-400">สะสม</div>
+                  <div class="text-sm font-extrabold text-amber-300">{{ s.profile.discoveredCollectiblesCount }}/{{ s.collectibles.length }}</div>
+                </div>
+                <div class="rounded-2xl bg-slate-900/85 border border-sky-400/25 p-2">
+                  <div class="text-[10px] text-slate-400">รางวัล</div>
+                  <div class="text-sm font-extrabold text-sky-300">{{ s.profile.unlockedAchievementsCount }}/{{ s.achievements.length }}</div>
+                </div>
+              </div>
+
+              <!-- Selected Zone Card -->
+              @if (world.selectedRegion(); as region) {
+                <div class="rounded-3xl bg-slate-900/85 border border-emerald-500/30 p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-white truncate">{{ region.nameTh }}</span>
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full border shrink-0"
+                      [ngClass]="region.isUnlocked ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-400'">
+                      {{ region.isUnlocked ? 'ปลดล็อก' : 'ล็อก' }}
+                    </span>
+                  </div>
+                  @for (lm of region.landmarks; track lm.code) {
+                    <div class="space-y-1">
+                      <div class="flex justify-between text-[11px]">
+                        <span class="text-emerald-300 font-semibold truncate">{{ lm.nameTh }}</span>
+                        <span class="text-slate-400 shrink-0">ขั้น {{ lm.stage }}/{{ lm.maxStage }}</span>
+                      </div>
+                      <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-[#F4C76A]"
+                          [style.width.%]="lm.progressPercent"></div>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- Companion Status Pill -->
+              <div class="rounded-3xl bg-emerald-950/60 border border-emerald-500/30 p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-extrabold text-white">🦊 {{ s.companion.name }}</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">คู่หู</span>
+                </div>
+                <p class="text-[11px] text-emerald-100/85 leading-relaxed line-clamp-2">“{{ s.companion.greetingTh }}”</p>
+              </div>
+            </div>
+          </aside>
+        </div>
       } @else if (world.loading()) {
         <div class="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#0F4C5C] to-[#062825]">
           <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-2xl animate-pulse">

@@ -1,11 +1,34 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  OnChanges,
+  OnDestroy,
+  OnInit,
+  Output,
+  SimpleChanges,
+  ViewChild,
+  signal
+} from '@angular/core';
 import { WorldCompanion, WorldRegion } from '../models/world.models';
 
-interface IsoZonePos {
+interface ZoneCoord {
   code: string;
+  wx: number; // world-space offset from island center (-420..420)
+  wy: number; // world-space offset from island center (-220..220)
+}
+
+interface Particle {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  alpha: number;
+  color: string;
+  life?: number;
 }
 
 @Component({
@@ -14,28 +37,23 @@ interface IsoZonePos {
   imports: [CommonModule],
   template: `
     <div
-      class="relative w-full h-full overflow-hidden select-none touch-none transition-colors duration-700"
-      [ngClass]="skyClass()"
+      class="relative w-full h-full overflow-hidden select-none touch-none"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
-      (pointerup)="onPointerUp()"
-      (pointercancel)="onPointerUp()"
+      (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerCancel()"
       (wheel)="onWheel($event)">
 
-      <!-- Night Stars -->
-      @if (timeOfDay === 'night') {
-        <div class="absolute inset-0 pointer-events-none">
-          <span class="star top-[10%] left-[14%]"></span>
-          <span class="star top-[18%] left-[36%]"></span>
-          <span class="star top-[12%] right-[22%]"></span>
-          <span class="star top-[25%] right-[12%]"></span>
-          <span class="star top-[8%] left-[62%]"></span>
-          <span class="star top-[22%] left-[78%]"></span>
-        </div>
-      }
+      <canvas
+        #worldCanvas
+        class="block w-full h-full cursor-grab active:cursor-grabbing"
+        role="img"
+        aria-label="ฉากเกาะลอยฟ้า Spendly World 2.5D"></canvas>
 
-      <!-- Zoom Controls (Right Side Mid) -->
-      <div class="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5" (pointerdown)="$event.stopPropagation()">
+      <!-- Zoom Controls -->
+      <div
+        class="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1.5"
+        (pointerdown)="$event.stopPropagation()">
         <button
           type="button"
           (click)="zoomIn()"
@@ -59,321 +77,23 @@ interface IsoZonePos {
         </button>
       </div>
 
-      <!-- 2.5D Isometric Diorama SVG Scene -->
-      <svg
-        viewBox="0 0 960 680"
-        preserveAspectRatio="xMidYMid slice"
-        class="w-full h-full transition-transform duration-150 ease-out cursor-grab active:cursor-grabbing"
-        [style.transform]="'translate(' + panX() + 'px,' + panY() + 'px) scale(' + zoom() + ')'"
-        role="img"
-        aria-label="เกาะลอยฟ้า Spendly World 2.5D Isometric">
-        <defs>
-          <radialGradient id="isoSunGlow" cx="50%" cy="22%" r="55%">
-            <stop offset="0%" [attr.stop-color]="timeOfDay === 'sunset' ? '#FBBF24' : (timeOfDay === 'night' ? '#38BDF8' : '#A7F3D0')" stop-opacity="0.45" />
-            <stop offset="100%" stop-color="#062825" stop-opacity="0" />
-          </radialGradient>
-          <linearGradient id="isoGrassTop" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" [attr.stop-color]="timeOfDay === 'night' ? '#115E59' : '#34D399'" />
-            <stop offset="55%" [attr.stop-color]="timeOfDay === 'night' ? '#0D4A42' : '#10B981'" />
-            <stop offset="100%" [attr.stop-color]="timeOfDay === 'night' ? '#062825' : '#059669'" />
-          </linearGradient>
-          <linearGradient id="isoSoilRim" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#926239" />
-            <stop offset="100%" stop-color="#5C3A21" />
-          </linearGradient>
-          <linearGradient id="isoCliffLeft" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#334155" />
-            <stop offset="100%" stop-color="#0F172A" />
-          </linearGradient>
-          <linearGradient id="isoCliffRight" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#1E293B" />
-            <stop offset="100%" stop-color="#090D16" />
-          </linearGradient>
-          <linearGradient id="isoWater" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#7DD3FC" />
-            <stop offset="100%" stop-color="#0284C7" />
-          </linearGradient>
-          <linearGradient id="waterfallGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.95" />
-            <stop offset="70%" stop-color="#38BDF8" stop-opacity="0.85" />
-            <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.1" />
-          </linearGradient>
-          <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#020617" flood-opacity="0.45" />
-          </filter>
-        </defs>
-
-        <!-- Atmosphere Glow -->
-        <rect x="0" y="0" width="960" height="680" fill="url(#isoSunGlow)" />
-
-        <!-- Drifting Cozy Clouds -->
-        <g class="cloud-slow opacity-55">
-          <g transform="translate(130, 95)">
-            <ellipse cx="0" cy="0" rx="48" ry="16" fill="#F8FAFC" />
-            <ellipse cx="26" cy="-10" rx="30" ry="14" fill="#F8FAFC" />
-            <ellipse cx="-24" cy="-6" rx="26" ry="12" fill="#F8FAFC" />
-          </g>
-          <g transform="translate(770, 120)">
-            <ellipse cx="0" cy="0" rx="54" ry="17" fill="#F8FAFC" />
-            <ellipse cx="-28" cy="-10" rx="32" ry="14" fill="#F8FAFC" />
-          </g>
-        </g>
-
-        <!-- 2.5D Isometric Island Base (Cliff Facets + Soil Rim + Grass Diamond) -->
-        <g filter="url(#softShadow)">
-          <!-- Left Cliff Facet -->
-          <polygon points="145,355 480,525 480,625 225,475" fill="url(#isoCliffLeft)" />
-          <!-- Right Cliff Facet -->
-          <polygon points="815,355 480,525 480,625 735,475" fill="url(#isoCliffRight)" />
-          <!-- Center Rocky Facet Highlights -->
-          <polygon points="340,454 480,525 480,625 385,555" fill="#475569" opacity="0.35" />
-          <polygon points="615,456 480,525 480,625 565,555" fill="#0F172A" opacity="0.45" />
-
-          <!-- Soil Rim -->
-          <polygon points="145,342 480,512 480,528 145,358" fill="url(#isoSoilRim)" />
-          <polygon points="815,342 480,512 480,528 815,358" fill="#5C3A21" />
-
-          <!-- Top Lush Isometric Grass Platform -->
-          <polygon points="480,172 815,342 480,512 145,342" fill="url(#isoGrassTop)" stroke="#A7F3D0" stroke-opacity="0.45" stroke-width="2" />
-          <!-- Inner Elevated Terrace (Mountain & Dream District) -->
-          <polygon points="480,192 665,286 480,380 295,286" fill="#10B981" opacity="0.22" />
-        </g>
-
-        <!-- Crystal Lake Basin & Cascading Waterfall -->
-        <g>
-          <ellipse cx="475" cy="395" rx="84" ry="42" fill="url(#isoWater)" stroke="#BAE6FD" stroke-width="2" stroke-opacity="0.7" />
-          <ellipse cx="475" cy="395" rx="60" ry="26" fill="none" stroke="#E0F2FE" stroke-width="1.5" stroke-dasharray="6 6" class="water-ripple" />
-          <!-- River flowing to cliff edge -->
-          <path d="M475,432 L475,512" stroke="#38BDF8" stroke-width="24" stroke-linecap="round" opacity="0.9" />
-          <!-- Waterfall cascading off front cliff -->
-          <rect x="463" y="510" width="24" height="105" rx="8" fill="url(#waterfallGrad)" />
-          <line x1="471" y1="515" x2="471" y2="600" stroke="#F0F9FF" stroke-width="2" stroke-dasharray="8 6" class="waterfall-flow" />
-          <line x1="479" y1="520" x2="479" y2="605" stroke="#F0F9FF" stroke-width="2" stroke-dasharray="6 8" class="waterfall-flow" />
-          <ellipse cx="475" cy="614" rx="22" ry="7" fill="#E0F2FE" opacity="0.45" />
-        </g>
-
-        <!-- Wooden Bridge & Stone Stepping Paths -->
-        <g>
-          <path d="M295,355 Q380,385 415,395 M540,395 Q610,365 655,342 M370,295 Q475,260 580,295"
-            fill="none" stroke="#FDE68A" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 14" opacity="0.78" />
-          <!-- Isometric Wooden Bridge over River -->
-          <polygon points="445,455 505,455 512,470 438,470" fill="#B45309" stroke="#FDE68A" stroke-width="1.5" />
-          <line x1="448" y1="452" x2="502" y2="452" stroke="#F59E0B" stroke-width="2.5" />
-        </g>
-
-        <!-- Cozy Multi-Shade Trees & Bushes -->
-        <g pointer-events="none">
-          <g transform="translate(225, 325)">
-            <ellipse cx="0" cy="14" rx="14" ry="6" fill="#062825" opacity="0.35" />
-            <rect x="-3" y="0" width="6" height="14" fill="#78350F" />
-            <polygon points="0,-24 -16,2 16,2" fill="#047857" />
-            <polygon points="0,-34 -12,-10 12,-10" fill="#10B981" />
-          </g>
-          <g transform="translate(725, 330)">
-            <ellipse cx="0" cy="14" rx="14" ry="6" fill="#062825" opacity="0.35" />
-            <rect x="-3" y="0" width="6" height="14" fill="#78350F" />
-            <polygon points="0,-26 -16,2 16,2" fill="#065F46" />
-            <polygon points="0,-36 -12,-10 12,-10" fill="#34D399" />
-          </g>
-          <g transform="translate(385, 232)">
-            <ellipse cx="0" cy="12" rx="12" ry="5" fill="#062825" opacity="0.35" />
-            <rect x="-2.5" y="0" width="5" height="12" fill="#78350F" />
-            <circle cx="0" cy="-10" r="14" fill="#059669" />
-            <circle cx="-5" cy="-14" r="9" fill="#34D399" />
-          </g>
-        </g>
-
-        <!-- Future Expansion Floating Satellite Island -->
-        <g transform="translate(785, 160)" class="island-bob">
-          <polygon points="-58,15 0,44 58,15 0,68" fill="#1E293B" />
-          <polygon points="0,-14 62,15 0,44 -62,15" fill="#134E4A" stroke="#F4C76A" stroke-width="1.8" />
-        </g>
-
-        <!-- 8 Interactive 2.5D Isometric Landmarks / Buildings -->
-        @for (region of regions; track region.code) {
-          @if (getPos(region.code); as pos) {
-            <g
-              [attr.transform]="'translate(' + pos.x + ',' + pos.y + ')'"
-              class="cursor-pointer"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="onSelectRegion(region.code)"
-              role="button"
-              [attr.aria-label]="region.nameTh">
-
-              <!-- Selection Glow Ring -->
-              @if (selectedCode === region.code) {
-                <ellipse cx="0" cy="14" rx="46" ry="23" fill="#F4C76A" fill-opacity="0.18" stroke="#F4C76A" stroke-width="2.5" stroke-dasharray="6 4" class="selection-spin" />
-              }
-
-              <!-- Ground Shadow -->
-              <ellipse cx="0" cy="14" rx="34" ry="16" fill="#020617" opacity="0.32" />
-
-              @switch (region.code) {
-                @case ('emerald-village') {
-                  <!-- Cozy Isometric Cottage -->
-                  <polygon points="-24,6 0,18 0,-8 -24,-20" fill="#FEF3C7" />
-                  <polygon points="0,18 24,6 24,-20 0,-8" fill="#FDE68A" />
-                  <!-- Pitched Roof -->
-                  <polygon points="-28,-18 0,-36 28,-18 0,-4" fill="#047857" stroke="#A7F3D0" stroke-width="1.2" />
-                  <!-- Door & Lit Window -->
-                  <polygon points="-14,11 -6,15 -6,1 -14,-3" fill="#78350F" />
-                  <polygon points="8,7 17,2 17,-7 8,-2" [attr.fill]="timeOfDay === 'day' ? '#38BDF8' : '#FBBF24'" />
-                }
-                @case ('savings-forest') {
-                  <!-- Elder Emerald Tree -->
-                  <rect x="-6" y="-8" width="12" height="24" rx="3" fill="#78350F" />
-                  <circle cx="0" cy="-22" r="24" fill="#047857" />
-                  <circle cx="-12" cy="-16" r="15" fill="#10B981" />
-                  <circle cx="12" cy="-18" r="14" fill="#34D399" />
-                  @if (getStage(region) >= 2) {
-                    <circle cx="-6" cy="-22" r="3.5" fill="#F4C76A" />
-                    <circle cx="8" cy="-15" r="3.5" fill="#F4C76A" />
-                  }
-                }
-                @case ('crystal-lake') {
-                  <!-- Crystal Fountain -->
-                  <ellipse cx="0" cy="8" rx="22" ry="11" fill="#38BDF8" opacity="0.8" />
-                  <polygon points="0,-32 12,-10 0,4 -12,-10" fill="#67E8F9" stroke="#ECFEFF" stroke-width="1.5" />
-                }
-                @case ('achievement-mountain') {
-                  <!-- Isometric Mountain & Summit Beacon -->
-                  <polygon points="-32,14 0,-36 32,14" fill="#475569" />
-                  <polygon points="0,-36 32,14 4,14" fill="#334155" />
-                  <polygon points="-10,-20 0,-36 10,-20 0,-15" fill="#F8FAFC" />
-                  <circle cx="0" cy="-40" r="6" [attr.fill]="region.isUnlocked ? '#F4C76A' : '#64748B'" />
-                }
-                @case ('dream-district') {
-                  <!-- Cozy Windmill Observatory -->
-                  <polygon points="-16,12 16,12 10,-24 -10,-24" fill="#FFF9ED" stroke="#CBD5E1" stroke-width="1" />
-                  <polygon points="-13,-24 0,-38 13,-24" fill="#6366F1" />
-                  <g transform="translate(0, -18)" class="windmill-spin">
-                    <line x1="-22" y1="0" x2="22" y2="0" stroke="#F4C76A" stroke-width="3" stroke-linecap="round" />
-                    <line x1="0" y1="-22" x2="0" y2="22" stroke="#F4C76A" stroke-width="3" stroke-linecap="round" />
-                  </g>
-                }
-                @case ('adventure-harbor') {
-                  <!-- Harbor Pier & Sailboat -->
-                  <polygon points="-24,10 18,10 24,18 -18,18" fill="#92400E" />
-                  <polygon points="-8,2 18,2 12,10 -12,10" fill="#F8FAFC" />
-                  <polygon points="2,2 2,-24 16,-6" fill="#2DD4BF" />
-                }
-                @case ('collectors-garden') {
-                  <!-- Glass Botanical Dome -->
-                  <ellipse cx="0" cy="10" rx="24" ry="11" fill="#065F46" />
-                  <path d="M-22,10 A22,24 0 0,1 22,10 Z" fill="#A7F3D0" fill-opacity="0.35" stroke="#6EE7B7" stroke-width="1.8" />
-                  <circle cx="-6" cy="4" r="4" fill="#F472B6" />
-                  <circle cx="6" cy="5" r="4" fill="#F4C76A" />
-                }
-                @default {
-                  <!-- Sky Citadel -->
-                  <polygon points="-16,12 0,20 16,12 16,-16 0,-24 -16,-16" fill="#F4C76A" opacity="0.9" />
-                  <polygon points="-12,-16 0,-36 12,-16" fill="#FDE68A" />
-                }
-              }
-
-              <!-- Lock Overlay if Locked -->
-              @if (!region.isUnlocked) {
-                <circle cx="18" cy="-22" r="11" fill="#0F172A" stroke="#64748B" stroke-width="1.5" />
-                <text x="18" y="-18" text-anchor="middle" font-size="11">🔒</text>
-              }
-
-              <!-- Floating Label Pill -->
-              <g transform="translate(0, 32)">
-                <rect x="-54" y="-10" width="108" height="20" rx="10"
-                  [attr.fill]="selectedCode === region.code ? '#10B981' : '#020617'"
-                  [attr.fill-opacity]="selectedCode === region.code ? '0.95' : '0.78'" />
-                <text y="4" text-anchor="middle" font-size="10.5" font-weight="700"
-                  [attr.fill]="selectedCode === region.code ? '#062825' : '#ECFDF5'">
-                  {{ region.nameTh }}
-                </text>
-              </g>
-            </g>
-          }
-        }
-
-        <!-- Live Walking Companion "น้องมรกต" on the Island Path -->
-        @if (companion) {
-          <g
-            [style.transform]="'translate(' + companionPos().x + 'px,' + companionPos().y + 'px)'"
-            class="companion-walker cursor-pointer"
-            (pointerdown)="$event.stopPropagation()"
-            (click)="onTapCompanion()"
-            role="button"
-            aria-label="แตะน้องมรกตเพื่อทักทาย">
-
-            <!-- Ground Shadow -->
-            <ellipse cx="0" cy="14" rx="15" ry="6" fill="#020617" opacity="0.4" />
-
-            <!-- Aura Glow -->
-            @if (companion.auraCode === 'firefly-dance') {
-              <circle cx="0" cy="-8" r="24" fill="#F4C76A" opacity="0.2" />
-            } @else {
-              <circle cx="0" cy="-8" r="20" [attr.fill]="skinColor()" opacity="0.16" />
-            }
-
-            <!-- Character Body (Bobs / Jumps on Tap) -->
-            <g [ngClass]="companionJumping() ? 'companion-jump' : 'companion-bob'">
-              <!-- Ears -->
-              <polygon points="-12,-14 -8,-30 -1,-18" [attr.fill]="skinColor()" />
-              <polygon points="12,-14 8,-30 1,-18" [attr.fill]="skinColor()" />
-              <!-- Accessory: Leaf Crown -->
-              @if (companion.accessoryCode === 'leaf-crown') {
-                <path d="M-9,-21 Q0,-28 9,-21" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" />
-              }
-              <!-- Body & Head -->
-              <ellipse cx="0" cy="2" rx="12" ry="10" [attr.fill]="skinColor()" />
-              <circle cx="0" cy="-10" r="12" [attr.fill]="skinColor()" />
-              <ellipse cx="0" cy="-7" rx="8.5" ry="6.5" fill="#FFF9ED" />
-              <!-- Accessory: Explorer Scarf -->
-              @if (companion.accessoryCode === 'explorer-scarf') {
-                <path d="M-10,-1 Q0,5 10,-1 L8,4 Q0,9 -8,4 Z" fill="#F4C76A" />
-              }
-              <!-- Blinking Eyes & Smile -->
-              <circle cx="-4.5" cy="-11" r="1.8" fill="#062825" class="eye-blink" />
-              <circle cx="4.5" cy="-11" r="1.8" fill="#062825" class="eye-blink" />
-              <path d="M-2.5,-6 Q0,-4 2.5,-6" fill="none" stroke="#062825" stroke-width="1.3" stroke-linecap="round" />
-            </g>
-
-            <!-- Speech Bubble when Tapped -->
-            @if (speechText(); as bubble) {
-              <g transform="translate(0, -48)">
-                <rect x="-82" y="-24" width="164" height="30" rx="12" fill="#FFF9ED" stroke="#10B981" stroke-width="1.5" />
-                <polygon points="-5,6 5,6 0,12" fill="#FFF9ED" />
-                <text y="-5" text-anchor="middle" font-size="10" font-weight="700" fill="#062825">
-                  {{ bubble }}
-                </text>
-              </g>
-            }
-          </g>
-        }
-
-        <!-- Floating Firefly Motes (Sunset & Night) -->
-        @if (timeOfDay !== 'day') {
-          <g class="firefly-group pointer-events-none">
-            <circle cx="290" cy="310" r="3" fill="#F4C76A" opacity="0.85" />
-            <circle cx="430" cy="260" r="2.5" fill="#A7F3D0" opacity="0.85" />
-            <circle cx="620" cy="320" r="3" fill="#F4C76A" opacity="0.8" />
-            <circle cx="510" cy="430" r="2.5" fill="#6EE7B7" opacity="0.8" />
-          </g>
-        }
-      </svg>
-
-      <!-- Selected Building / Region Cozy Floating Card (Bottom-Center above Dock) -->
+      <!-- Mobile / Compact Floating Game Card when a Zone is tapped -->
       @if (showInfoCard() && selectedRegion; as region) {
         <div
           (pointerdown)="$event.stopPropagation()"
-          class="absolute left-3 right-3 sm:left-auto sm:right-14 bottom-24 z-20 sm:w-[340px] rounded-3xl bg-slate-950/88 backdrop-blur-xl border border-emerald-400/35 p-4 shadow-2xl space-y-2.5">
+          class="lg:hidden absolute left-3 right-3 bottom-24 z-20 rounded-3xl bg-slate-950/90 backdrop-blur-xl border border-emerald-400/40 p-3.5 shadow-2xl space-y-2">
           <div class="flex items-start justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full" [style.backgroundColor]="region.themeColor"></span>
-                <h3 class="text-sm font-extrabold text-white">{{ region.nameTh }}</h3>
-                <span class="text-[10px] px-2 py-0.5 rounded-full border"
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" [style.backgroundColor]="region.themeColor"></span>
+                <h3 class="text-sm font-extrabold text-white truncate">{{ region.nameTh }}</h3>
+                <span
+                  class="text-[10px] px-2 py-0.5 rounded-full border shrink-0"
                   [ngClass]="region.isUnlocked ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-400'">
-                  {{ region.isUnlocked ? 'ปลดล็อกแล้ว' : 'ล็อกอยู่' }}
+                  {{ region.isUnlocked ? 'ปลดล็อก' : 'ล็อก' }}
                 </span>
               </div>
-              <p class="text-[11px] text-slate-300 mt-1 leading-relaxed">{{ region.descriptionTh }}</p>
+              <p class="text-[11px] text-slate-300 mt-1 line-clamp-2">{{ region.descriptionTh }}</p>
             </div>
             <button
               type="button"
@@ -384,26 +104,17 @@ interface IsoZonePos {
             </button>
           </div>
 
-          @if (!region.isUnlocked) {
-            <div class="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3 py-1.5 text-[11px] text-amber-200">
-              🔒 เงื่อนไข: {{ region.unlockRequirementTh }}
-            </div>
-          }
-
           @for (lm of region.landmarks; track lm.code) {
-            <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 space-y-1.5">
+            <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 space-y-1">
               <div class="flex items-center justify-between gap-2 text-xs">
                 <span class="font-bold text-emerald-300 truncate">{{ lm.nameTh }}</span>
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 shrink-0">
                   ขั้น {{ lm.stage }}/{{ lm.maxStage }}
                 </span>
               </div>
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
-                <span>{{ lm.stageLabelTh }}</span>
-                <span class="text-emerald-400">{{ lm.linkedMetricTh }}</span>
-              </div>
               <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-[#F4C76A] transition-all duration-500"
+                <div
+                  class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-[#F4C76A] transition-all duration-500"
                   [style.width.%]="lm.progressPercent"></div>
               </div>
             </div>
@@ -411,154 +122,787 @@ interface IsoZonePos {
         </div>
       }
     </div>
-  `,
-  styles: [`
-    .star {
-      position: absolute;
-      width: 3px;
-      height: 3px;
-      border-radius: 9999px;
-      background: #FEF9C3;
-      box-shadow: 0 0 8px #FEF9C3;
-    }
-    .companion-walker {
-      transition: transform 2.6s ease-in-out;
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .cloud-slow { animation: driftCloud 22s ease-in-out infinite alternate; }
-      .island-bob { animation: bobSlow 5s ease-in-out infinite; }
-      .windmill-spin { animation: spinSlow 9s linear infinite; }
-      .waterfall-flow { animation: flowDown 1.1s linear infinite; }
-      .companion-bob { animation: bobSlow 2.6s ease-in-out infinite; }
-      .companion-jump { animation: happyJump 0.55s ease-out; }
-      .firefly-group { animation: bobSlow 3.5s ease-in-out infinite; }
-      @keyframes driftCloud { from { transform: translateX(-18px); } to { transform: translateX(22px); } }
-      @keyframes bobSlow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-      @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      @keyframes flowDown { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -28; } }
-      @keyframes happyJump { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-16px); } }
-    }
-  `]
+  `
 })
-export class WorldIslandComponent implements OnInit, OnDestroy {
+export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
+  @ViewChild('worldCanvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
+
   @Input({ required: true }) regions: WorldRegion[] = [];
   @Input() selectedCode = 'emerald-village';
   @Input() selectedRegion: WorldRegion | null = null;
   @Input() companion: WorldCompanion | null = null;
   @Input() timeOfDay: 'day' | 'sunset' | 'night' = 'day';
+  @Input() burstTrigger = 0;
   @Output() selectRegion = new EventEmitter<string>();
 
-  readonly zoom = signal(1);
-  readonly panX = signal(0);
-  readonly panY = signal(0);
   readonly showInfoCard = signal(false);
-  readonly companionJumping = signal(false);
-  readonly speechText = signal<string | null>(null);
-  readonly companionPos = signal<{ x: number; y: number }>({ x: 350, y: 375 });
 
+  private ctx: CanvasRenderingContext2D | null = null;
+  private resizeObs: ResizeObserver | null = null;
+  private rafId: number | null = null;
+  private width = 900;
+  private height = 620;
+  private dpr = 1;
+  private reducedMotion = false;
+
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
   private dragging = false;
+  private movedDist = 0;
   private startX = 0;
   private startY = 0;
   private basePanX = 0;
   private basePanY = 0;
 
-  private walkTimer: ReturnType<typeof setInterval> | null = null;
-  private speechTimer: ReturnType<typeof setTimeout> | null = null;
-  private jumpTimer: ReturnType<typeof setTimeout> | null = null;
-  private waypointIdx = 0;
+  // Companion walk & speech state
+  private compX = -150;
+  private compY = 30;
+  private compTargetIdx = 0;
+  private compJump = 0;
+  private speechText: string | null = null;
+  private speechUntil = 0;
 
   private readonly waypoints = [
-    { x: 350, y: 375 },
-    { x: 425, y: 355 },
-    { x: 560, y: 375 },
-    { x: 480, y: 315 },
-    { x: 315, y: 345 }
+    { x: -140, y: 25 },
+    { x: -45, y: 55 },
+    { x: 95, y: 35 },
+    { x: 40, y: -35 },
+    { x: -85, y: -25 }
   ];
 
-  private readonly zonePositions: Record<string, IsoZonePos> = {
-    'emerald-village': { code: 'emerald-village', x: 285, y: 345 },
-    'savings-forest': { code: 'savings-forest', x: 375, y: 270 },
-    'crystal-lake': { code: 'crystal-lake', x: 475, y: 385 },
-    'achievement-mountain': { code: 'achievement-mountain', x: 490, y: 235 },
-    'dream-district': { code: 'dream-district', x: 605, y: 290 },
-    'adventure-harbor': { code: 'adventure-harbor', x: 620, y: 388 },
-    'collectors-garden': { code: 'collectors-garden', x: 335, y: 412 },
-    'future-expansion': { code: 'future-expansion', x: 785, y: 152 }
-  };
+  private readonly zoneCoords: ZoneCoord[] = [
+    { code: 'emerald-village', wx: -195, wy: 10 },
+    { code: 'savings-forest', wx: -95, wy: -85 },
+    { code: 'crystal-lake', wx: 5, wy: 55 },
+    { code: 'achievement-mountain', wx: 15, wy: -125 },
+    { code: 'dream-district', wx: 145, wy: -55 },
+    { code: 'adventure-harbor', wx: 170, wy: 65 },
+    { code: 'collectors-garden', wx: -135, wy: 90 },
+    { code: 'future-expansion', wx: 265, wy: -175 }
+  ];
+
+  private clouds: { x: number; y: number; s: number; speed: number }[] = [
+    { x: -340, y: -210, s: 1.0, speed: 0.14 },
+    { x: 160, y: -235, s: 0.85, speed: 0.1 },
+    { x: -80, y: -175, s: 0.7, speed: 0.18 }
+  ];
+
+  private fireflies: Particle[] = [];
+  private burstParticles: Particle[] = [];
+  private stars: { x: number; y: number; r: number; phase: number }[] = [];
+  private hitBoxes: { code: string; sx: number; sy: number; r: number }[] = [];
+  private compScreenPos = { sx: 0, sy: 0 };
 
   ngOnInit(): void {
-    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!reducedMotion) {
-      this.walkTimer = setInterval(() => {
-        this.waypointIdx = (this.waypointIdx + 1) % this.waypoints.length;
-        this.companionPos.set(this.waypoints[this.waypointIdx]);
-      }, 4200);
+    this.reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (let i = 0; i < 22; i++) {
+      this.fireflies.push({
+        x: (Math.random() - 0.5) * 620,
+        y: (Math.random() - 0.5) * 320,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: (Math.random() - 0.5) * 0.2,
+        size: 1.6 + Math.random() * 2.2,
+        alpha: 0.4 + Math.random() * 0.6,
+        color: i % 2 === 0 ? '#F4C76A' : '#6EE7B7'
+      });
+    }
+    for (let i = 0; i < 45; i++) {
+      this.stars.push({
+        x: Math.random(),
+        y: Math.random() * 0.65,
+        r: 0.8 + Math.random() * 1.5,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    const canvas = this.canvasRef.nativeElement;
+    this.ctx = canvas.getContext('2d');
+    this.updateCanvasSize();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(() => {
+        requestAnimationFrame(() => this.updateCanvasSize());
+      });
+      this.resizeObs.observe(canvas.parentElement ?? canvas);
+    }
+
+    const loop = (t: number) => {
+      this.step(t);
+      this.render(t);
+      this.rafId = requestAnimationFrame(loop);
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['burstTrigger'] && !changes['burstTrigger'].firstChange && this.burstTrigger > 0) {
+      this.spawnSparkleBurst();
     }
   }
 
   ngOnDestroy(): void {
-    if (this.walkTimer) clearInterval(this.walkTimer);
-    if (this.speechTimer) clearTimeout(this.speechTimer);
-    if (this.jumpTimer) clearTimeout(this.jumpTimer);
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.resizeObs?.disconnect();
   }
 
-  skyClass(): string {
-    switch (this.timeOfDay) {
-      case 'sunset': return 'bg-gradient-to-b from-[#3B1D4A] via-[#9A3412] to-[#062825]';
-      case 'night': return 'bg-gradient-to-b from-[#050816] via-[#0B1736] to-[#062825]';
-      default: return 'bg-gradient-to-b from-[#0F4C5C] via-[#136F63] to-[#062825]';
+  private updateCanvasSize(): void {
+    const canvas = this.canvasRef.nativeElement;
+    const parent = canvas.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
+    const nextW = Math.max(300, Math.round(rect.width));
+    const nextH = Math.max(360, Math.round(rect.height));
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetPw = Math.round(nextW * nextDpr);
+    const targetPh = Math.round(nextH * nextDpr);
+    if (canvas.width === targetPw && canvas.height === targetPh) return;
+    this.width = nextW;
+    this.height = nextH;
+    this.dpr = nextDpr;
+    canvas.width = targetPw;
+    canvas.height = targetPh;
+  }
+
+  private spawnSparkleBurst(): void {
+    for (let i = 0; i < 28; i++) {
+      const ang = (Math.PI * 2 * i) / 28;
+      const spd = 1.4 + Math.random() * 2.4;
+      this.burstParticles.push({
+        x: this.compX,
+        y: this.compY - 14,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.8,
+        size: 2.5 + Math.random() * 2.5,
+        alpha: 1,
+        life: 55,
+        color: i % 2 === 0 ? '#F4C76A' : '#34D399'
+      });
     }
   }
 
-  getPos(code: string): IsoZonePos | undefined {
-    return this.zonePositions[code];
-  }
+  private step(t: number): void {
+    if (this.reducedMotion) return;
 
-  getStage(region: WorldRegion): number {
-    return region.landmarks?.[0]?.stage ?? 1;
-  }
+    // Drift clouds
+    for (const c of this.clouds) {
+      c.x += c.speed;
+      if (c.x > 460) c.x = -460;
+    }
 
-  skinColor(): string {
-    switch (this.companion?.skinCode) {
-      case 'golden-meadow': return '#F4C76A';
-      case 'aurora-spirit': return '#2DD4BF';
-      default: return '#10B981';
+    // Companion gentle walk
+    const target = this.waypoints[this.compTargetIdx];
+    const dx = target.x - this.compX;
+    const dy = target.y - this.compY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2.5) {
+      if (Math.floor(t / 2800) % this.waypoints.length === this.compTargetIdx) {
+        this.compTargetIdx = (this.compTargetIdx + 1) % this.waypoints.length;
+      }
+    } else {
+      this.compX += (dx / dist) * 0.45;
+      this.compY += (dy / dist) * 0.45;
+    }
+    if (this.compJump > 0) this.compJump *= 0.88;
+
+    // Fireflies
+    for (const f of this.fireflies) {
+      f.x += f.vx;
+      f.y += f.vy;
+      if (f.x > 330 || f.x < -330) f.vx *= -1;
+      if (f.y > 180 || f.y < -180) f.vy *= -1;
+    }
+
+    // XP burst particles
+    for (let i = this.burstParticles.length - 1; i >= 0; i--) {
+      const p = this.burstParticles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.04;
+      p.life = (p.life ?? 0) - 1;
+      p.alpha = Math.max(0, (p.life ?? 0) / 55);
+      if ((p.life ?? 0) <= 0) this.burstParticles.splice(i, 1);
     }
   }
 
-  onSelectRegion(code: string): void {
-    this.selectRegion.emit(code);
-    this.showInfoCard.set(true);
+  private render(t: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    // 1. Sky Gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, this.height);
+    if (this.timeOfDay === 'sunset') {
+      sky.addColorStop(0, '#2E1042');
+      sky.addColorStop(0.55, '#9A3412');
+      sky.addColorStop(1, '#062825');
+    } else if (this.timeOfDay === 'night') {
+      sky.addColorStop(0, '#040713');
+      sky.addColorStop(0.6, '#0B1D3A');
+      sky.addColorStop(1, '#062825');
+    } else {
+      sky.addColorStop(0, '#0C4A6E');
+      sky.addColorStop(0.55, '#0F766E');
+      sky.addColorStop(1, '#062825');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    // Stars at night
+    if (this.timeOfDay === 'night') {
+      for (const s of this.stars) {
+        const twinkle = 0.4 + 0.6 * Math.sin(t * 0.002 + s.phase);
+        ctx.fillStyle = `rgba(254, 249, 195, ${twinkle.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x * this.width, s.y * this.height, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Soft Sun/Sunset Halo
+      const sunGrad = ctx.createRadialGradient(this.width * 0.5, this.height * 0.22, 10, this.width * 0.5, this.height * 0.22, this.width * 0.45);
+      sunGrad.addColorStop(0, this.timeOfDay === 'sunset' ? 'rgba(251, 191, 36, 0.32)' : 'rgba(167, 243, 208, 0.24)');
+      sunGrad.addColorStop(1, 'rgba(6, 40, 37, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // World Camera Transform
+    const baseScale = Math.min(this.width / 760, this.height / 540);
+    const scale = Math.max(0.58, baseScale) * this.zoom;
+    const cx = this.width * 0.5 + this.panX;
+    const cy = this.height * 0.52 + this.panY;
+
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // 2. Drifting Clouds
+    for (const c of this.clouds) {
+      this.drawCloud(ctx, c.x, c.y, c.s);
+    }
+
+    // 3. Organic Floating Island + Layered Cliffs + Drop Shadow
+    this.drawOrganicIsland(ctx, t);
+
+    // 4. Satellite Future Island
+    this.drawSatelliteIsland(ctx, t);
+
+    // 5. Crystal Lake, River, Wooden Bridge & Waterfall
+    this.drawWaterAndBridge(ctx, t);
+
+    // 6. Cozy Rounded Trees
+    this.drawCozyTrees(ctx);
+
+    // 7. Landmarks & Zones (sorted by wy for proper 2.5D depth overlap)
+    this.hitBoxes = [];
+    const sortedZones = [...this.zoneCoords].sort((a, b) => a.wy - b.wy);
+    for (const z of sortedZones) {
+      const region = this.regions.find((r) => r.code === z.code);
+      if (!region) continue;
+      this.drawLandmark(ctx, region, z.wx, z.wy, t);
+      this.hitBoxes.push({
+        code: region.code,
+        sx: cx + z.wx * scale,
+        sy: cy + z.wy * scale,
+        r: 42 * scale
+      });
+    }
+
+    // 8. Live Walking Companion "น้องมรกต"
+    if (this.companion) {
+      const bob = this.reducedMotion ? 0 : Math.sin(t * 0.005) * 2.5;
+      const jumpY = -this.compJump * 18;
+      this.drawCompanion(ctx, this.compX, this.compY + bob + jumpY);
+      this.compScreenPos = { sx: cx + this.compX * scale, sy: cy + this.compY * scale };
+    }
+
+    // 9. Fireflies & Sparkle Burst
+    if (this.timeOfDay !== 'day') {
+      for (const f of this.fireflies) {
+        const pulse = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.003 + f.x));
+        ctx.fillStyle = f.color;
+        ctx.globalAlpha = f.alpha * pulse;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    for (const p of this.burstParticles) {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.alpha;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
   }
 
-  onTapCompanion(): void {
-    this.companionJumping.set(true);
-    if (this.jumpTimer) clearTimeout(this.jumpTimer);
-    this.jumpTimer = setTimeout(() => this.companionJumping.set(false), 600);
+  private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(248, 250, 252, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 44, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(24, -8, 28, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(-22, -5, 24, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
-    const greetings = [
-      `สวัสดี! เกาะมรกตสดใสมากเลย`,
-      `อย่าลืมเช็กภารกิจรับ XP นะ!`,
-      `วินัยการออมสร้างโลกของเรา 🌿`
+  private drawOrganicIsland(ctx: CanvasRenderingContext2D, t: number): void {
+    // Ambient shadow under floating island
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, 235, 240, 45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sculpted rocky cliff underside (organic rounded tapered hull)
+    const cliffGrad = ctx.createLinearGradient(0, 20, 0, 215);
+    cliffGrad.addColorStop(0, '#334155');
+    cliffGrad.addColorStop(0.55, '#1E293B');
+    cliffGrad.addColorStop(1, '#090D16');
+    ctx.fillStyle = cliffGrad;
+    ctx.beginPath();
+    ctx.moveTo(-290, 10);
+    ctx.bezierCurveTo(-270, 120, -140, 205, 0, 215);
+    ctx.bezierCurveTo(150, 205, 270, 120, 290, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Faceted rock highlights
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.35)';
+    ctx.beginPath();
+    ctx.moveTo(-210, 40);
+    ctx.lineTo(-90, 175);
+    ctx.lineTo(-20, 195);
+    ctx.lineTo(-100, 45);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm soil rim
+    ctx.fillStyle = '#7C4D2B';
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 294, 148, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lush organic grass plateau
+    const grassGrad = ctx.createRadialGradient(-60, -40, 30, 0, 0, 310);
+    if (this.timeOfDay === 'night') {
+      grassGrad.addColorStop(0, '#115E59');
+      grassGrad.addColorStop(0.65, '#0D4A42');
+      grassGrad.addColorStop(1, '#062825');
+    } else if (this.timeOfDay === 'sunset') {
+      grassGrad.addColorStop(0, '#34D399');
+      grassGrad.addColorStop(0.7, '#059669');
+      grassGrad.addColorStop(1, '#064E3B');
+    } else {
+      grassGrad.addColorStop(0, '#6EE7B7');
+      grassGrad.addColorStop(0.55, '#10B981');
+      grassGrad.addColorStop(1, '#047857');
+    }
+    ctx.fillStyle = grassGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 292, 144, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(167, 243, 208, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Soft elevated meadow mound in upper-center
+    ctx.fillStyle = this.timeOfDay === 'night' ? 'rgba(20, 184, 166, 0.14)' : 'rgba(167, 243, 208, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(0, -45, 165, 72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Curved stone stepping path
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.72)';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([4, 14]);
+    ctx.beginPath();
+    ctx.moveTo(-185, 20);
+    ctx.quadraticCurveTo(-70, 65, 5, 55);
+    ctx.quadraticCurveTo(95, 50, 155, -35);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    void t;
+  }
+
+  private drawSatelliteIsland(ctx: CanvasRenderingContext2D, t: number): void {
+    const bob = this.reducedMotion ? 0 : Math.sin(t * 0.0025) * 4;
+    ctx.save();
+    ctx.translate(265, -165 + bob);
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(-54, 6);
+    ctx.quadraticCurveTo(0, 56, 54, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#0F766E';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 56, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(244, 199, 106, 0.65)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawWaterAndBridge(ctx: CanvasRenderingContext2D, t: number): void {
+    // Crystal Lake
+    const waterGrad = ctx.createLinearGradient(-45, 30, 55, 85);
+    waterGrad.addColorStop(0, '#7DD3FC');
+    waterGrad.addColorStop(1, '#0284C7');
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.ellipse(5, 55, 72, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Animated ripple
+    const rip = this.reducedMotion ? 0 : (Math.sin(t * 0.003) + 1) * 4;
+    ctx.strokeStyle = 'rgba(240, 249, 255, 0.55)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(5, 55, 38 + rip, 16 + rip * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stream & Waterfall off cliff
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(-10, 82, 24, 128);
+    ctx.fillStyle = 'rgba(240, 249, 255, 0.75)';
+    const flow = this.reducedMotion ? 0 : (t * 0.06) % 24;
+    for (let y = 90 + flow; y < 200; y += 24) {
+      ctx.fillRect(-5, y, 4, 10);
+      ctx.fillRect(4, y + 8, 4, 9);
+    }
+
+    // Wooden Bridge
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.roundRect(-24, 108, 52, 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  private drawCozyTrees(ctx: CanvasRenderingContext2D): void {
+    const trees = [
+      { x: -235, y: -15, s: 1 },
+      { x: -155, y: -65, s: 0.9 },
+      { x: 215, y: -5, s: 1.05 },
+      { x: -65, y: 110, s: 0.85 },
+      { x: 95, y: 95, s: 0.9 }
     ];
-    const msg = greetings[Math.floor(Math.random() * greetings.length)];
-    this.speechText.set(msg);
-    if (this.speechTimer) clearTimeout(this.speechTimer);
-    this.speechTimer = setTimeout(() => this.speechText.set(null), 3200);
+    for (const tr of trees) {
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.scale(tr.s, tr.s);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(-3, 0, 6, 12);
+      ctx.fillStyle = '#047857';
+      ctx.beginPath();
+      ctx.arc(0, -10, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.arc(-4, -14, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawLandmark(ctx: CanvasRenderingContext2D, region: WorldRegion, x: number, y: number, t: number): void {
+    const selected = this.selectedCode === region.code;
+    const stage = region.landmarks?.[0]?.stage ?? 1;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    if (selected) {
+      ctx.fillStyle = 'rgba(244, 199, 106, 0.22)';
+      ctx.strokeStyle = '#F4C76A';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 40, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 28, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    switch (region.code) {
+      case 'emerald-village': {
+        // Cozy Pitched-Roof Cottage
+        ctx.fillStyle = '#FEF3C7';
+        ctx.fillRect(-20, -14, 40, 24);
+        ctx.fillStyle = '#047857';
+        ctx.beginPath();
+        ctx.moveTo(-25, -14);
+        ctx.lineTo(0, -34);
+        ctx.lineTo(25, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(-5, -2, 10, 12);
+        ctx.fillStyle = this.timeOfDay === 'day' ? '#38BDF8' : '#FBBF24';
+        ctx.fillRect(8, -8, 8, 7);
+        break;
+      }
+      case 'savings-forest': {
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(-6, -10, 12, 22);
+        ctx.fillStyle = '#065F46';
+        ctx.beginPath();
+        ctx.arc(0, -22, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#34D399';
+        ctx.beginPath();
+        ctx.arc(-8, -24, 13, 0, Math.PI * 2);
+        ctx.fill();
+        if (stage >= 2) {
+          ctx.fillStyle = '#F4C76A';
+          ctx.beginPath();
+          ctx.arc(8, -18, 3.5, 0, Math.PI * 2);
+          ctx.arc(-4, -14, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'crystal-lake': {
+        const floatC = this.reducedMotion ? 0 : Math.sin(t * 0.004) * 3;
+        ctx.fillStyle = '#67E8F9';
+        ctx.beginPath();
+        ctx.moveTo(0, -30 + floatC);
+        ctx.lineTo(12, -10 + floatC);
+        ctx.lineTo(0, 6 + floatC);
+        ctx.lineTo(-12, -10 + floatC);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ECFEFF';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        break;
+      }
+      case 'achievement-mountain': {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-30, 12);
+        ctx.lineTo(0, -36);
+        ctx.lineTo(30, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-10, -20);
+        ctx.lineTo(0, -36);
+        ctx.lineTo(10, -20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = region.isUnlocked ? '#F4C76A' : '#64748B';
+        ctx.beginPath();
+        ctx.arc(0, -40, 6, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'dream-district': {
+        ctx.fillStyle = '#FFF9ED';
+        ctx.fillRect(-12, -22, 24, 32);
+        ctx.fillStyle = '#6366F1';
+        ctx.beginPath();
+        ctx.moveTo(-15, -22);
+        ctx.lineTo(0, -36);
+        ctx.lineTo(15, -22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.save();
+        ctx.translate(0, -14);
+        ctx.rotate(this.reducedMotion ? 0.3 : t * 0.0012);
+        ctx.strokeStyle = '#F4C76A';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-20, 0);
+        ctx.lineTo(20, 0);
+        ctx.moveTo(0, -20);
+        ctx.lineTo(0, 20);
+        ctx.stroke();
+        ctx.restore();
+        break;
+      }
+      case 'adventure-harbor': {
+        ctx.fillStyle = '#92400E';
+        ctx.fillRect(-22, 4, 44, 8);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-10, -2);
+        ctx.lineTo(14, -2);
+        ctx.lineTo(9, 6);
+        ctx.lineTo(-6, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2DD4BF';
+        ctx.beginPath();
+        ctx.moveTo(1, -2);
+        ctx.lineTo(1, -24);
+        ctx.lineTo(14, -8);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'collectors-garden': {
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.38)';
+        ctx.strokeStyle = '#6EE7B7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 8, 22, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#F472B6';
+        ctx.beginPath();
+        ctx.arc(-6, 3, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F4C76A';
+        ctx.beginPath();
+        ctx.arc(6, 4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      default: {
+        ctx.fillStyle = '#F4C76A';
+        ctx.fillRect(-14, -18, 28, 26);
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.moveTo(-17, -18);
+        ctx.lineTo(0, -34);
+        ctx.lineTo(17, -18);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+    }
+
+    // Compact Capsule / Wooden Name Pill
+    ctx.fillStyle = selected ? '#10B981' : 'rgba(2, 6, 23, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(-48, 18, 96, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = selected ? '#ECFDF5' : 'rgba(16, 185, 129, 0.38)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = selected ? '#062825' : '#ECFDF5';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = region.isUnlocked ? region.nameTh : `🔒 ${region.nameTh}`;
+    ctx.fillText(label.slice(0, 14), 0, 27);
+
+    ctx.restore();
+  }
+
+  private drawCompanion(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const skin =
+      this.companion?.skinCode === 'golden-meadow'
+        ? '#F4C76A'
+        : this.companion?.skinCode === 'aurora-spirit'
+          ? '#2DD4BF'
+          : '#10B981';
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 13, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ears
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.moveTo(-11, -12);
+    ctx.lineTo(-7, -26);
+    ctx.lineTo(-1, -16);
+    ctx.moveTo(11, -12);
+    ctx.lineTo(7, -26);
+    ctx.lineTo(1, -16);
+    ctx.fill();
+
+    // Body & Head
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 11, 9, 0, 0, Math.PI * 2);
+    ctx.arc(0, -9, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFF9ED';
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 7.5, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Scarf
+    if (this.companion?.accessoryCode === 'explorer-scarf') {
+      ctx.fillStyle = '#F4C76A';
+      ctx.fillRect(-9, -1, 18, 4);
+    }
+
+    // Eyes
+    ctx.fillStyle = '#062825';
+    ctx.beginPath();
+    ctx.arc(-4, -9.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(4, -9.5, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Speech Bubble
+    if (this.speechText && Date.now() < this.speechUntil) {
+      ctx.fillStyle = '#FFF9ED';
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-72, -56, 144, 24, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#062825';
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.speechText, 0, -44);
+    }
+
+    ctx.restore();
   }
 
   zoomIn(): void {
-    this.zoom.update((z) => Math.min(1.65, Number((z + 0.15).toFixed(2))));
+    this.zoom = Math.min(1.65, Number((this.zoom + 0.15).toFixed(2)));
   }
 
   zoomOut(): void {
-    this.zoom.update((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))));
+    this.zoom = Math.max(0.75, Number((this.zoom - 0.15).toFixed(2)));
   }
 
   resetView(): void {
-    this.zoom.set(1);
-    this.panX.set(0);
-    this.panY.set(0);
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
   }
 
   onWheel(ev: WheelEvent): void {
@@ -569,21 +913,51 @@ export class WorldIslandComponent implements OnInit, OnDestroy {
 
   onPointerDown(ev: PointerEvent): void {
     this.dragging = true;
+    this.movedDist = 0;
     this.startX = ev.clientX;
     this.startY = ev.clientY;
-    this.basePanX = this.panX();
-    this.basePanY = this.panY();
+    this.basePanX = this.panX;
+    this.basePanY = this.panY;
   }
 
   onPointerMove(ev: PointerEvent): void {
     if (!this.dragging) return;
     const dx = ev.clientX - this.startX;
     const dy = ev.clientY - this.startY;
-    this.panX.set(Math.max(-180, Math.min(180, this.basePanX + dx)));
-    this.panY.set(Math.max(-120, Math.min(120, this.basePanY + dy)));
+    this.movedDist = Math.hypot(dx, dy);
+    this.panX = Math.max(-180, Math.min(180, this.basePanX + dx));
+    this.panY = Math.max(-120, Math.min(120, this.basePanY + dy));
   }
 
-  onPointerUp(): void {
+  onPointerCancel(): void {
     this.dragging = false;
+  }
+
+  onPointerUp(ev: PointerEvent): void {
+    this.dragging = false;
+    if (this.movedDist > 8) return;
+
+    const rect = this.canvasRef.nativeElement.getBoundingClientRect();
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+
+    // Check companion tap first
+    if (Math.hypot(px - this.compScreenPos.sx, py - this.compScreenPos.sy) < 34) {
+      this.compJump = 1;
+      const lines = ['สวัสดี! เกาะมรกตสดใสมาก 🌿', 'ไปเช็กภารกิจรับ XP กัน!', 'การออมสร้างโลกของเรา ✨'];
+      this.speechText = lines[Math.floor(Math.random() * lines.length)];
+      this.speechUntil = Date.now() + 3000;
+      return;
+    }
+
+    // Check zone landmarks
+    for (let i = this.hitBoxes.length - 1; i >= 0; i--) {
+      const hb = this.hitBoxes[i];
+      if (Math.hypot(px - hb.sx, py - hb.sy) <= hb.r) {
+        this.selectRegion.emit(hb.code);
+        this.showInfoCard.set(true);
+        return;
+      }
+    }
   }
 }

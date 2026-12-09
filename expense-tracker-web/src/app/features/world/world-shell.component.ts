@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { WorldStateService } from './services/world-state.service';
@@ -37,6 +37,9 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           [selectedRegion]="world.selectedRegion()"
           [companion]="s.companion"
           [timeOfDay]="world.timeOfDay()"
+          [weather]="world.weather()"
+          [quality]="world.quality()"
+          [photoMode]="world.photoMode()"
           [embedded]="embedded"
           [burstTrigger]="world.xpPopup()?.id ?? 0"
           (selectRegion)="world.selectRegion($event)"
@@ -55,6 +58,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
       }
 
+      @if (!world.photoMode()) {
       <!-- UNIFIED TOP HUD BAR (pointer-events: none wrapper; auto only on interactive pills/buttons) -->
       <div class="hud-top-bar" [class.embedded]="embedded">
         <div class="hud-left-col">
@@ -74,7 +78,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
             </div>
             <div class="hud-meta">
               <div class="hud-meta-top">
-                <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-9</span></span>
+                <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-10</span></span>
                 @if (world.state(); as s) {
                   <span class="hud-xp-count">💎 {{ s.profile.totalXp }}</span>
                 }
@@ -108,6 +112,16 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
             <span>{{ timeIcon() }}</span>
             <span class="hud-btn-text">{{ timeLabel() }}</span>
           </button>
+          <button type="button" (click)="sfx.playTap(); world.cycleWeather()" [attr.aria-label]="'สลับสภาพอากาศ: ' + weatherLabel()" class="hud-btn">
+            <span>{{ weatherIcon() }}</span>
+            <span class="hud-btn-text">{{ weatherLabel() }}</span>
+          </button>
+          <button type="button" (click)="sfx.playTap(); world.cycleQuality()" [attr.aria-label]="'ปรับคุณภาพกราฟิก: ' + world.quality()" class="hud-btn">
+            <span>⚙️</span>
+          </button>
+          <button type="button" (click)="sfx.playTap(); world.photoMode.set(true)" aria-label="โหมดถ่ายภาพ" class="hud-btn">
+            <span>📷</span>
+          </button>
           <button
             type="button"
             (click)="world.showMiniMap.set(!world.showMiniMap())"
@@ -119,6 +133,12 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           </button>
         </div>
       </div>
+      } @else {
+        <div class="photo-bar">
+          <button type="button" (click)="capturePhoto()" class="photo-snap-btn">📷 บันทึกภาพเกาะ</button>
+          <button type="button" (click)="world.photoMode.set(false)" class="photo-exit-btn">✕ ออก</button>
+        </div>
+      }
 
       <!-- MINI-MAP DRAWER -->
       @if (world.showMiniMap() && world.state(); as s) {
@@ -151,7 +171,8 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         <div class="world-toast" [class.embedded]="embedded">{{ toastMsg }}</div>
       }
 
-      <!-- FLOATING GAME DOCK (Lifted above main app Bottom Nav when embedded) -->
+      <!-- FLOATING GAME DOCK -->
+      @if (!world.photoMode()) {
       <nav class="world-dock" [class.embedded]="embedded" aria-label="เมนูด็อกเกม Spendly World">
         @for (item of dockItems; track item.key) {
           <button
@@ -170,6 +191,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           </button>
         }
       </nav>
+      }
 
       <!-- GAME MODAL / BOTTOM SHEET -->
       @if (world.activeModal(); as modalKey) {
@@ -258,9 +280,13 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .game-modal-title-row{display:flex;align-items:center;gap:8px}.game-modal-title-row h2{margin:0;font-size:15px;font-weight:800;color:#fff}
     .game-modal-close{width:30px;height:30px;font-size:13px}
     .game-modal-body{flex:1;overflow-y:auto;padding:14px 16px}
+    .photo-bar{position:absolute;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:40;display:flex;gap:8px;padding:6px;border-radius:999px;background:rgba(11,17,32,.86);border:1px solid rgba(16,185,129,.45);backdrop-filter:blur(10px)}
+    .photo-snap-btn{padding:8px 14px;border-radius:999px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
+    .photo-exit-btn{padding:8px 12px;border-radius:999px;border:1px solid #334155;background:#0F172A;color:#E2E8F0;font-size:12px;font-weight:700;cursor:pointer}
   `]
 })
 export class WorldShellComponent implements OnInit, OnDestroy {
+  @ViewChild(WorldIslandComponent) islandRef?: WorldIslandComponent;
   @Input() embedded = false;
   @Output() exitWorld = new EventEmitter<void>();
   readonly world = inject(WorldStateService);
@@ -324,5 +350,29 @@ export class WorldShellComponent implements OnInit, OnDestroy {
       case 'night': return 'กลางคืน';
       default: return 'กลางวัน';
     }
+  }
+
+  weatherIcon(): string {
+    switch (this.world.weather()) {
+      case 'rain': return '🌧️';
+      case 'wind': return '🍃';
+      case 'snow': return '❄️';
+      default: return '🌤️';
+    }
+  }
+
+  weatherLabel(): string {
+    switch (this.world.weather()) {
+      case 'rain': return 'ฝนปรอย';
+      case 'wind': return 'ลมโชย';
+      case 'snow': return 'หิมะตก';
+      default: return 'แจ่มใส';
+    }
+  }
+
+  capturePhoto(): void {
+    this.sfx.playCardOpen();
+    const ok = this.islandRef?.captureScreenshot();
+    this.world.showToast(ok ? 'บันทึกภาพ Spendly World แล้ว 📸' : 'ไม่สามารถบันทึกภาพได้ในขณะนี้');
   }
 }

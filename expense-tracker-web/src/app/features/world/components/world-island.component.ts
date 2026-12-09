@@ -73,14 +73,16 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
       }
 
       <!-- Camera Zoom / Reset Controls -->
-      <div class="zoom-rack" (pointerdown)="$event.stopPropagation()">
-        <button type="button" (click)="zoomIn()" aria-label="ซูมเข้า" class="zoom-btn">+</button>
-        <button type="button" (click)="zoomOut()" aria-label="ซูมออก" class="zoom-btn">−</button>
-        <button type="button" (click)="resetCamera()" aria-label="รีเซ็ตมุมกล้อง" class="zoom-btn zoom-reset">1:1</button>
-      </div>
+      @if (!photoMode) {
+        <div class="zoom-rack" (pointerdown)="$event.stopPropagation()">
+          <button type="button" (click)="zoomIn()" aria-label="ซูมเข้า" class="zoom-btn">+</button>
+          <button type="button" (click)="zoomOut()" aria-label="ซูมออก" class="zoom-btn">−</button>
+          <button type="button" (click)="resetCamera()" aria-label="รีเซ็ตมุมกล้อง" class="zoom-btn zoom-reset">1:1</button>
+        </div>
+      }
 
       <!-- Zone Detail Bottom Sheet / Game Card -->
-      @if (!inHouse() && showInfoCard() && selectedRegion; as region) {
+      @if (!photoMode && !inHouse() && showInfoCard() && selectedRegion; as region) {
         <div class="zone-popup-card" [class.embedded]="embedded" (pointerdown)="$event.stopPropagation()">
           <div class="zone-popup-head">
             <div style="min-width:0;flex:1;">
@@ -117,6 +119,16 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
             @if (region.code === 'emerald-village') {
               <button type="button" (click)="enterHouse()" class="mini-action-btn gold">
                 🏠 เข้าบ้าน
+              </button>
+            }
+            @if (region.code === 'crystal-lake') {
+              <button type="button" (click)="playMiniActivity('fish')" class="mini-action-btn gold">
+                🎣 ตกปลาพักผ่อน
+              </button>
+            }
+            @if (region.code === 'collectors-garden') {
+              <button type="button" (click)="playMiniActivity('garden')" class="mini-action-btn gold">
+                🌱 รดน้ำดอกไม้
               </button>
             }
             @for (item of zoneDiscoverables(region.code); track item.code) {
@@ -187,6 +199,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() selectedRegion: WorldRegion | null = null;
   @Input() companion: WorldCompanion | null = null;
   @Input() timeOfDay: 'day' | 'sunset' | 'night' = 'day';
+  @Input() weather: 'clear' | 'rain' | 'wind' | 'snow' = 'clear';
+  @Input() quality: 'low' | 'medium' | 'high' = 'medium';
+  @Input() photoMode = false;
   @Input() embedded = false;
   @Input() burstTrigger = 0;
   @Output() selectRegion = new EventEmitter<string>();
@@ -225,6 +240,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private crystalLight: THREE.PointLight | null = null;
   private villageLight: THREE.PointLight | null = null;
   private fireflyPoints: THREE.Points | null = null;
+  private starPoints: THREE.Points | null = null;
+  private celestialBody: THREE.Mesh | null = null;
+  private celestialMat: THREE.MeshBasicMaterial | null = null;
+  private weatherPoints: THREE.Points | null = null;
+  private weatherMat: THREE.PointsMaterial | null = null;
+  private explorerNpc: THREE.Group | null = null;
+  private readonly npcGroups: THREE.Group[] = [];
   private skyFog: THREE.FogExp2 | null = null;
   private windmillBlades: THREE.Group | null = null;
   private crystalGroup: THREE.Group | null = null;
@@ -301,6 +323,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['timeOfDay']) this.applyTimeOfDayLighting();
+    if (changes['weather']) this.applyWeather();
+    if (changes['quality']) this.applyQuality();
     if (changes['companion']) this.updateCompanionAppearance();
     if (changes['collectibles'] && !this.inHouse()) this.rebuildOrbs();
     if (changes['selectedCode'] && !changes['selectedCode'].firstChange && !this.inHouse()) {
@@ -403,6 +427,39 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  playMiniActivity(kind: 'fish' | 'garden'): void {
+    this.sfx.playXpReward();
+    this.compJump = 1;
+    this.triggerBurst();
+    if (kind === 'fish') {
+      this.walkTarget.set(0.2, 0.34, 4.6);
+      this.isWalking = true;
+      this.arrivalMsg = 'จับปลาทองมรกตได้ 1 ตัว! 🐟';
+      this.showSpeech('กำลังหย่อนเบ็ดที่ทะเลสาบคริสตัล... 🎣');
+    } else {
+      this.walkTarget.set(-3.5, 0.33, 12.2);
+      this.isWalking = true;
+      this.arrivalMsg = 'ดอกไม้บานสะพรั่งหอมฟุ้งเลย! 🌸';
+      this.showSpeech('กำลังรดน้ำต้นไม้ในสวนสะสม... 🌱');
+    }
+  }
+
+  captureScreenshot(): boolean {
+    const canvas = this.canvasRef?.nativeElement;
+    if (!canvas || !this.renderer || !this.scene || !this.camera) return false;
+    try {
+      this.renderer.render(this.scene, this.camera);
+      const dataUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `spendly-world-${Date.now()}.png`;
+      a.click();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   zoomIn(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
@@ -454,6 +511,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     let obj: THREE.Object3D | null = hits[0].object;
     while (obj) {
+      if (obj.userData['npcSpeech']) {
+        const speech = String(obj.userData['npcSpeech']);
+        this.ngZone.run(() => {
+          this.sfx.playTap();
+          this.compJump = 1;
+          this.showSpeech(speech);
+        });
+        return;
+      }
       if (obj.userData['isCompanion']) {
         this.sfx.playTap();
         this.compJump = 1;
@@ -595,10 +661,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
       this.buildIsland(scene);
       this.buildClouds(scene);
+      this.buildSkyBodies(scene);
+      this.buildWeather(scene);
+      this.buildNpcs(scene);
       this.buildAmbientLife(scene);
       this.buildCompanion(scene);
       this.rebuildOrbs();
       this.applyTimeOfDayLighting();
+      this.applyWeather();
+      this.applyQuality();
 
       if (typeof ResizeObserver !== 'undefined') {
         this.resizeObs = new ResizeObserver(() => {
@@ -1422,6 +1493,120 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.interactiveMeshes.push(sat);
   }
 
+  private buildSkyBodies(scene: THREE.Scene): void {
+    const celMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const cel = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 14), celMat);
+    cel.position.set(-28, 32, -45);
+    scene.add(cel);
+    this.celestialBody = cel;
+    this.celestialMat = celMat;
+
+    const starCount = 90;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const ang = (i / starCount) * Math.PI * 2 + (i % 7) * 0.4;
+      const rad = 45 + (i % 6) * 14;
+      starPos[i * 3] = Math.cos(ang) * rad;
+      starPos[i * 3 + 1] = 18 + (i % 8) * 4.5;
+      starPos[i * 3 + 2] = Math.sin(ang) * rad;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.45, transparent: true, opacity: 0.9 });
+    const stars = new THREE.Points(starGeo, starMat);
+    stars.visible = false;
+    scene.add(stars);
+    this.starPoints = stars;
+  }
+
+  private buildWeather(scene: THREE.Scene): void {
+    const count = 120;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = ((i * 19) % 44) - 22;
+      pos[i * 3 + 1] = ((i * 13) % 18) + 1;
+      pos[i * 3 + 2] = ((i * 23) % 44) - 22;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.24, transparent: true, opacity: 0.78 });
+    const pts = new THREE.Points(geo, mat);
+    pts.visible = false;
+    scene.add(pts);
+    this.weatherPoints = pts;
+    this.weatherMat = mat;
+  }
+
+  private applyWeather(): void {
+    if (!this.weatherPoints || !this.weatherMat) return;
+    if (this.weather === 'rain') {
+      this.weatherMat.color.setHex(0xbae6fd);
+      this.weatherMat.size = 0.24;
+      this.weatherPoints.visible = this.quality !== 'low';
+    } else if (this.weather === 'snow') {
+      this.weatherMat.color.setHex(0xffffff);
+      this.weatherMat.size = 0.34;
+      this.weatherPoints.visible = this.quality !== 'low';
+    } else {
+      this.weatherPoints.visible = false;
+    }
+  }
+
+  private applyQuality(): void {
+    if (!this.renderer) return;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    if (this.quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+    } else if (this.quality === 'high') {
+      this.renderer.setPixelRatio(Math.min(dpr, 2));
+      this.renderer.shadowMap.enabled = true;
+    } else {
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5));
+      this.renderer.shadowMap.enabled = true;
+    }
+    this.applyWeather();
+  }
+
+  private buildNpcs(scene: THREE.Scene): void {
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.7 });
+    const makeNpc = (
+      x: number,
+      y: number,
+      z: number,
+      shirtColor: number,
+      hatColor: number,
+      speech: string
+    ) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      g.userData['npcSpeech'] = speech;
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.22, 0.38, 6, 10),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 })
+      );
+      body.position.y = 0.42;
+      body.castShadow = true;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), skinMat);
+      head.position.y = 0.92;
+      const hat = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 0.22, 12),
+        new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.75 })
+      );
+      hat.position.y = 1.14;
+      g.add(body, head, hat);
+      scene.add(g);
+      this.npcGroups.push(g);
+      this.interactiveMeshes.push(g);
+      return g;
+    };
+
+    makeNpc(-0.8, 0.34, 4.8, 0x0ea5e9, 0xfbbf24, 'ลุงประมง: วันนี้น้ำใส ปลาชุมน่าดูเลยนะ! 🎣');
+    makeNpc(-3.2, 0.33, 12.2, 0xf472b6, 0xfde047, 'น้องดอกไม้: ดอกไม้ในสวนกำลังบานรับแสงแดดเลย 🌸');
+    makeNpc(-7.6, 0.33, 8.8, 0xf97316, 0x94a3b8, 'ช่างไม้: ออมเงินเก่งขึ้น หมู่บ้านเราก็ยิ่งสวยขึ้นนะ 🔨');
+    this.explorerNpc = makeNpc(-6.0, 0.33, 11.8, 0x10b981, 0x047857, 'นักสำรวจ: เดินชมสะพานไม้และท่าเรือกันเถอะ! 🧭');
+  }
+
   private buildAmbientLife(scene: THREE.Scene): void {
     // 1. Night Fireflies around trees & Crystal Lake
     const count = 28;
@@ -1594,6 +1779,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.villageLight) this.villageLight.intensity = 0.85;
       if (this.crystalLight) this.crystalLight.intensity = 0.9;
       if (this.fireflyPoints) this.fireflyPoints.visible = true;
+      if (this.starPoints) this.starPoints.visible = false;
+      if (this.celestialMat) this.celestialMat.color.setHex(0xfb923c);
+      if (this.celestialBody) this.celestialBody.position.set(-28, 14, -45);
       for (const bf of this.butterflies) bf.visible = true;
       if (this.skyFog) this.skyFog.color.setHex(0xfb7185);
     } else if (this.timeOfDay === 'night') {
@@ -1604,6 +1792,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.villageLight) this.villageLight.intensity = 1.6;
       if (this.crystalLight) this.crystalLight.intensity = 1.75;
       if (this.fireflyPoints) this.fireflyPoints.visible = true;
+      if (this.starPoints) this.starPoints.visible = true;
+      if (this.celestialMat) this.celestialMat.color.setHex(0xfef9c3);
+      if (this.celestialBody) this.celestialBody.position.set(22, 34, -45);
       for (const bf of this.butterflies) bf.visible = false;
       if (this.skyFog) this.skyFog.color.setHex(0x0f172a);
     } else {
@@ -1614,6 +1805,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.villageLight) this.villageLight.intensity = 0;
       if (this.crystalLight) this.crystalLight.intensity = 0.35;
       if (this.fireflyPoints) this.fireflyPoints.visible = false;
+      if (this.starPoints) this.starPoints.visible = false;
+      if (this.celestialMat) this.celestialMat.color.setHex(0xfef08a);
+      if (this.celestialBody) this.celestialBody.position.set(-28, 32, -45);
       for (const bf of this.butterflies) bf.visible = true;
       if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
     }
@@ -1689,10 +1883,34 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
+    const cloudSpeed = this.weather === 'wind' ? 2.2 : 1.0;
     for (let i = 0; i < this.cloudGroups.length; i++) {
       const cg = this.cloudGroups[i];
-      cg.position.x += 0.008 * (i + 1);
+      cg.position.x += 0.008 * cloudSpeed * (i + 1);
       if (cg.position.x > 36) cg.position.x = -36;
+    }
+    if (this.weatherPoints && this.weatherPoints.visible) {
+      const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const fallSpeed = this.weather === 'rain' ? 0.28 : 0.06;
+      for (let i = 0; i < attr.count; i++) {
+        let py = attr.getY(i) - fallSpeed;
+        if (py < 0.2) py = 18;
+        attr.setY(i, py);
+      }
+      attr.needsUpdate = true;
+    }
+    for (let i = 0; i < this.npcGroups.length; i++) {
+      const npc = this.npcGroups[i];
+      if (npc !== this.explorerNpc) {
+        npc.position.y = 0.33 + Math.abs(Math.sin(sec * 2.4 + i)) * 0.06;
+      }
+    }
+    if (this.explorerNpc) {
+      const t = (Math.sin(sec * 0.35) + 1) * 0.5;
+      const ex = THREE.MathUtils.lerp(-8.2, 2.0, t);
+      const ez = THREE.MathUtils.lerp(11.6, 9.2, t);
+      this.explorerNpc.position.set(ex, 0.33 + Math.abs(Math.sin(sec * 7)) * 0.08, ez);
+      this.explorerNpc.rotation.y = Math.cos(sec * 0.35) >= 0 ? Math.PI * 0.45 : -Math.PI * 0.55;
     }
 
     if (this.isWalking) {
@@ -1807,12 +2025,19 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.textures.length = 0;
     this.smokePuffs.length = 0;
     this.butterflies.length = 0;
+    this.npcGroups.length = 0;
+    this.explorerNpc = null;
     this.harborBoat = null;
     this.foamRing = null;
     this.foamMat = null;
     this.crystalLight = null;
     this.villageLight = null;
     this.fireflyPoints = null;
+    this.starPoints = null;
+    this.celestialBody = null;
+    this.celestialMat = null;
+    this.weatherPoints = null;
+    this.weatherMat = null;
     this.renderer?.dispose();
     this.renderer = null;
     this.scene = null;

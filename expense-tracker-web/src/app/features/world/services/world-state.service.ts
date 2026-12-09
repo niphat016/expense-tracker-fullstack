@@ -24,6 +24,11 @@ export class WorldStateService {
   readonly activeModal = signal<Exclude<WorldTab, 'overview' | 'island'> | null>(null);
   readonly showMiniMap = signal<boolean>(false);
   readonly timeOfDay = signal<'day' | 'sunset' | 'night'>('day');
+  readonly weather = signal<'clear' | 'rain' | 'wind' | 'snow'>('clear');
+  readonly quality = signal<'low' | 'medium' | 'high'>(
+    (typeof localStorage !== 'undefined' && (localStorage.getItem('spendly_world_quality') as 'low' | 'medium' | 'high')) || 'medium'
+  );
+  readonly photoMode = signal<boolean>(false);
   readonly xpPopup = signal<{ id: number; amount: number; label: string } | null>(null);
   readonly selectedRegionCode = signal<string>('emerald-village');
 
@@ -168,5 +173,22 @@ export class WorldStateService {
   cycleTimeOfDay(): void {
     const cur = this.timeOfDay();
     this.timeOfDay.set(cur === 'day' ? 'sunset' : cur === 'sunset' ? 'night' : 'day');
+  }
+
+  cycleWeather(): void {
+    const order: ('clear' | 'rain' | 'wind' | 'snow')[] = ['clear', 'rain', 'wind', 'snow'];
+    const next = order[(order.indexOf(this.weather()) + 1) % order.length];
+    this.weather.set(next);
+  }
+
+  cycleQuality(): void {
+    const order: ('low' | 'medium' | 'high')[] = ['low', 'medium', 'high'];
+    const next = order[(order.indexOf(this.quality()) + 1) % order.length];
+    this.quality.set(next);
+    try {
+      localStorage.setItem('spendly_world_quality', next);
+    } catch {}
+    const label = next === 'low' ? 'ประหยัดแบต' : next === 'high' ? 'ความละเอียดสูง' : 'สมดุล';
+    this.showToast(`ปรับคุณภาพกราฟิก: ${label}`);
   }
 }

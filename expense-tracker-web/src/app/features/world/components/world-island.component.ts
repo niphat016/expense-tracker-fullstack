@@ -21,6 +21,11 @@ import {
 } from '@angular/core';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { WorldCollectible, WorldCompanion, WorldQuest, WorldRegion } from '../models/world.models';
 import { WorldSfxService } from '../services/world-sfx.service';
 
@@ -93,7 +98,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
           class="gfx-debug-btn"
           (pointerdown)="$event.stopPropagation()"
           (click)="toggleRenderPreset()">
-          {{ useNewLighting() ? '✨ กราฟิกใหม่' : '🕰️ กราฟิกเดิม' }} • {{ fpsDisplay() }} FPS
+          {{ useNewLighting() ? '✨ กราฟิกใหม่' : '🕰️ กราฟิกเดิม' }} • T{{ autoTier() }} • {{ fpsDisplay() }} FPS • {{ drawCalls() }} DC
         </button>
       }
 
@@ -272,8 +277,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly isDev = isDevMode();
   readonly useNewLighting = signal(true);
   readonly fpsDisplay = signal(60);
+  readonly autoTier = signal(4);
+  readonly drawCalls = signal(0);
   private fpsFrames = 0;
   private fpsLastMs = 0;
+  private lowFpsStreak = 0;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private bloomEnabled = true;
+  private readonly windUniform = { value: 0 };
+  private fountainSparkles: THREE.Points | null = null;
+  private driftingLeaves: THREE.Points | null = null;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -807,6 +821,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.buildDailyGems(scene);
       this.buildCompanion(scene);
       this.rebuildOrbs();
+      this.setupPostProcessing(renderer, scene, camera, w, h);
+      this.initAutoQuality();
       this.applyTimeOfDayLighting();
       this.applyWeather();
       this.applyQuality();
@@ -1332,6 +1348,18 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     const puffGeo = new THREE.SphereGeometry(0.88, 14, 12);
     const puffMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
+    puffMat.onBeforeCompile = (shader) => {
+      shader.uniforms['uWindTime'] = this.windUniform;
+      shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float wPhase = dot(vec2(instanceMatrix[3][0], instanceMatrix[3][2]), vec2(0.7, 0.9));
+         float wFactor = max(0.0, position.y + 0.5);
+         transformed.x += sin(uWindTime * 1.8 + wPhase) * 0.05 * wFactor;
+         transformed.z += cos(uWindTime * 1.5 + wPhase) * 0.03 * wFactor;`
+      );
+    };
     const puffInst1 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
     const puffInst2 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
     const puffInst3 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
@@ -1406,24 +1434,29 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     rockInst.instanceMatrix.needsUpdate = true;
     group.add(rockInst);
 
-    // Pastel Flower Bushes around Village & Garden (InstancedMesh)
-    const flowerSpots: [number, number, number, number][] = [
-      [-11.8, 0.33, 10.6, 0.38], [-7.2, 0.33, 10.8, 0.35], [-10.2, 0.33, 6.8, 0.34], [-6.4, 0.33, 7.6, 0.36],
-      [-5.2, 0.33, 13.8, 0.4], [-2.0, 0.33, 14.5, 0.38], [-4.2, 0.33, 11.8, 0.32], [8.8, 1.25, -5.2, 0.36],
-      [13.4, 1.25, -5.0, 0.36], [-8.5, 0.33, 12.6, 0.35], [1.2, 0.33, 10.5, 0.34], [-13.2, 0.33, 8.2, 0.36]
-    ];
-    const bushGeo = new THREE.SphereGeometry(1, 12, 10);
+    // 48 Small Scattered Flowers across the Grass Plains (InstancedMesh = 1 draw call)
+    const flowerCount = 48;
+    const bushGeo = new THREE.SphereGeometry(1, 10, 8);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
-    const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerSpots.length);
+    const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerCount);
     const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
-    flowerSpots.forEach(([x, y, z, s], idx) => {
-      dummy.position.set(x, y + s * 0.7, z);
+    for (let idx = 0; idx < flowerCount; idx++) {
+      const ang = idx * 2.39996;
+      const rad = 4.2 + ((idx * 17) % 150) * 0.1;
+      const fx = Math.cos(ang) * rad;
+      const fz = Math.sin(ang) * rad;
+      if (Math.hypot(fx - 2.5, fz - 2.5) < 5.1) {
+        dummy.position.set(-8.5 + (idx % 5) * 0.8, 0.45, 11.2 + (idx % 3) * 0.7);
+      } else {
+        dummy.position.set(fx, 0.45, fz);
+      }
+      const s = 0.24 + (idx % 4) * 0.04;
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(s * 1.15, s * 0.85, s * 1.15);
+      dummy.scale.set(s * 1.2, s * 0.8, s * 1.2);
       dummy.updateMatrix();
       bushInst.setMatrixAt(idx, dummy.matrix);
       bushInst.setColorAt(idx, flowerColors[idx % flowerColors.length]);
-    });
+    }
     bushInst.instanceMatrix.needsUpdate = true;
     if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
     group.add(bushInst);
@@ -1500,15 +1533,40 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       makeCottage(-2.1, -2.2, 0.1, 0.7, 'peach')
     );
     const fenceGeo = new THREE.BoxGeometry(1.8, 0.32, 0.08);
-    const fence1 = new THREE.Mesh(fenceGeo, woodMat);
-    fence1.position.set(1.5, 0.16, 1.8);
-    const fence2 = new THREE.Mesh(fenceGeo, woodMat);
-    fence2.position.set(-1.6, 0.16, 2.8);
+    const fenceCoords: [number, number, number][] = [
+      [1.5, 1.8, 0], [-1.6, 2.8, 0], [3.3, -0.2, 1.2],
+      [-3.5, 0.4, 1.5], [0.2, -3.2, 0.2], [-2.8, -3.2, -0.3]
+    ];
+    for (const [fx, fz, frot] of fenceCoords) {
+      const f = new THREE.Mesh(fenceGeo, woodMat);
+      f.position.set(fx, 0.16, fz);
+      f.rotation.y = frot;
+      f.castShadow = true;
+      village.add(f);
+    }
     const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.2, 6), woodMat);
     lampPost.position.set(0.6, 0.6, 1.8);
     const lampGlow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.windowMat!);
     lampGlow.position.set(0.6, 1.25, 1.8);
-    village.add(fence1, fence2, lampPost, lampGlow);
+    village.add(lampPost, lampGlow);
+
+    // 3 Wooden Signposts along main paths
+    const signCoords: [number, number, number, number][] = [
+      [-6.8, 0.33, 11.4, 0.4],
+      [1.8, 0.33, 8.2, -0.3],
+      [12.4, 0.33, 10.6, -0.7]
+    ];
+    for (const [sx, sy, sz, srot] of signCoords) {
+      const sg = new THREE.Group();
+      sg.position.set(sx, sy, sz);
+      sg.rotation.y = srot;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 6), woodMat);
+      post.position.y = 0.45;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.06), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 }));
+      board.position.y = 0.78;
+      sg.add(post, board);
+      group.add(sg);
+    }
 
     // Pathway Lanterns along stepping-stone routes (glow warmly at night)
     const lanternSpots: [number, number, number][] = [
@@ -1949,10 +2007,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     scene.add(pts);
     this.fireflyPoints = pts;
 
-    // 2. Daytime Butterflies fluttering gently over flowers & village
-    const wingColors = [0xfda4af, 0xfde047, 0xa5f3fc, 0xddd6fe, 0xfbcfe8];
+    // 2. Daytime Butterflies (7) fluttering gently over flowers & trees
+    const wingColors = [0xfda4af, 0xfde047, 0xa5f3fc, 0xddd6fe, 0xfbcfe8, 0xfef08a, 0x6ee7b7];
     const wingGeo = new THREE.CircleGeometry(0.16, 6);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       const bf = new THREE.Group();
       const matBf = new THREE.MeshBasicMaterial({ color: wingColors[i], side: THREE.DoubleSide });
       const wL = new THREE.Mesh(wingGeo, matBf);
@@ -1962,9 +2020,118 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       wR.position.x = 0.1;
       wR.rotation.x = -Math.PI / 2;
       bf.add(wL, wR);
-      bf.position.set(-5 + i * 2.5, 1.5 + (i % 2) * 0.4, 8 - i * 2);
+      bf.position.set(-6 + i * 2.2, 1.5 + (i % 2) * 0.4, 9 - i * 1.8);
       scene.add(bf);
       this.butterflies.push(bf);
+    }
+
+    // 3. Golden Fountain Sparkles (40) rising around Crystal Lake
+    const spCount = 40;
+    const spPos = new Float32Array(spCount * 3);
+    for (let i = 0; i < spCount; i++) {
+      const ang = (i / spCount) * Math.PI * 2;
+      const rad = 0.8 + (i % 5) * 0.65;
+      spPos[i * 3] = 2.5 + Math.cos(ang) * rad;
+      spPos[i * 3 + 1] = 0.45 + (i % 8) * 0.35;
+      spPos[i * 3 + 2] = 2.5 + Math.sin(ang) * rad;
+    }
+    const spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+    const spPts = new THREE.Points(
+      spGeo,
+      new THREE.PointsMaterial({ color: 0xfef08a, size: 0.24, transparent: true, opacity: 0.85 })
+    );
+    scene.add(spPts);
+    this.fountainSparkles = spPts;
+
+    // 4. Drifting Leaves (12) floating gently across the island
+    const lfCount = 12;
+    const lfPos = new Float32Array(lfCount * 3);
+    for (let i = 0; i < lfCount; i++) {
+      lfPos[i * 3] = -18 + (i * 3.2);
+      lfPos[i * 3 + 1] = 2.2 + (i % 4) * 1.1;
+      lfPos[i * 3 + 2] = -10 + (i % 5) * 4.8;
+    }
+    const lfGeo = new THREE.BufferGeometry();
+    lfGeo.setAttribute('position', new THREE.BufferAttribute(lfPos, 3));
+    const lfPts = new THREE.Points(
+      lfGeo,
+      new THREE.PointsMaterial({ color: 0x86efac, size: 0.3, transparent: true, opacity: 0.85 })
+    );
+    scene.add(lfPts);
+    this.driftingLeaves = lfPts;
+  }
+
+  private setupPostProcessing(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    w: number,
+    h: number
+  ): void {
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.35, 0.6, 0.85);
+    composer.addPass(bloom);
+    const vignettePass = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        uDarkness: { value: 0.25 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float uDarkness;
+        varying vec2 vUv;
+        void main() {
+          vec4 tex = texture2D(tDiffuse, vUv);
+          float dist = distance(vUv, vec2(0.5));
+          float vig = smoothstep(0.45, 0.95, dist) * uDarkness;
+          gl_FragColor = vec4(tex.rgb * (1.0 - vig), tex.a);
+        }
+      `
+    });
+    composer.addPass(vignettePass);
+    composer.addPass(new OutputPass());
+    this.composer = composer;
+    this.bloomPass = bloom;
+  }
+
+  private initAutoQuality(): void {
+    let tier = typeof window !== 'undefined' && window.innerWidth < 768 ? 3 : 4;
+    try {
+      const saved = localStorage.getItem('spendly_world_auto_tier');
+      if (saved !== null) {
+        const n = Number(saved);
+        if (n >= 0 && n <= 4) tier = n;
+      }
+    } catch {}
+    this.applyAutoTier(tier, false);
+  }
+
+  private applyAutoTier(tier: number, persist = true): void {
+    const t = Math.max(0, Math.min(4, tier));
+    this.autoTier.set(t);
+    this.bloomEnabled = t >= 4;
+    if (this.bloomPass) this.bloomPass.enabled = this.bloomEnabled;
+    if (this.renderer) {
+      this.renderer.shadowMap.enabled = t >= 1;
+    }
+    if (this.sunLight) {
+      const res = t >= 4 && (typeof window === 'undefined' || window.innerWidth >= 768) ? 2048 : 1024;
+      if (this.sunLight.shadow.mapSize.x !== res) {
+        this.sunLight.shadow.mapSize.set(res, res);
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+    if (this.fountainSparkles) this.fountainSparkles.visible = t >= 2;
+    if (this.driftingLeaves) this.driftingLeaves.visible = t >= 2;
+    if (persist) {
+      try { localStorage.setItem('spendly_world_auto_tier', String(t)); } catch {}
     }
   }
 
@@ -2258,16 +2425,30 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.animate(t * 0.001);
         this.controls?.update();
         if (this.renderer && this.scene && this.camera) {
-          this.renderer.render(this.scene, this.camera);
+          if (this.composer && this.bloomEnabled) this.composer.render();
+          else this.renderer.render(this.scene, this.camera);
           this.updateOverlays();
         }
-        if (this.isDev) {
-          this.fpsFrames++;
-          if (t - this.fpsLastMs >= 1000) {
-            const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, t - this.fpsLastMs));
-            this.fpsFrames = 0;
-            this.fpsLastMs = t;
-            this.ngZone.run(() => this.fpsDisplay.set(fps));
+        this.fpsFrames++;
+        if (t - this.fpsLastMs >= 1000) {
+          const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, t - this.fpsLastMs));
+          this.fpsFrames = 0;
+          this.fpsLastMs = t;
+          if (fps < 40 && this.autoTier() > 0) {
+            this.lowFpsStreak++;
+            if (this.lowFpsStreak >= 3) {
+              this.lowFpsStreak = 0;
+              this.ngZone.run(() => this.applyAutoTier(this.autoTier() - 1));
+            }
+          } else {
+            this.lowFpsStreak = 0;
+          }
+          if (this.isDev) {
+            const dc = this.renderer?.info.render.calls ?? 0;
+            this.ngZone.run(() => {
+              this.fpsDisplay.set(fps);
+              this.drawCalls.set(dc);
+            });
           }
         }
         this.rafId = requestAnimationFrame(loop);
@@ -2290,7 +2471,29 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private animate(sec: number): void {
     const dt = this.lastSec > 0 ? Math.min(0.05, Math.max(0.001, sec - this.lastSec)) : 0.016;
     this.lastSec = sec;
+    this.windUniform.value = sec;
     if (this.oceanUniforms) this.oceanUniforms['uTime'].value = sec;
+    if (this.fountainSparkles && this.fountainSparkles.visible) {
+      const spAttr = this.fountainSparkles.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < spAttr.count; i++) {
+        let sy = spAttr.getY(i) + dt * 0.65;
+        if (sy > 3.6) sy = 0.45;
+        spAttr.setY(i, sy);
+      }
+      spAttr.needsUpdate = true;
+    }
+    if (this.driftingLeaves && this.driftingLeaves.visible) {
+      const lfAttr = this.driftingLeaves.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < lfAttr.count; i++) {
+        let lx = lfAttr.getX(i) + dt * 1.4;
+        let ly = lfAttr.getY(i) - dt * 0.35;
+        if (lx > 22) lx = -22;
+        if (ly < 0.4) ly = 5.2;
+        lfAttr.setX(i, lx);
+        lfAttr.setY(i, ly);
+      }
+      lfAttr.needsUpdate = true;
+    }
     for (let i = 0; i < this.lakeRipples.length; i++) {
       const rp = this.lakeRipples[i];
       const phase = (sec * 0.45 + i * 0.5) % 1;
@@ -2511,9 +2714,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
     this.controls?.update();
     if (this.scene) {
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer && this.bloomEnabled) this.composer.render();
+      else this.renderer.render(this.scene, this.camera);
       this.updateOverlays();
     }
   }
@@ -2544,6 +2749,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.oceanUniforms = null;
     this.skyUniforms = null;
     this.sunHalo = null;
+    this.fountainSparkles = null;
+    this.driftingLeaves = null;
+    this.composer?.dispose();
+    this.composer = null;
+    this.bloomPass = null;
     this.pendingGemIdx = null;
     this.satRing = null;
     this.campfireLight = null;

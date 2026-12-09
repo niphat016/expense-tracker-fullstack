@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import {
+  AfterViewInit,
   Component,
   ElementRef,
   EventEmitter,
@@ -7,7 +8,6 @@ import {
   NgZone,
   OnChanges,
   OnDestroy,
-  OnInit,
   Output,
   SimpleChanges,
   ViewChild,
@@ -181,7 +181,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .mini-action-btn.gold{border-color:#FDE68A;background:linear-gradient(90deg,#F4C76A,#F59E0B);color:#062825}
   `]
 })
-export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
+export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('glCanvas', { static: false }) canvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild('stageEl', { static: false }) stageRef?: ElementRef<HTMLDivElement>;
 
@@ -214,7 +214,10 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private resizeObs: ResizeObserver | null = null;
   private rafId: number | null = null;
   private resizeRafId: number | null = null;
+  private initTimer: ReturnType<typeof setTimeout> | null = null;
+  private postResizeTimer: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
+  private initialized = false;
   private reducedMotion = false;
 
   private sunLight: THREE.DirectionalLight | null = null;
@@ -266,11 +269,11 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
     else if (!this.destroyed && !this.renderError()) this.startLoop();
   };
 
-  ngOnInit(): void {
+  ngAfterViewInit(): void {
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.ngZone.runOutsideAngular(() => {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
-      setTimeout(() => this.initThree(), 0);
+      this.initTimer = setTimeout(() => this.initThree(), 0);
     });
   }
 
@@ -291,6 +294,8 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.stopLoop();
+    if (this.initTimer) clearTimeout(this.initTimer);
+    if (this.postResizeTimer) clearTimeout(this.postResizeTimer);
     if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
     this.resizeObs?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -487,14 +492,18 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private initThree(): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.initialized) return;
     try {
       const canvas = this.canvasRef?.nativeElement;
       const stage = this.stageRef?.nativeElement;
-      if (!canvas || !stage) return;
+      if (!canvas || !stage) {
+        this.initTimer = setTimeout(() => this.initThree(), 40);
+        return;
+      }
+      this.initialized = true;
 
-      const w = Math.max(300, stage.clientWidth);
-      const h = Math.max(360, stage.clientHeight);
+      const w = Math.max(300, stage.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 390));
+      const h = Math.max(360, stage.clientHeight || (typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.72) : 540));
 
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -562,6 +571,10 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
         });
         this.resizeObs.observe(stage);
       }
+
+      this.handleResize();
+      requestAnimationFrame(() => this.handleResize());
+      this.postResizeTimer = setTimeout(() => this.handleResize(), 80);
 
       if (this.reducedMotion) renderer.render(scene, camera);
       else this.startLoop();
@@ -1275,11 +1288,12 @@ export class WorldIslandComponent implements OnInit, OnChanges, OnDestroy {
   private handleResize(): void {
     const stage = this.stageRef?.nativeElement;
     if (!stage || !this.renderer || !this.camera) return;
-    const w = Math.max(300, stage.clientWidth);
-    const h = Math.max(360, stage.clientHeight);
+    const w = Math.max(300, stage.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 390));
+    const h = Math.max(360, stage.clientHeight || (typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.72) : 540));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.controls?.update();
   }
 
   private disposeThree(): void {

@@ -136,7 +136,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
   `,
   styles: [`
     :host{display:block;width:100%;height:100%}
-    .island-stage{position:relative;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:linear-gradient(180deg,#0E5A7A 0%,#148578 55%,#062825 100%);transition:background .6s}
+    .island-stage{position:relative;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:linear-gradient(180deg,#38bdf8 0%,#7dd3fc 52%,#a7f3d0 100%);transition:background .6s}
     .island-stage.tod-sunset{background:linear-gradient(180deg,#3B1654 0%,#B44318 55%,#062825 100%)}
     .island-stage.tod-night{background:linear-gradient(180deg,#050918 0%,#0E2244 60%,#062825 100%)}
     .gl-canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;pointer-events:auto;position:relative;z-index:1}
@@ -537,11 +537,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMappingExposure = 1.22;
       this.renderer = renderer;
 
       const scene = new THREE.Scene();
-      const fog = new THREE.FogExp2(0x0f687a, 0.0085);
+      const fog = new THREE.FogExp2(0x7dd3fc, 0.0055);
       scene.fog = fog;
       this.skyFog = fog;
       this.scene = scene;
@@ -561,11 +561,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.update();
       this.controls = controls;
 
-      const hemi = new THREE.HemisphereLight(0xdff8ff, 0x0b3b34, 1.05);
+      const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x86efac, 1.35);
       scene.add(hemi);
       this.hemiLight = hemi;
 
-      const sun = new THREE.DirectionalLight(0xfff7ed, 1.45);
+      const sun = new THREE.DirectionalLight(0xfffbeb, 1.85);
       sun.position.set(22, 34, 24);
       sun.castShadow = true;
       sun.shadow.mapSize.set(1024, 1024);
@@ -768,21 +768,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!ctx) return null;
 
     if (kind === 'grass') {
-      ctx.fillStyle = '#14b885';
+      ctx.fillStyle = '#86efac';
       ctx.fillRect(0, 0, 128, 128);
       for (let i = 0; i < 160; i++) {
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(52,211,153,0.32)' : 'rgba(5,150,105,0.28)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(110,231,183,0.45)' : 'rgba(52,211,153,0.28)';
         ctx.beginPath();
         ctx.arc((i * 37) % 128, (i * 53) % 128, 2 + (i % 3), 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (kind === 'water') {
       const grad = ctx.createLinearGradient(0, 0, 128, 128);
-      grad.addColorStop(0, '#0ea5c6');
-      grad.addColorStop(1, '#087f9b');
+      grad.addColorStop(0, '#38bdf8');
+      grad.addColorStop(1, '#2dd4bf');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 128, 128);
-      ctx.strokeStyle = 'rgba(186,230,253,0.26)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
       ctx.lineWidth = 2;
       for (let y = 12; y < 128; y += 24) {
         ctx.beginPath();
@@ -854,13 +854,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.islandGroup = group;
     scene.add(group);
 
-    // 1. Vast Ocean surrounding the island with procedural water texture
+    const makeOrganicGeo = (rTop: number, rBot: number, height: number, segs: number, seed: number) => {
+      const geo = new THREE.CylinderGeometry(rTop, rBot, height, segs, 1);
+      const pos = geo.attributes['position'];
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const rad = Math.hypot(vx, vz);
+        if (rad > 0.01) {
+          const ang = Math.atan2(vz, vx);
+          const wave = 1 + 0.08 * Math.sin(3 * ang + seed) + 0.05 * Math.cos(5 * ang - seed) + 0.03 * Math.sin(7 * ang);
+          pos.setX(i, vx * wave);
+          pos.setZ(i, vz * wave);
+        }
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    // 1. Vast Bright Turquoise Ocean surrounding the island
     const oceanGeo = new THREE.CircleGeometry(280, 56);
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x1290ab,
+      color: 0x38bdf8,
       map: this.makeProcTex('water', 18, 18),
-      roughness: 0.18,
-      metalness: 0.22
+      roughness: 0.22,
+      metalness: 0.12
     });
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
     ocean.rotation.x = -Math.PI / 2;
@@ -869,19 +887,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(ocean);
     this.oceanMesh = ocean;
 
-    // Gentle foam ring around the sandy beach
-    const foamRing = new THREE.Mesh(
-      new THREE.RingGeometry(25.2, 26.8, 56),
-      new THREE.MeshBasicMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
-    );
-    foamRing.rotation.x = -Math.PI / 2;
-    foamRing.position.y = -0.48;
-    group.add(foamRing);
-
-    // 2. Multi-Tier Island Elevation: Sandy Beach -> Grass Plains -> Mid Hills -> Mountain Terrace
+    // 2. Organic Multi-Tier Island Elevation: Sandy Beach -> Mint Grass Plains -> Rolling Hills -> Mountain Terrace
     const sand = new THREE.Mesh(
-      new THREE.CylinderGeometry(24.5, 26.2, 0.75, 56),
-      new THREE.MeshStandardMaterial({ color: 0xf3d999, roughness: 0.92 })
+      makeOrganicGeo(24.5, 26.2, 0.75, 56, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.92 })
     );
     sand.position.y = -0.35;
     sand.receiveShadow = true;
@@ -889,8 +898,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     const grassTex = this.makeProcTex('grass', 8, 8);
     const grass = new THREE.Mesh(
-      new THREE.CylinderGeometry(22.0, 23.2, 0.55, 56),
-      new THREE.MeshStandardMaterial({ color: 0x34d399, map: grassTex, roughness: 0.85 })
+      makeOrganicGeo(22.0, 23.2, 0.55, 56, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x86efac, map: grassTex, roughness: 0.85 })
     );
     grass.position.y = 0.05;
     grass.receiveShadow = true;
@@ -899,60 +908,53 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.interactiveMeshes.push(grass);
 
     // Tier 2 Rolling Hills (Forest Hill NW & Windmill Hill NE)
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x10b981, map: grassTex, roughness: 0.85 });
-    const forestHill = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 9.2, 0.9, 32), hillMat);
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.85 });
+    const forestHill = new THREE.Mesh(makeOrganicGeo(7.6, 9.2, 0.9, 32, 1.2), hillMat);
     forestHill.position.set(-10.5, 0.7, -7.5);
     forestHill.receiveShadow = true;
-    const dreamHill = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 7.6, 1.0, 32), hillMat);
+    const dreamHill = new THREE.Mesh(makeOrganicGeo(6.2, 7.6, 1.0, 32, 2.1), hillMat);
     dreamHill.position.set(11.5, 0.75, -6.5);
     dreamHill.receiveShadow = true;
     // Tier 3 Mountain Foothill Terrace (Back-Center)
     const mtnTerrace = new THREE.Mesh(
-      new THREE.CylinderGeometry(8.8, 11.2, 1.65, 32),
-      new THREE.MeshStandardMaterial({ color: 0x059669, map: grassTex, roughness: 0.88 })
+      makeOrganicGeo(8.8, 11.2, 1.65, 32, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x6ee7b7, map: grassTex, roughness: 0.88 })
     );
     mtnTerrace.position.set(-1.0, 1.08, -14.5);
     mtnTerrace.receiveShadow = true;
     group.add(forestHill, dreamHill, mtnTerrace);
 
-    // 3. Natural River flowing from Mountain -> Crystal Lake -> Ocean
+    // 3. Continuous Natural River flowing from Mountain -> Crystal Lake -> under Bridge -> Ocean
     const riverMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      map: this.makeProcTex('water', 3, 3),
+      map: this.makeProcTex('water', 4, 2),
       roughness: 0.14,
-      metalness: 0.16
+      metalness: 0.12
     });
     const lakeRim = new THREE.Mesh(
-      new THREE.TorusGeometry(4.65, 0.25, 8, 32),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true })
+      new THREE.TorusGeometry(4.65, 0.25, 10, 36),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
     );
     lakeRim.rotation.x = Math.PI / 2;
     lakeRim.position.set(2.5, 0.34, 2.5);
-    const lake = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.12, 32), riverMat);
+    const lake = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.12, 36), riverMat);
     lake.position.set(2.5, 0.32, 2.5);
     group.add(lakeRim, lake);
 
-    // Upper mountain stream segments flowing down into Crystal Lake
-    const upperSegments: [number, number, number, number, number][] = [
-      [-0.4, 0.9, -7.8, 0.25, 5.2],
-      [0.8, 0.45, -3.5, -0.35, 5.8]
-    ];
-    for (const [rx, ry, rz, rotY, len] of upperSegments) {
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, len), riverMat);
-      seg.position.set(rx, ry, rz);
-      seg.rotation.y = rotY;
-      group.add(seg);
-    }
-
-    // Outlet river flowing from Crystal Lake across the beach into the Ocean
-    const outletSeg1 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 8.2), riverMat);
-    outletSeg1.position.set(4.1, 0.32, 9.8);
-    outletSeg1.rotation.y = -0.22;
-    const outletMouth = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 10.5), riverMat);
-    outletMouth.position.set(6.1, -0.1, 18.2);
-    outletMouth.rotation.y = -0.24;
-    outletMouth.rotation.x = 0.08;
-    group.add(outletSeg1, outletMouth);
+    const riverCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.6, 1.15, -10.0),
+      new THREE.Vector3(0.4, 0.42, -5.0),
+      new THREE.Vector3(2.2, 0.32, 0.2),
+      new THREE.Vector3(3.2, 0.32, 5.2),
+      new THREE.Vector3(4.1, 0.32, 9.5),
+      new THREE.Vector3(5.4, 0.05, 16.5),
+      new THREE.Vector3(6.8, -0.45, 24.5)
+    ]);
+    const riverTubeGeo = new THREE.TubeGeometry(riverCurve, 44, 0.82, 8, false);
+    riverTubeGeo.scale(1.0, 0.14, 1.0);
+    const riverMesh = new THREE.Mesh(riverTubeGeo, riverMat);
+    riverMesh.position.y = 0.27;
+    group.add(riverMesh);
 
     // Wooden Bridge spanning over the outlet river
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
@@ -991,7 +993,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     roadInst.instanceMatrix.needsUpdate = true;
     group.add(roadInst);
 
-    // 5. Realistic Multi-Scale Forest & Bushes (InstancedMesh: 32 trees + 22 bushes/rocks)
+    // 5. Fluffy Cartoon Trees (Greens + 25% Cherry Blossoms + 20% Golden Autumn via InstancedMesh)
     const treeSpots: [number, number, number, number][] = [
       [-13.5, 1.15, -9.5, 1.25], [-14.8, 1.15, -6.0, 1.0], [-12.2, 1.15, -4.2, 0.9], [-9.2, 1.15, -10.8, 1.35],
       [-7.4, 1.15, -6.2, 0.85], [-15.2, 0.33, -1.5, 1.1], [-16.5, 0.33, 2.0, 0.95], [-14.2, 0.33, 4.5, 0.8],
@@ -1002,40 +1004,65 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       [4.5, 0.33, -4.8, 0.92], [8.2, 0.33, -2.0, 0.82], [-18.2, 0.33, -5.0, 1.1], [17.8, 0.33, -6.5, 1.0],
       [-2.5, 0.33, -6.2, 0.88], [11.5, 0.33, 4.2, 0.95], [-13.0, 0.33, 11.2, 0.8], [9.2, 0.33, 14.2, 0.9]
     ];
-    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1.1, 12);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, map: this.makeProcTex('wood', 1, 1), roughness: 0.9 });
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 1.15, 12);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb47b48, roughness: 0.85 });
     const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
     trunkInst.castShadow = true;
 
-    const foliageGeo = new THREE.ConeGeometry(0.98, 2.2, 14);
-    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.78 });
-    const foliageInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeSpots.length);
-    foliageInst.castShadow = true;
+    const puffGeo = new THREE.SphereGeometry(0.88, 14, 12);
+    const puffMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
+    const puffInst1 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
+    const puffInst2 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
+    const puffInst3 = new THREE.InstancedMesh(puffGeo, puffMat, treeSpots.length);
+    puffInst1.castShadow = true;
+    puffInst2.castShadow = true;
+    puffInst3.castShadow = true;
 
-    const topConeGeo = new THREE.SphereGeometry(0.76, 14, 12);
-    const topConeMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.75 });
-    const topConeInst = new THREE.InstancedMesh(topConeGeo, topConeMat, treeSpots.length);
-    topConeInst.castShadow = true;
+    const treePalette = [
+      new THREE.Color(0x4ade80), // Mint green
+      new THREE.Color(0x6ee7b7), // Pastel emerald
+      new THREE.Color(0xfda4af), // Cherry blossom pink
+      new THREE.Color(0x34d399), // Meadow green
+      new THREE.Color(0xfcd34d), // Golden yellow
+      new THREE.Color(0x4ade80),
+      new THREE.Color(0xfbcfe8), // Soft sakura pink
+      new THREE.Color(0xfde68a)  // Soft gold
+    ];
 
     treeSpots.forEach(([x, y, z, s], idx) => {
-      dummy.position.set(x, y + 0.55 * s, z);
+      const col = treePalette[idx % treePalette.length];
+      dummy.position.set(x, y + 0.58 * s, z);
       dummy.rotation.set(0, idx * 0.7, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(x, y + 1.8 * s, z);
+      dummy.position.set(x, y + 1.85 * s, z);
+      dummy.scale.set(s * 1.15, s * 0.95, s * 1.15);
       dummy.updateMatrix();
-      foliageInst.setMatrixAt(idx, dummy.matrix);
+      puffInst1.setMatrixAt(idx, dummy.matrix);
+      puffInst1.setColorAt(idx, col);
 
-      dummy.position.set(x, y + 2.6 * s, z);
+      dummy.position.set(x - 0.55 * s, y + 1.6 * s, z + 0.35 * s);
+      dummy.scale.set(s * 0.85, s * 0.8, s * 0.85);
       dummy.updateMatrix();
-      topConeInst.setMatrixAt(idx, dummy.matrix);
+      puffInst2.setMatrixAt(idx, dummy.matrix);
+      puffInst2.setColorAt(idx, col);
+
+      dummy.position.set(x + 0.52 * s, y + 1.65 * s, z - 0.32 * s);
+      dummy.scale.set(s * 0.82, s * 0.78, s * 0.82);
+      dummy.updateMatrix();
+      puffInst3.setMatrixAt(idx, dummy.matrix);
+      puffInst3.setColorAt(idx, col);
     });
     trunkInst.instanceMatrix.needsUpdate = true;
-    foliageInst.instanceMatrix.needsUpdate = true;
-    topConeInst.instanceMatrix.needsUpdate = true;
-    group.add(trunkInst, foliageInst, topConeInst);
+    puffInst1.instanceMatrix.needsUpdate = true;
+    puffInst2.instanceMatrix.needsUpdate = true;
+    puffInst3.instanceMatrix.needsUpdate = true;
+    if (puffInst1.instanceColor) puffInst1.instanceColor.needsUpdate = true;
+    if (puffInst2.instanceColor) puffInst2.instanceColor.needsUpdate = true;
+    if (puffInst3.instanceColor) puffInst3.instanceColor.needsUpdate = true;
+    group.add(trunkInst, puffInst1, puffInst2, puffInst3);
 
     // Smooth River-Worn Rocks & Pastel Flower Bushes (InstancedMesh)
     const rockSpots: [number, number, number, number][] = [
@@ -1063,9 +1090,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       [13.4, 1.25, -5.0, 0.36], [-8.5, 0.33, 12.6, 0.35], [1.2, 0.33, 10.5, 0.34], [-13.2, 0.33, 8.2, 0.36]
     ];
     const bushGeo = new THREE.SphereGeometry(1, 12, 10);
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.72 });
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
     const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerSpots.length);
-    const flowerColors = [new THREE.Color(0xf9a8d4), new THREE.Color(0xfde047), new THREE.Color(0xa7f3d0), new THREE.Color(0xc4b5fd)];
+    const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
     flowerSpots.forEach(([x, y, z, s], idx) => {
       dummy.position.set(x, y + s * 0.7, z);
       dummy.rotation.set(0, 0, 0);
@@ -1092,13 +1119,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildLandmarks(group: THREE.Group): void {
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, map: this.makeProcTex('wood', 2, 2), roughness: 0.82 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, map: this.makeProcTex('stucco', 2, 2), roughness: 0.8 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x059669, map: this.makeProcTex('roof', 3, 2), roughness: 0.72 });
-    const altRoofMat = new THREE.MeshStandardMaterial({ color: 0x0d9488, map: this.makeProcTex('roof', 3, 2), roughness: 0.72 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xa16207, map: this.makeProcTex('wood', 2, 2), roughness: 0.82 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, map: this.makeProcTex('stucco', 2, 2), roughness: 0.8 });
+    const roofTerracotta = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.72 });
+    const roofPeach = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.72 });
+    const roofSky = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.72 });
 
-    const makeCottage = (cx: number, cz: number, rotY: number, scale: number, altRoof = false, withSmoke = false) => {
+    const makeCottage = (cx: number, cz: number, rotY: number, scale: number, roofKind: 'terracotta' | 'peach' | 'sky' = 'terracotta', withSmoke = false) => {
       const c = new THREE.Group();
       c.position.set(cx, 0, cz);
       c.rotation.y = rotY;
@@ -1108,7 +1136,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const wall = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.05, 1.4), wallMat);
       wall.position.y = 0.72;
       wall.castShadow = true;
-      const rMat = altRoof ? altRoofMat : roofMat;
+      const rMat = roofKind === 'peach' ? roofPeach : roofKind === 'sky' ? roofSky : roofTerracotta;
       const roofL = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 1.72), rMat);
       roofL.position.set(-0.46, 1.52, 0);
       roofL.rotation.z = 0.62;
@@ -1143,10 +1171,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     village.position.set(-9.5, 0.33, 9.0);
     village.userData['regionCode'] = 'emerald-village';
     village.add(
-      makeCottage(0, 0, 0.2, 0.94, false, true),
-      makeCottage(-2.6, 1.6, 0.75, 0.75, true),
-      makeCottage(2.4, -1.5, -0.5, 0.78, false),
-      makeCottage(-2.1, -2.2, 0.1, 0.7, true)
+      makeCottage(0, 0, 0.2, 0.94, 'terracotta', true),
+      makeCottage(-2.6, 1.6, 0.75, 0.75, 'peach'),
+      makeCottage(2.4, -1.5, -0.5, 0.78, 'sky'),
+      makeCottage(-2.1, -2.2, 0.1, 0.7, 'peach')
     );
     const fenceGeo = new THREE.BoxGeometry(1.8, 0.32, 0.08);
     const fence1 = new THREE.Mesh(fenceGeo, woodMat);
@@ -1205,13 +1233,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(lakeZone);
     this.interactiveMeshes.push(lakeZone);
 
-    // 4. Achievement Mountain Range (6-8x larger than cottages, multi-peak backdrop)
+    // 4. Achievement Mountain Range (Pastel Lavender-Grey & Warm Taupe with Creamy White Snow)
     const mtn = new THREE.Group();
     mtn.position.set(-1.0, 1.9, -14.5);
     mtn.userData['regionCode'] = 'achievement-mountain';
-    const mtnRockMat = new THREE.MeshStandardMaterial({ color: 0x475569, flatShading: true });
-    const mtnDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, flatShading: true });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, flatShading: true });
+    const mtnRockMat = new THREE.MeshStandardMaterial({ color: 0xa5b4fc, roughness: 0.85 });
+    const mtnDarkMat = new THREE.MeshStandardMaterial({ color: 0xb8a99a, roughness: 0.88 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.75 });
 
     const pMain = new THREE.Mesh(new THREE.ConeGeometry(5.6, 11.2, 8), mtnRockMat);
     pMain.position.y = 5.4;
@@ -1269,7 +1297,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       blades.add(arm);
     }
     this.windmillBlades = blades;
-    dream.add(dBase, tower, dWin, cap, blades, makeCottage(-2.4, 1.2, 0.4, 0.72, true));
+    dream.add(dBase, tower, dWin, cap, blades, makeCottage(-2.4, 1.2, 0.4, 0.72, 'sky'));
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
@@ -1406,6 +1434,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.companionCrownMesh = crown;
 
     g.add(body, belly, tail, head, snout, eyeL, eyeR, cheekL, cheekR, earL, earR, scarf, crown);
+    g.scale.setScalar(1.45);
     scene.add(g);
     this.companionGroup = g;
     this.interactiveMeshes.push(g);
@@ -1470,22 +1499,22 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!this.sunLight || !this.hemiLight) return;
     if (this.timeOfDay === 'sunset') {
       this.sunLight.color.setHex(0xfb923c);
-      this.sunLight.intensity = 1.3;
-      this.hemiLight.intensity = 0.7;
+      this.sunLight.intensity = 1.4;
+      this.hemiLight.intensity = 0.85;
       if (this.windowMat) this.windowMat.emissiveIntensity = 0.9;
-      if (this.skyFog) this.skyFog.color.setHex(0x6b2748);
+      if (this.skyFog) this.skyFog.color.setHex(0xfb7185);
     } else if (this.timeOfDay === 'night') {
       this.sunLight.color.setHex(0x93c5fd);
-      this.sunLight.intensity = 0.65;
-      this.hemiLight.intensity = 0.45;
+      this.sunLight.intensity = 0.75;
+      this.hemiLight.intensity = 0.55;
       if (this.windowMat) this.windowMat.emissiveIntensity = 1.4;
-      if (this.skyFog) this.skyFog.color.setHex(0x07132b);
+      if (this.skyFog) this.skyFog.color.setHex(0x0f172a);
     } else {
-      this.sunLight.color.setHex(0xfff7ed);
-      this.sunLight.intensity = 1.45;
-      this.hemiLight.intensity = 0.95;
-      if (this.windowMat) this.windowMat.emissiveIntensity = 0.25;
-      if (this.skyFog) this.skyFog.color.setHex(0x0f687a);
+      this.sunLight.color.setHex(0xfffbeb);
+      this.sunLight.intensity = 1.85;
+      this.hemiLight.intensity = 1.35;
+      if (this.windowMat) this.windowMat.emissiveIntensity = 0.45;
+      if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
     }
   }
 
@@ -1566,8 +1595,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     else this.compJump = 0;
 
     if (this.companionGroup) {
-      const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.28 : Math.sin(sec * 3) * 0.04;
-      this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + walkHop + this.compJump * 0.65, this.walkPos.z);
+      const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.34 : Math.abs(Math.sin(sec * 3.5)) * 0.14;
+      this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + walkHop + this.compJump * 0.75, this.walkPos.z);
     }
 
     if (this.burstPoints && this.burstLife > 0) {

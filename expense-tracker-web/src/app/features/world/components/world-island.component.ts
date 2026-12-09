@@ -148,8 +148,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .house-bar.embedded{top:102px}
     .house-exit-btn{pointer-events:auto;padding:7px 12px;border-radius:12px;border:1px solid #6EE7B7;background:rgba(6,40,37,.92);color:#ECFDF5;font-size:12px;font-weight:800;cursor:pointer}
     .house-title-pill{padding:6px 12px;border-radius:999px;background:rgba(11,17,32,.85);border:1px solid rgba(244,199,106,.45);color:#FDE68A;font-size:11.5px;font-weight:800}
-    .room-quick-bar{position:absolute;left:10px;right:10px;bottom:84px;z-index:25;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:auto}
-    .room-quick-bar.embedded{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+    .room-quick-bar{position:absolute;left:10px;right:10px;bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:25;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:auto}
     .room-btn{padding:6px 10px;border-radius:12px;border:1px solid rgba(16,185,129,.45);background:rgba(11,17,32,.88);color:#ECFDF5;font-size:11px;font-weight:700;cursor:pointer}
     .island-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(180deg,#0D4A42,#062825)}
     .fallback-title{margin:0;font-size:14px;font-weight:800;color:#ECFDF5}.fallback-sub{margin:0;font-size:12px;color:#A7F3D0;max-width:280px}
@@ -157,8 +156,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
-    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:84px;max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
-    .zone-popup-card.embedded{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
+    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
     .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}.zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
     .zone-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8}.zone-badge.unlocked{background:rgba(16,185,129,.18);color:#6EE7B7}
@@ -398,16 +396,18 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-    dir.multiplyScalar(0.84);
-    if (dir.length() >= 6) this.camera.position.copy(this.controls.target).add(dir);
+    dir.setLength(Math.max(5.5, dir.length() * 0.8));
+    this.camera.position.copy(this.controls.target).add(dir);
+    this.controls.update();
   }
 
   zoomOut(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-    dir.multiplyScalar(1.18);
-    if (dir.length() <= 26) this.camera.position.copy(this.controls.target).add(dir);
+    dir.setLength(Math.min(55, dir.length() * 1.25));
+    this.camera.position.copy(this.controls.target).add(dir);
+    this.controls.update();
   }
 
   resetCamera(): void {
@@ -538,7 +538,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const scene = new THREE.Scene();
       this.scene = scene;
 
-      const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 120);
+      const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 500);
       camera.position.set(11.5, 10.2, 13.5);
       this.camera = camera;
 
@@ -547,8 +547,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.dampingFactor = 0.08;
       controls.maxPolarAngle = Math.PI * 0.46;
       controls.minPolarAngle = 0.25;
-      controls.minDistance = 6;
-      controls.maxDistance = 26;
+      controls.minDistance = 5.5;
+      controls.maxDistance = 55;
       controls.target.set(0, 0.6, 0);
       controls.update();
       this.controls = controls;

@@ -1575,7 +1575,7 @@ import { environment } from '../environments/environment';
             <span class="emerald-total-pill">Spendly World</span>
           </div>
           @defer (when moreView() === 'world') {
-            <app-world-shell [embedded]="true" />
+            <app-world-shell [embedded]="true" (exitWorld)="moreView.set('menu')" />
           }
         }
 

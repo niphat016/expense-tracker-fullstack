@@ -940,7 +940,7 @@ import { environment } from '../environments/environment';
                     <span class="emerald-see-all-btn">เปิดศูนย์ AI →</span>
                   </div>
                 </section>
-                <section class="emerald-card" (click)="switchTab('more'); moreView.set('world')" style="cursor:pointer;background:linear-gradient(135deg,rgba(6,40,37,0.92),rgba(13,74,66,0.9));border-color:rgba(16,185,129,0.45);">
+                <section class="emerald-card" (click)="openSpendlyWorld()" style="cursor:pointer;background:linear-gradient(135deg,rgba(6,40,37,0.92),rgba(13,74,66,0.9));border-color:rgba(16,185,129,0.45);">
                   <div class="emerald-card-header" style="margin-bottom:0;">
                     <span class="emerald-card-title inline-icon-row" style="color:#ECFDF5;">
                       <span>🏝️</span>
@@ -1288,7 +1288,7 @@ import { environment } from '../environments/environment';
           <!-- SPENDLY WORLD In-App Entry Card -->
           <button
             type="button"
-            (click)="moreView.set('world')"
+            (click)="openSpendlyWorld()"
             style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 14px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,#062825 0%,#0D4A42 60%,#10B981 140%);border:1px solid rgba(16,185,129,0.45);color:#ECFDF5;text-align:left;cursor:pointer;box-shadow:0 10px 24px -10px rgba(16,185,129,0.45);">
             <div style="display:flex;align-items:center;gap:12px;min-width:0;">
               <div style="width:42px;height:42px;border-radius:14px;background:rgba(16,185,129,0.22);border:1px solid rgba(167,243,208,0.35);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏝️</div>
@@ -1567,7 +1567,7 @@ import { environment } from '../environments/environment';
         }
 
         @if (moreView() === 'world') {
-          <div class="subpage-back-bar">
+          <div class="subpage-back-bar" style="padding-top: 6px; margin-bottom: 10px;">
             <button type="button" (click)="moreView.set('menu')" class="subpage-back-btn">
               <lucide-icon name="arrow-left" [size]="15" [strokeWidth]="2.2" />
               <span>กลับ</span>
@@ -4285,6 +4285,19 @@ export class TrackerComponent implements OnInit {
   isSelectedExpenseCategory(): boolean {
     const cat = this.categories().find(c => Number(c.categoryID) === Number(this.sheetItem.categoryID));
     return !cat || cat.transType !== 'INCOME';
+  }
+
+  openSpendlyWorld() {
+    this.switchTab('more');
+    this.moreView.set('world');
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
   }
 
   switchTab(tab: 'home' | 'stats' | 'budget' | 'couple' | 'more') {

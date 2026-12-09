@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   NgZone,
   OnChanges,
@@ -11,6 +12,7 @@ import {
   Output,
   SimpleChanges,
   ViewChild,
+  afterNextRender,
   inject,
   signal
 } from '@angular/core';
@@ -36,9 +38,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     <div
       #stageEl
       class="island-stage"
-      [ngClass]="'tod-' + timeOfDay"
-      (pointerdown)="onPointerDown($event)"
-      (pointerup)="onPointerUp($event)">
+      [ngClass]="'tod-' + timeOfDay">
 
       @if (renderError(); as errMsg) {
         <div class="island-fallback">
@@ -139,26 +139,26 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .island-stage{position:relative;width:100%;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;background:linear-gradient(180deg,#0E5A7A 0%,#148578 55%,#062825 100%);transition:background .6s}
     .island-stage.tod-sunset{background:linear-gradient(180deg,#3B1654 0%,#B44318 55%,#062825 100%)}
     .island-stage.tod-night{background:linear-gradient(180deg,#050918 0%,#0E2244 60%,#062825 100%)}
-    .gl-canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+    .gl-canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;pointer-events:auto;position:relative;z-index:1}
     .overlay-layer{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden}
     .selected-badge,.comp-speech{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.4)}
-    .selected-badge{padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5}
-    .comp-speech{padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px}
+    .selected-badge{padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5;max-width:144px;overflow:hidden;text-overflow:ellipsis}
+    .comp-speech{padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;max-width:184px;overflow:hidden;text-overflow:ellipsis}
     .house-bar{position:absolute;top:58px;left:10px;right:10px;z-index:26;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-    .house-bar.embedded{top:104px}
+    .house-bar.embedded{top:102px}
     .house-exit-btn{pointer-events:auto;padding:7px 12px;border-radius:12px;border:1px solid #6EE7B7;background:rgba(6,40,37,.92);color:#ECFDF5;font-size:12px;font-weight:800;cursor:pointer}
     .house-title-pill{padding:6px 12px;border-radius:999px;background:rgba(11,17,32,.85);border:1px solid rgba(244,199,106,.45);color:#FDE68A;font-size:11.5px;font-weight:800}
-    .room-quick-bar{position:absolute;left:10px;right:10px;bottom:84px;z-index:25;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
-    .room-quick-bar.embedded{bottom:calc(154px + env(safe-area-inset-bottom,0px))}
+    .room-quick-bar{position:absolute;left:10px;right:10px;bottom:84px;z-index:25;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:auto}
+    .room-quick-bar.embedded{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
     .room-btn{padding:6px 10px;border-radius:12px;border:1px solid rgba(16,185,129,.45);background:rgba(11,17,32,.88);color:#ECFDF5;font-size:11px;font-weight:700;cursor:pointer}
     .island-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(180deg,#0D4A42,#062825)}
     .fallback-title{margin:0;font-size:14px;font-weight:800;color:#ECFDF5}.fallback-sub{margin:0;font-size:12px;color:#A7F3D0;max-width:280px}
     .fallback-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
-    .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px}
+    .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
-    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:84px;max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px}
-    .zone-popup-card.embedded{bottom:calc(154px + env(safe-area-inset-bottom,0px))}
+    .zone-popup-card{position:absolute;left:12px;right:12px;bottom:84px;max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
+    .zone-popup-card.embedded{bottom:calc(168px + env(safe-area-inset-bottom,0px))}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
     .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}.zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
     .zone-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1E293B;color:#94A3B8}.zone-badge.unlocked{background:rgba(16,185,129,.18);color:#6EE7B7}
@@ -180,6 +180,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @ViewChild('speechEl', { static: false }) speechRef?: ElementRef<HTMLDivElement>;
 
   private readonly ngZone = inject(NgZone);
+  private readonly injector = inject(Injector);
   private readonly sfx = inject(WorldSfxService);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
@@ -257,6 +258,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'future-expansion', x: 6.4, y: 3.3, z: -5.4 }
   ];
 
+  private readonly boundPointerDown = (ev: PointerEvent) => this.onPointerDown(ev);
+  private readonly boundPointerUp = (ev: PointerEvent) => this.onPointerUp(ev);
+
   private readonly onVisibilityChange = () => {
     if (document.hidden) this.stopLoop();
     else if (!this.destroyed && !this.renderError()) this.startLoop();
@@ -264,10 +268,26 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   ngAfterViewInit(): void {
     this.reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const stage = this.stageRef?.nativeElement;
     this.ngZone.runOutsideAngular(() => {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
+      if (stage) {
+        stage.addEventListener('pointerdown', this.boundPointerDown, { passive: true });
+        stage.addEventListener('pointerup', this.boundPointerUp, { passive: true });
+      }
       this.initTimer = setTimeout(() => this.initThree(), 0);
     });
+    afterNextRender(
+      () => {
+        this.ngZone.runOutsideAngular(() => {
+          this.handleResize();
+          if (this.renderer && this.scene && this.camera) {
+            this.renderer.render(this.scene, this.camera);
+          }
+        });
+      },
+      { injector: this.injector }
+    );
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -292,6 +312,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.postResizeTimer2) clearTimeout(this.postResizeTimer2);
     if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
     this.resizeObs?.disconnect();
+    const stage = this.stageRef?.nativeElement;
+    if (stage) {
+      stage.removeEventListener('pointerdown', this.boundPointerDown);
+      stage.removeEventListener('pointerup', this.boundPointerUp);
+    }
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.disposeThree();
   }
@@ -425,17 +450,19 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         return;
       }
       if (obj.userData['roomAction']) {
-        this.handleRoomAction(String(obj.userData['roomAction']));
+        const action = String(obj.userData['roomAction']);
+        this.ngZone.run(() => this.handleRoomAction(action));
         return;
       }
       if (obj.userData['collectibleCode']) {
         const code = String(obj.userData['collectibleCode']);
         const item = this.collectibles.find((c) => c.code === code);
-        if (item) this.onDiscoverAction(item);
+        if (item) this.ngZone.run(() => this.onDiscoverAction(item));
         return;
       }
       if (obj.userData['regionCode']) {
-        this.focusZone(String(obj.userData['regionCode']), true);
+        const code = String(obj.userData['regionCode']);
+        this.ngZone.run(() => this.focusZone(code, true));
         return;
       }
       obj = obj.parent;
@@ -1272,9 +1299,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           const v = new THREE.Vector3(z.x, z.y + 2.6, z.z).project(this.camera);
           const sx = Math.round((v.x * 0.5 + 0.5) * w);
           const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+          const cx = Math.max(76, Math.min(Math.max(76, w - 76), sx));
+          const cy = Math.max(124, Math.min(Math.max(124, h - 170), sy));
           badgeEl.style.display = 'block';
-          badgeEl.style.left = `${sx}px`;
-          badgeEl.style.top = `${sy}px`;
+          badgeEl.style.left = `clamp(76px, ${cx}px, calc(100% - 76px))`;
+          badgeEl.style.top = `${cy}px`;
           if (badgeEl.textContent !== reg.nameTh) badgeEl.textContent = reg.nameTh;
         } else {
           badgeEl.style.display = 'none';
@@ -1288,9 +1317,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.85, this.walkPos.z).project(this.camera);
         const sx = Math.round((v.x * 0.5 + 0.5) * w);
         const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+        const cx = Math.max(96, Math.min(Math.max(96, w - 96), sx));
+        const cy = Math.max(124, Math.min(Math.max(124, h - 180), sy));
         speechEl.style.display = 'block';
-        speechEl.style.left = `${sx}px`;
-        speechEl.style.top = `${sy}px`;
+        speechEl.style.left = `clamp(96px, ${cx}px, calc(100% - 96px))`;
+        speechEl.style.top = `${cy}px`;
         if (speechEl.textContent !== this.speechText) speechEl.textContent = this.speechText;
       } else {
         speechEl.style.display = 'none';

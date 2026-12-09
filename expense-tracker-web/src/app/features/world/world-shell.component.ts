@@ -55,64 +55,65 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
       }
 
-      <!-- TOP-LEFT FLOATING GLASS HUD -->
-      <div class="hud-top-left" [class.embedded]="embedded">
-        <div class="hud-profile-pill">
-          @if (!embedded) {
-            <a routerLink="/" aria-label="กลับหน้าการเงิน" class="hud-back-btn">
-              <lucide-icon name="arrow-left" [size]="16" />
-            </a>
-          }
-          <div class="hud-lv-badge">
-            <span class="lv-lbl">LV</span>
-            <span class="lv-num">{{ world.state()?.profile?.level ?? 1 }}</span>
-          </div>
-          <div class="hud-meta">
-            <div class="hud-meta-top">
-              <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-4</span></span>
+      <!-- UNIFIED TOP HUD BAR (pointer-events: none wrapper; auto only on interactive pills/buttons) -->
+      <div class="hud-top-bar" [class.embedded]="embedded">
+        <div class="hud-left-col">
+          <div class="hud-profile-pill">
+            @if (!embedded) {
+              <a routerLink="/" aria-label="กลับหน้าการเงิน" class="hud-back-btn">
+                <lucide-icon name="arrow-left" [size]="16" />
+              </a>
+            }
+            <div class="hud-lv-badge">
+              <span class="lv-lbl">LV</span>
+              <span class="lv-num">{{ world.state()?.profile?.level ?? 1 }}</span>
+            </div>
+            <div class="hud-meta">
+              <div class="hud-meta-top">
+                <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-5</span></span>
+                @if (world.state(); as s) {
+                  <span class="hud-xp-count">💎 {{ s.profile.totalXp }}</span>
+                }
+              </div>
               @if (world.state(); as s) {
-                <span class="hud-xp-count">💎 {{ s.profile.totalXp }}</span>
+                <div class="hud-bar-row">
+                  <div class="xp-track">
+                    <div class="xp-fill" [style.width.%]="(s.profile.xpIntoLevel / (s.profile.xpForNextLevel || 1)) * 100"></div>
+                  </div>
+                  <span class="streak-pill">🔥{{ s.profile.currentStreak }}</span>
+                </div>
               }
             </div>
-            @if (world.state(); as s) {
-              <div class="hud-bar-row">
-                <div class="xp-track">
-                  <div class="xp-fill" [style.width.%]="(s.profile.xpIntoLevel / (s.profile.xpForNextLevel || 1)) * 100"></div>
-                </div>
-                <span class="streak-pill">🔥{{ s.profile.currentStreak }}</span>
-              </div>
-            }
           </div>
+
+          @if (world.xpPopup(); as pop) {
+            <div class="hud-xp-popup">✨ +{{ pop.amount }} XP • {{ pop.label }}</div>
+          }
         </div>
 
-        @if (world.xpPopup(); as pop) {
-          <div class="hud-xp-popup">✨ +{{ pop.amount }} XP • {{ pop.label }}</div>
-        }
-      </div>
-
-      <!-- TOP-RIGHT FLOATING GLASS HUD -->
-      <div class="hud-top-right" [class.embedded]="embedded">
-        <button
-          type="button"
-          (click)="sfx.toggleMute()"
-          [attr.aria-label]="sfx.muted() ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'"
-          class="hud-btn"
-          [class.active]="!sfx.muted()">
-          <span>{{ sfx.muted() ? '🔇' : '🔊' }}</span>
-        </button>
-        <button type="button" (click)="sfx.playTap(); world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
-          <span>{{ timeIcon() }}</span>
-          <span class="hud-btn-text">{{ timeLabel() }}</span>
-        </button>
-        <button
-          type="button"
-          (click)="world.showMiniMap.set(!world.showMiniMap())"
-          aria-label="เปิดแผนที่โซน"
-          class="hud-btn"
-          [class.active]="world.showMiniMap()">
-          <span>🗺️</span>
-          <span class="hud-btn-text">แผนที่</span>
-        </button>
+        <div class="hud-top-actions">
+          <button
+            type="button"
+            (click)="sfx.toggleMute()"
+            [attr.aria-label]="sfx.muted() ? 'เปิดเสียงเกม' : 'ปิดเสียงเกม'"
+            class="hud-btn"
+            [class.active]="!sfx.muted()">
+            <span>{{ sfx.muted() ? '🔇' : '🔊' }}</span>
+          </button>
+          <button type="button" (click)="sfx.playTap(); world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
+            <span>{{ timeIcon() }}</span>
+            <span class="hud-btn-text">{{ timeLabel() }}</span>
+          </button>
+          <button
+            type="button"
+            (click)="world.showMiniMap.set(!world.showMiniMap())"
+            aria-label="เปิดแผนที่โซน"
+            class="hud-btn"
+            [class.active]="world.showMiniMap()">
+            <span>🗺️</span>
+            <span class="hud-btn-text">แผนที่</span>
+          </button>
+        </div>
       </div>
 
       <!-- MINI-MAP DRAWER -->
@@ -206,43 +207,43 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
   styles: [`
     :host{display:block;width:100%}
     .world-viewport{position:relative;width:100%;height:100dvh;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
-    .world-viewport.embedded{height:calc(100dvh - 76px);min-height:540px;border-radius:20px;border:1px solid rgba(16,185,129,.32);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+    .world-viewport.embedded{height:calc(100dvh - 132px);min-height:500px;border-radius:20px;border:1px solid rgba(16,185,129,.32);box-shadow:0 18px 40px rgba(0,0,0,.45)}
     .world-center-state{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#0D4A42,#062825)}
     .loading-badge{width:54px;height:54px;border-radius:18px;background:rgba(16,185,129,.2);border:1px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px}
     .state-text{margin:0;font-size:13px;font-weight:700;color:#A7F3D0}.state-text.error{color:#FDA4AF}
     .retry-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
-    .hud-top-left{position:absolute;top:10px;left:10px;z-index:30;display:flex;flex-direction:column;gap:6px;max-width:62vw}
-    .hud-top-left.embedded,.hud-top-right.embedded{top:56px}
+    .hud-top-bar{position:absolute;top:10px;left:10px;right:10px;z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:6px;pointer-events:none}
+    .hud-left-col{display:flex;flex-direction:column;gap:6px;min-width:0;pointer-events:none}
+    .hud-top-actions{display:flex;align-items:center;gap:6px;align-self:flex-end;pointer-events:auto}
+    @media(min-width:640px){.hud-top-bar{flex-direction:row;align-items:flex-start;justify-content:space-between}.hud-left-col{max-width:440px}.hud-top-actions{align-self:flex-start}}
     .hud-profile-pill,.hud-btn,.minimap-drawer,.world-dock{background:rgba(11,17,32,.84);backdrop-filter:blur(10px);border:1px solid rgba(16,185,129,.36)}
-    .hud-profile-pill{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+    .hud-profile-pill{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
     .hud-back-btn{width:30px;height:30px;border-radius:10px;background:#0F172A;border:1px solid #334155;color:#E2E8F0;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0}
     .hud-lv-badge{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#34D399,#059669);color:#062825;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;flex-shrink:0}
     .lv-lbl{font-size:8px;line-height:1}.lv-num{font-size:14px;line-height:1.05}
-    .hud-meta{min-width:112px;flex:1}
+    .hud-meta{min-width:0;flex:1}
     .hud-meta-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:800}
     .hud-brand{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ver-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:6px;background:rgba(16,185,129,.22);color:#6EE7B7;margin-left:3px;vertical-align:middle}.hud-xp-count{color:#6EE7B7;flex-shrink:0}
     .hud-bar-row{display:flex;align-items:center;gap:6px;margin-top:3px}
     .xp-track{flex:1;height:7px;border-radius:999px;background:#1E293B;overflow:hidden}
     .xp-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A);transition:width .5s ease}
     .streak-pill{font-size:10px;font-weight:800;color:#F4C76A;flex-shrink:0}
-    .hud-xp-popup{align-self:flex-start;padding:5px 12px;border-radius:999px;background:linear-gradient(90deg,#34D399,#F4C76A);color:#062825;font-size:11px;font-weight:900;box-shadow:0 8px 20px rgba(16,185,129,.45)}
-    .hud-top-right{position:absolute;top:10px;right:10px;z-index:30;display:flex;align-items:center;gap:6px}
-    .hud-btn{height:36px;padding:0 10px;border-radius:14px;color:#ECFDF5;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+    .hud-xp-popup{pointer-events:auto;align-self:flex-start;padding:5px 12px;border-radius:999px;background:linear-gradient(90deg,#34D399,#F4C76A);color:#062825;font-size:11px;font-weight:900;box-shadow:0 8px 20px rgba(16,185,129,.45)}
+    .hud-btn{height:34px;padding:0 10px;border-radius:12px;color:#ECFDF5;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
     .hud-btn.active{background:#10B981;color:#062825;border-color:#6EE7B7}
     .hud-btn-text{display:none}@media(min-width:640px){.hud-btn-text{display:inline}}
-    .minimap-drawer{position:absolute;top:52px;right:10px;z-index:35;width:240px;max-height:60%;overflow-y:auto;border-radius:18px;padding:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px}
-    .minimap-drawer.embedded{top:98px}
+    .minimap-drawer{position:absolute;top:102px;right:10px;z-index:35;width:240px;max-height:56%;overflow-y:auto;border-radius:18px;padding:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+    @media(min-width:640px){.minimap-drawer{top:56px}}
     .minimap-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:#6EE7B7;padding:2px 4px}
     .minimap-close,.game-modal-close{border-radius:999px;border:1px solid #334155;background:#0F172A;color:#CBD5E1;cursor:pointer}
     .minimap-close{width:24px;height:24px;font-size:12px}
     .minimap-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:#0F172A;border:1px solid #1E293B;color:#E2E8F0;cursor:pointer}
     .minimap-item.selected{background:rgba(16,185,129,.18);border-color:#10B981;color:#fff}
     .mm-name{font-size:12px;font-weight:700}.mm-sub{font-size:10px;color:#94A3B8}
-    .offline-pill{position:absolute;top:58px;left:10px;z-index:25;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.45);color:#FDE68A;font-size:10px;font-weight:700}
-    .world-toast{position:absolute;top:58px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:14px;background:#10B981;color:#062825;font-size:12px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.4);max-width:88%;text-align:center}
-    .world-toast.embedded{top:104px}
-    .world-dock{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto}
-    .world-dock.embedded{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+    .offline-pill{position:absolute;top:102px;left:10px;z-index:25;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.45);color:#FDE68A;font-size:10px;font-weight:700;pointer-events:none}
+    .world-toast{position:absolute;top:102px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:14px;background:#10B981;color:#062825;font-size:12px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.4);max-width:88%;text-align:center;pointer-events:none}
+    .world-dock{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto;pointer-events:auto}
+    .world-dock.embedded{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
     .dock-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:54px;padding:6px 8px;border-radius:15px;border:0;background:transparent;color:#E2E8F0;cursor:pointer}
     .dock-btn:hover{background:rgba(30,41,59,.8)}.dock-btn.active{background:#10B981;color:#062825;font-weight:800;box-shadow:0 4px 14px rgba(16,185,129,.4)}
     .dock-emoji{font-size:17px;line-height:1}.dock-label{font-size:10px;font-weight:700;margin-top:3px;white-space:nowrap}

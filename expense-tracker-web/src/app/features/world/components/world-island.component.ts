@@ -50,18 +50,10 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
       } @else {
         <canvas #glCanvas class="gl-canvas" role="img" aria-label="ฉากเกาะลอยฟ้า 3D Spendly World"></canvas>
 
-        <!-- Single Selected Zone Floating Badge or Speech Bubble -->
+        <!-- Single Selected Zone Floating Badge or Speech Bubble (Direct DOM refs, zero Signal churn in rAF) -->
         <div class="overlay-layer">
-          @if (!inHouse() && selectedBadge(); as badge) {
-            <div class="selected-badge" [style.left.px]="badge.sx" [style.top.px]="badge.sy">
-              {{ badge.label }}
-            </div>
-          }
-          @if (speechBubble(); as sb) {
-            <div class="comp-speech" [style.left.px]="sb.sx" [style.top.px]="sb.sy">
-              {{ sb.text }}
-            </div>
-          }
+          <div #badgeEl class="selected-badge" style="display:none;"></div>
+          <div #speechEl class="comp-speech" style="display:none;"></div>
         </div>
       }
 
@@ -184,6 +176,8 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
 export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('glCanvas', { static: false }) canvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild('stageEl', { static: false }) stageRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('badgeEl', { static: false }) badgeRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('speechEl', { static: false }) speechRef?: ElementRef<HTMLDivElement>;
 
   private readonly ngZone = inject(NgZone);
   private readonly sfx = inject(WorldSfxService);
@@ -204,8 +198,6 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly inHouse = signal(false);
   readonly showInfoCard = signal(false);
   readonly renderError = signal<string | null>(null);
-  readonly selectedBadge = signal<{ label: string; sx: number; sy: number } | null>(null);
-  readonly speechBubble = signal<{ text: string; sx: number; sy: number } | null>(null);
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -215,7 +207,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private rafId: number | null = null;
   private resizeRafId: number | null = null;
   private initTimer: ReturnType<typeof setTimeout> | null = null;
-  private postResizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private postResizeTimer1: ReturnType<typeof setTimeout> | null = null;
+  private postResizeTimer2: ReturnType<typeof setTimeout> | null = null;
   private destroyed = false;
   private initialized = false;
   private reducedMotion = false;
@@ -295,7 +288,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.destroyed = true;
     this.stopLoop();
     if (this.initTimer) clearTimeout(this.initTimer);
-    if (this.postResizeTimer) clearTimeout(this.postResizeTimer);
+    if (this.postResizeTimer1) clearTimeout(this.postResizeTimer1);
+    if (this.postResizeTimer2) clearTimeout(this.postResizeTimer2);
     if (this.resizeRafId !== null) cancelAnimationFrame(this.resizeRafId);
     this.resizeObs?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -574,7 +568,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
       this.handleResize();
       requestAnimationFrame(() => this.handleResize());
-      this.postResizeTimer = setTimeout(() => this.handleResize(), 80);
+      this.postResizeTimer1 = setTimeout(() => {
+        this.handleResize();
+        try { window.dispatchEvent(new Event('resize')); } catch {}
+      }, 100);
+      this.postResizeTimer2 = setTimeout(() => {
+        this.handleResize();
+      }, 300);
 
       if (this.reducedMotion) renderer.render(scene, camera);
       else this.startLoop();
@@ -1261,27 +1261,40 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const w = stage.clientWidth;
     const h = stage.clientHeight;
 
-    if (!this.inHouse()) {
-      const z = this.zones3D.find((item) => item.code === this.selectedCode);
-      const reg = this.regions.find((r) => r.code === this.selectedCode);
-      if (z && reg) {
-        const v = new THREE.Vector3(z.x, z.y + 2.6, z.z).project(this.camera);
-        const sx = Math.round((v.x * 0.5 + 0.5) * w);
-        const sy = Math.round((-v.y * 0.5 + 0.5) * h);
-        const cur = this.selectedBadge();
-        if (!cur || Math.abs(cur.sx - sx) > 2 || Math.abs(cur.sy - sy) > 2 || cur.label !== reg.nameTh) {
-          this.ngZone.run(() => this.selectedBadge.set({ label: reg.nameTh, sx, sy }));
+    const badgeEl = this.badgeRef?.nativeElement;
+    if (badgeEl) {
+      if (this.inHouse()) {
+        badgeEl.style.display = 'none';
+      } else {
+        const z = this.zones3D.find((item) => item.code === this.selectedCode);
+        const reg = this.regions.find((r) => r.code === this.selectedCode);
+        if (z && reg) {
+          const v = new THREE.Vector3(z.x, z.y + 2.6, z.z).project(this.camera);
+          const sx = Math.round((v.x * 0.5 + 0.5) * w);
+          const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+          badgeEl.style.display = 'block';
+          badgeEl.style.left = `${sx}px`;
+          badgeEl.style.top = `${sy}px`;
+          if (badgeEl.textContent !== reg.nameTh) badgeEl.textContent = reg.nameTh;
+        } else {
+          badgeEl.style.display = 'none';
         }
       }
     }
 
-    if (this.speechText && Date.now() < this.speechUntil && this.companionGroup) {
-      const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.85, this.walkPos.z).project(this.camera);
-      const sx = Math.round((v.x * 0.5 + 0.5) * w);
-      const sy = Math.round((-v.y * 0.5 + 0.5) * h);
-      this.ngZone.run(() => this.speechBubble.set({ text: this.speechText!, sx, sy }));
-    } else if (this.speechBubble()) {
-      this.ngZone.run(() => this.speechBubble.set(null));
+    const speechEl = this.speechRef?.nativeElement;
+    if (speechEl) {
+      if (this.speechText && Date.now() < this.speechUntil && this.companionGroup) {
+        const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.85, this.walkPos.z).project(this.camera);
+        const sx = Math.round((v.x * 0.5 + 0.5) * w);
+        const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+        speechEl.style.display = 'block';
+        speechEl.style.left = `${sx}px`;
+        speechEl.style.top = `${sy}px`;
+        if (speechEl.textContent !== this.speechText) speechEl.textContent = this.speechText;
+      } else {
+        speechEl.style.display = 'none';
+      }
     }
   }
 

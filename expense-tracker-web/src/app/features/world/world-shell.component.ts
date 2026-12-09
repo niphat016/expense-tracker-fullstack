@@ -69,7 +69,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           </div>
           <div class="hud-meta">
             <div class="hud-meta-top">
-              <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-3</span></span>
+              <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-4</span></span>
               @if (world.state(); as s) {
                 <span class="hud-xp-count">💎 {{ s.profile.totalXp }}</span>
               }

@@ -94,6 +94,9 @@ export class WorldStateService {
     try {
       const res = await firstValueFrom(this.api.claimQuest(questCode));
       this.showToast(res.message);
+      if (res.profile) {
+        this.state.update((cur) => (cur ? { ...cur, profile: res.profile } : cur));
+      }
       if (res.xpAwarded > 0) {
         this.triggerXpPopup(res.xpAwarded, 'ภารกิจสำเร็จ!');
       }
@@ -114,6 +117,9 @@ export class WorldStateService {
     try {
       const res = await firstValueFrom(this.api.discoverCollectible(collectibleCode));
       this.showToast(res.message);
+      if (res.profile) {
+        this.state.update((cur) => (cur ? { ...cur, profile: res.profile } : cur));
+      }
       if (res.xpAwarded > 0) {
         this.triggerXpPopup(res.xpAwarded, 'ค้นพบของสะสม!');
       }

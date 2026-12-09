@@ -65,7 +65,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           </div>
           <div class="hud-meta">
             <div class="hud-meta-top">
-              <span class="hud-brand">SPENDLY WORLD</span>
+              <span class="hud-brand">SPENDLY WORLD <span class="ver-tag">v-world-2</span></span>
               @if (world.state(); as s) {
                 <span class="hud-xp-count">💎 {{ s.profile.totalXp }}</span>
               }
@@ -215,7 +215,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .lv-lbl{font-size:8px;line-height:1}.lv-num{font-size:14px;line-height:1.05}
     .hud-meta{min-width:112px;flex:1}
     .hud-meta-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:800}
-    .hud-brand{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hud-xp-count{color:#6EE7B7;flex-shrink:0}
+    .hud-brand{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ver-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:6px;background:rgba(16,185,129,.22);color:#6EE7B7;margin-left:3px;vertical-align:middle}.hud-xp-count{color:#6EE7B7;flex-shrink:0}
     .hud-bar-row{display:flex;align-items:center;gap:6px;margin-top:3px}
     .xp-track{flex:1;height:7px;border-radius:999px;background:#1E293B;overflow:hidden}
     .xp-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#10B981,#F4C76A);transition:width .5s ease}

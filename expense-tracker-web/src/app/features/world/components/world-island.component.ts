@@ -529,10 +529,15 @@ export class WorldIslandComponent implements OnChanges, OnDestroy {
     const xPct = ((ev.clientX - rect.left) / rect.width) * 100;
     const yPct = ((ev.clientY - rect.top) / rect.height) * 100;
     if (xPct >= 8 && xPct <= 92 && yPct >= 14 && yPct <= 86) {
+      const dist = Math.hypot(xPct - this.compX(), yPct - this.compY());
+      const dur = Math.round(Math.max(380, Math.min(1400, dist * 22)));
       this.tapMarker.set({ x: xPct, y: yPct });
       if (this.tapTimer) clearTimeout(this.tapTimer);
-      this.tapTimer = setTimeout(() => this.tapMarker.set(null), 650);
-      this.walkTo(xPct, yPct);
+      this.tapTimer = setTimeout(() => this.tapMarker.set(null), dur + 150);
+      this.speechText.set('กำลังเดินไปสำรวจ... 🐾');
+      if (this.speechTimer) clearTimeout(this.speechTimer);
+      this.speechTimer = setTimeout(() => this.speechText.set(null), dur + 1200);
+      this.walkTo(xPct, yPct, 'ถึงจุดหมายแล้ว! ✨');
     }
   }
 }

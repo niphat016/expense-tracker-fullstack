@@ -235,9 +235,9 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .gl-canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;pointer-events:auto;position:relative;z-index:1}
     .overlay-layer{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden}
     .selected-badge,.comp-speech{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;font-weight:800;box-shadow:0 6px 16px rgba(0,0,0,.4)}
-    .selected-badge{padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5;max-width:144px;overflow:hidden;text-overflow:ellipsis}
-    .comp-speech{padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;max-width:184px;overflow:hidden;text-overflow:ellipsis}
-    .quest-exclaim{pointer-events:auto;position:absolute;transform:translate(-50%,-100%);width:26px;height:26px;border-radius:999px;border:2px solid #FFFBEB;background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#062825;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(245,158,11,.65);animation:questBounce 1.2s ease-in-out infinite}
+    .selected-badge{z-index:5;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.95);color:#062825;font-size:11px;border:1px solid #ECFDF5;max-width:144px;overflow:hidden;text-overflow:ellipsis}
+    .comp-speech{z-index:24;padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;max-width:184px;overflow:hidden;text-overflow:ellipsis}
+    .quest-exclaim{z-index:4;pointer-events:auto;position:absolute;transform:translate(-50%,-100%);width:26px;height:26px;border-radius:999px;border:2px solid #FFFBEB;background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#062825;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(245,158,11,.65);animation:questBounce 1.2s ease-in-out infinite}
     @keyframes questBounce{0%,100%{margin-top:0}50%{margin-top:-6px}}
     .house-bar{position:absolute;top:58px;left:10px;right:10px;z-index:26;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
     .house-bar.embedded{top:102px}
@@ -431,7 +431,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'dream-district', x: 25.0, y: 1.25, z: -14.0 },
     { code: 'adventure-harbor', x: 4.0, y: -0.12, z: 46.5 },
     { code: 'collectors-garden', x: -22.0, y: 0.33, z: 14.0 },
-    { code: 'future-expansion', x: 32.0, y: -0.2, z: -34.0 }
+    { code: 'future-expansion', x: 18.0, y: 0.33, z: -22.0 }
   ];
 
   private readonly boundPointerDown = (ev: PointerEvent) => this.onPointerDown(ev);
@@ -1728,7 +1728,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const kayBase = '/assets/world/models/medieval-kaykit';
     const qBase = '/assets/world/models/nature-quaternius';
     const treeSpecs: { url: string; targetHeight: number }[] = [
-      { url: `${kayBase}/tree-single-A.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+      { url: `${qBase}/tree-round-c.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
       { url: `${qBase}/tree-round-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
       { url: `${qBase}/tree-round-b.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-maple-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed }
@@ -2208,17 +2208,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(forest);
     this.interactiveMeshes.push(forest);
 
-    // 3. Crystal Lake Sanctuary (Next to Emerald Village — Kenney Fantasy Round Fountain GLB)
+    // 3. Crystal Lake Sanctuary (Clean flat water surface flush with grass + small GLB pebbles along bank)
     const lakeZone = new THREE.Group();
     lakeZone.position.set(12.5, 0.34, 4.5);
-    lakeZone.scale.setScalar(1.35);
     lakeZone.userData['regionCode'] = 'crystal-lake';
-    this.attachGlbToGroup(
-      lakeZone,
-      '/assets/world/models/kenney-fantasy/fountain-round.glb',
-      () => new THREE.Group(),
-      { targetHeight: WORLD_HEIGHTS.fountain, position: [0, 0, 0], castShadow: true }
-    );
     group.add(lakeZone);
     this.interactiveMeshes.push(lakeZone);
 
@@ -2226,37 +2219,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const mtn = new THREE.Group();
     mtn.position.set(-2.0, 1.9, -37.0);
     mtn.userData['regionCode'] = 'achievement-mountain';
-    const mtnRockMat = new THREE.MeshStandardMaterial({ color: 0xa5b4fc, roughness: 0.85 });
-    const mtnDarkMat = new THREE.MeshStandardMaterial({ color: 0xb8a99a, roughness: 0.88 });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.75 });
-    const buildFallbackMtn = () => {
-      const fg = new THREE.Group();
-      const pMain = new THREE.Mesh(new THREE.ConeGeometry(5.6, 11.2, 8), mtnRockMat);
-      pMain.position.y = 5.4;
-      pMain.castShadow = true;
-      const snowMain = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.4, 8), snowMat);
-      snowMain.position.y = 8.9;
-      const pLeft = new THREE.Mesh(new THREE.ConeGeometry(4.2, 8.2, 7), mtnDarkMat);
-      pLeft.position.set(-4.6, 3.9, 1.4);
-      pLeft.castShadow = true;
-      const snowL = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.0, 7), snowMat);
-      snowL.position.set(-4.6, 6.6, 1.4);
-      const pRight = new THREE.Mesh(new THREE.ConeGeometry(4.0, 7.6, 7), mtnDarkMat);
-      pRight.position.set(4.5, 3.6, 1.1);
-      pRight.castShadow = true;
-      const snowR = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.7, 7), snowMat);
-      snowR.position.set(4.5, 6.1, 1.1);
-      const pBack = new THREE.Mesh(new THREE.ConeGeometry(3.4, 6.4, 7), mtnRockMat);
-      pBack.position.set(1.8, 3.1, -2.5);
-      pBack.castShadow = true;
-      const beacon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0xf4c76a, emissive: 0xf4c76a, emissiveIntensity: 0.85 })
-      );
-      beacon.position.y = 11.4;
-      fg.add(pMain, snowMain, pLeft, snowL, pRight, snowR, pBack, beacon);
-      return fg;
-    };
+    const buildFallbackMtn = () => new THREE.Group();
     this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass.glb`, buildFallbackMtn, { targetHeight: 26.0, position: [0, -0.4, 0] });
     this.attachGlbToGroup(mtn, `${kay}/mountain-A.glb`, () => new THREE.Group(), { targetHeight: 19.5, position: [-10.0, -0.6, 1.5], rotationY: 0.4, castShadow: false });
     this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass.glb`, () => new THREE.Group(), { targetHeight: 18.0, position: [10.0, -0.6, 1.2], rotationY: -0.5, castShadow: false });
@@ -2269,35 +2232,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const dream = new THREE.Group();
     dream.position.set(25.0, 1.25, -14.0);
     dream.userData['regionCode'] = 'dream-district';
-    const buildFallbackDream = () => {
-      const dg = new THREE.Group();
-      const dBase = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.3, 0.45, 20), stoneMat);
-      dBase.position.y = 0.22;
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, 2.6, 20), wallMat);
-      tower.position.y = 1.65;
-      tower.castShadow = true;
-      const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.48, 0.1), this.windowMat!);
-      dWin.position.set(0, 1.4, 0.9);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.15, 20), new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.65 }));
-      cap.position.y = 3.5;
-      cap.castShadow = true;
-      const blades = new THREE.Group();
-      blades.position.set(0, 2.45, 0.92);
-      const sailMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7 });
-      for (let i = 0; i < 4; i++) {
-        const arm = new THREE.Group();
-        arm.rotation.z = (Math.PI / 2) * i;
-        const spar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.4, 0.06), woodMat);
-        spar.position.y = 0.72;
-        const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.0, 0.03), sailMat);
-        cloth.position.set(0.22, 0.85, 0.02);
-        arm.add(spar, cloth);
-        blades.add(arm);
-      }
-      this.windmillBlades = blades;
-      dg.add(dBase, tower, dWin, cap, blades, makeCottage(-2.4, 1.2, 0.4, 0.72, 'sky'));
-      return dg;
-    };
+    const buildFallbackDream = () => new THREE.Group();
     this.attachGlbToGroup(dream, `${kay}/tower-A.glb`, buildFallbackDream, { targetHeight: WORLD_HEIGHTS.tower, position: [0, 0, 0], rotationY: -0.35 });
     this.attachGlbToGroup(dream, `${kay}/home-B.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.houseB, position: [-3.4, 0, 1.8], rotationY: 0.45, castShadow: false });
     group.add(dream);
@@ -2400,36 +2335,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(garden);
     this.interactiveMeshes.push(garden);
 
-    // 8. Future Expansion Sandy Sea Islet (Small coastal sandbar with Lighthouse Tower, Palm Tree & Treasure Chest)
+    // 8. Future Expansion Zone Anchor (clean, no extra brown peninsula or floating cliff)
     const sat = new THREE.Group();
-    sat.position.set(32.0, -0.2, -34.0);
+    sat.position.set(18.0, 0.33, -22.0);
     sat.userData['regionCode'] = 'future-expansion';
-    this.attachGlbToGroup(
-      sat,
-      '/assets/world/models/kenney-pirate/patch-sand.glb',
-      () => new THREE.Group(),
-      { targetHeight: 1.15, position: [0, 0, 0], castShadow: false }
-    );
-    this.attachGlbToGroup(
-      sat,
-      '/assets/world/models/medieval-kaykit/tower-A.glb',
-      () => new THREE.Group(),
-      { targetHeight: 5.2, position: [-0.35, 0.35, -0.25], rotationY: 0.4, castShadow: true }
-    );
-    this.attachGlbToGroup(
-      sat,
-      '/assets/world/models/kenney-pirate/palm-detailed-bend.glb',
-      () => new THREE.Group(),
-      { targetHeight: 3.4, position: [1.35, 0.3, 0.65], rotationY: -0.5, castShadow: true }
-    );
-    this.attachGlbToGroup(
-      sat,
-      '/assets/world/models/kenney-pirate/chest.glb',
-      () => new THREE.Group(),
-      { targetHeight: 0.75, position: [0.6, 0.35, 1.0], rotationY: -0.35, castShadow: false }
-    );
     this.satRing = null;
-    this.satelliteGroup = sat;
+    this.satelliteGroup = null;
     group.add(sat);
     this.interactiveMeshes.push(sat);
 
@@ -2635,20 +2546,6 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       g.userData['npcSpeech'] = cfg.speech;
 
       const fallback = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.22, 0.38, 6, 10),
-        new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.7 })
-      );
-      body.position.y = 0.42;
-      body.castShadow = true;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), skinMat);
-      head.position.y = 0.92;
-      const hat = new THREE.Mesh(
-        new THREE.ConeGeometry(0.28, 0.22, 12),
-        new THREE.MeshStandardMaterial({ color: cfg.hat, roughness: 0.75 })
-      );
-      hat.position.y = 1.14;
-      fallback.add(body, head, hat);
       g.add(fallback);
 
       scene.add(g);
@@ -2923,18 +2820,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     earR.position.x = 0.22;
     earR.rotation.z = -0.18;
 
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.065, 12, 20), new THREE.MeshStandardMaterial({ color: 0xf4c76a }));
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 0.68;
-    this.companionScarfMesh = scarf;
-
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.045, 10, 18), new THREE.MeshStandardMaterial({ color: 0x34d399 }));
-    crown.rotation.x = Math.PI / 2;
-    crown.position.y = 1.24;
-    this.companionCrownMesh = crown;
+    this.companionScarfMesh = null;
+    this.companionCrownMesh = null;
 
     const fallback = new THREE.Group();
-    fallback.add(body, belly, tail, head, snout, eyeL, eyeR, specL, specR, cheekL, cheekR, earL, earR, scarf, crown);
+    fallback.add(body, belly, tail, head, snout, eyeL, eyeR, specL, specR, cheekL, cheekR, earL, earR);
     fallback.scale.setScalar(0.8);
     g.add(fallback);
     this.playerFallbackGroup = fallback;
@@ -3543,9 +3433,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const speechEl = this.speechRef?.nativeElement;
     if (speechEl) {
       if (this.speechText && Date.now() < this.speechUntil && this.companionGroup) {
-        const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 1.85, this.walkPos.z).project(this.camera);
+        const v = new THREE.Vector3(this.walkPos.x, this.walkPos.y + 3.25, this.walkPos.z).project(this.camera);
         const sx = Math.round((v.x * 0.5 + 0.5) * w);
-        const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+        const sy = Math.round((-v.y * 0.5 + 0.5) * h) - 24;
         const cx = Math.max(96, Math.min(Math.max(96, w - 96), sx));
         const cy = Math.max(124, Math.min(Math.max(124, h - 180), sy));
         speechEl.style.display = 'block';

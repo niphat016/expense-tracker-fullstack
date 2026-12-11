@@ -81,8 +81,8 @@ export class GlbLoaderService {
   private readonly loader = new GLTFLoader();
   private readonly cache = new Map<string, Promise<CachedTemplate>>();
 
-  async loadGlbModel(url: string, targetHeight?: number): Promise<THREE.Group> {
-    const template = await this.getTemplate(url, targetHeight);
+  async loadGlbModel(url: string, targetHeight?: number, maxSpan?: number): Promise<THREE.Group> {
+    const template = await this.getTemplate(url, targetHeight, maxSpan);
     return template.root.clone(true);
   }
 
@@ -96,11 +96,11 @@ export class GlbLoaderService {
     };
   }
 
-  private getTemplate(url: string, targetHeight?: number): Promise<CachedTemplate> {
-    const key = `${url}|${targetHeight ?? 'raw'}`;
+  private getTemplate(url: string, targetHeight?: number, maxSpan?: number): Promise<CachedTemplate> {
+    const key = `${url}|${targetHeight ?? 'raw'}|${maxSpan ?? 'none'}`;
     let pending = this.cache.get(key);
     if (!pending) {
-      pending = this.fetchAndNormalize(url, targetHeight).catch((err) => {
+      pending = this.fetchAndNormalize(url, targetHeight, maxSpan).catch((err) => {
         this.cache.delete(key);
         throw err;
       });
@@ -109,7 +109,7 @@ export class GlbLoaderService {
     return pending;
   }
 
-  private async fetchAndNormalize(url: string, targetHeight?: number): Promise<CachedTemplate> {
+  private async fetchAndNormalize(url: string, targetHeight?: number, maxSpan?: number): Promise<CachedTemplate> {
     const gltf = await this.loader.loadAsync(url);
     const root = gltf.scene;
     root.updateMatrixWorld(true);
@@ -132,8 +132,13 @@ export class GlbLoaderService {
     const box = new THREE.Box3().setFromObject(root);
     box.getSize(size);
 
-    if (targetHeight && targetHeight > 0) {
-      const scale = targetHeight / Math.max(0.01, size.y);
+    if ((targetHeight && targetHeight > 0) || (maxSpan && maxSpan > 0)) {
+      let scale = targetHeight && targetHeight > 0 ? targetHeight / Math.max(0.01, size.y) : Infinity;
+      if (maxSpan && maxSpan > 0) {
+        const horiz = Math.max(0.01, size.x, size.z);
+        scale = Math.min(scale, maxSpan / horiz);
+      }
+      if (!Number.isFinite(scale)) scale = 1;
       root.scale.multiplyScalar(scale);
       root.updateMatrixWorld(true);
       const scaledBox = new THREE.Box3().setFromObject(root);

@@ -1450,22 +1450,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mouthFoam.position.set(18.0, -0.36, 49.8);
     group.add(mouthFoam);
 
-    // Wooden Bridge spanning over the outlet river (Kenney Fantasy CC0 GLB, rescaled to fit narrow stream & village houses)
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
+    // Wooden Bridge spanning over the outlet river (Kenney Nature CC0 GLB, Box3 maxSpan = 3.6m)
     const bridge = new THREE.Group();
-    bridge.position.set(14.8, 0.34, 22.0);
-    bridge.rotation.y = -0.22;
+    bridge.position.set(14.8, 0.30, 22.0);
+    bridge.rotation.y = -0.18;
     this.attachGlbToGroup(
       bridge,
-      '/assets/world/models/kenney-fantasy/planks.glb',
+      '/assets/world/models/kenney-nature/bridge_wood.glb',
       () => new THREE.Group(),
-      { targetHeight: 0.16, position: [0, 0, 0], castShadow: true }
+      { targetHeight: 1.25, maxSpan: 3.6, position: [0, 0, 0], castShadow: true }
     );
     bridge.userData['regionCode'] = 'crystal-lake';
     group.add(bridge);
     this.interactiveMeshes.push(bridge);
 
-    // 4. Winding Cobblestone Roads connecting ALL Zones (Village <-> Lake <-> Garden <-> Harbor <-> Forest <-> Dream)
+    // 4. Winding Cobblestone Roads connecting ALL Zones (rendered with kenney-nature/path_stone.glb via InstancedMesh)
     const roadPts: [number, number, number][] = [
       // Village (-6, 2) -> Crystal Lake (12.5, 4.5)
       [-2.0, 0.34, 2.5], [1.2, 0.34, 3.2], [4.5, 0.34, 3.8], [7.2, 0.34, 4.2],
@@ -1479,20 +1478,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       // Crystal Lake (12.5, 4.5) -> Dream District NE (25, -14)
       [16.0, 0.34, 0.5], [19.0, 0.55, -4.0], [21.8, 0.85, -8.5], [23.8, 1.1, -11.8]
     ];
-    const roadGeo = new THREE.CylinderGeometry(0.58, 0.66, 0.09, 8);
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.88 });
-    const roadInst = new THREE.InstancedMesh(roadGeo, roadMat, roadPts.length);
-    roadInst.receiveShadow = true;
     const dummy = new THREE.Object3D();
-    roadPts.forEach(([x, y, z], idx) => {
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, idx * 0.5, 0);
-      dummy.scale.setScalar(1.0 + (idx % 3) * 0.14);
-      dummy.updateMatrix();
-      roadInst.setMatrixAt(idx, dummy.matrix);
-    });
-    roadInst.instanceMatrix.needsUpdate = true;
-    group.add(roadInst);
 
     // Spawn Exclusion Zone Check (prevents trees/grass/bushes/rocks from clipping bridge, river, lake, houses, tower, harbor, or roads)
     const isExcludedSpawn = (x: number, z: number, clearance = 0): boolean => {
@@ -1512,11 +1498,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return false;
     };
 
-    // 320 Ground Grass Tufts (from nature-quaternius/grass-small.glb) across the Island Plains
+    // 2,600+ Dense 3D Ground Grass Tufts (Kenney Nature grass.glb & grass_large.glb via InstancedMesh)
     const grassSpots: [number, number, number, number][] = [];
-    for (let i = 0; i < 900 && grassSpots.length < 320; i++) {
-      const ang = i * 2.39996;
-      const rNorm = Math.sqrt(((i * 73) % 1000) / 1000) * 0.88;
+    for (let i = 0; i < 4800 && grassSpots.length < 2600; i++) {
+      const ang = i * 2.3999632;
+      const rNorm = Math.sqrt(((i * 97 + 13) % 10000) / 10000) * 0.89;
       const mod = 1 + 0.14 * Math.sin(3 * ang + 0.55) + 0.08 * Math.cos(5 * ang - 0.8) + 0.04 * Math.sin(7 * ang);
       const gx = Math.cos(ang) * 48.6 * rNorm * mod;
       const gz = Math.sin(ang) * 51.3 * rNorm * mod;
@@ -1651,7 +1637,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const flowerSpots: [number, number, number, number][] = [];
     const bushGeo = new THREE.SphereGeometry(1, 10, 8);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
-    const flowerCount = 90;
+    const flowerCount = 140;
     const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerCount);
     const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
     for (let idx = 0; idx < flowerCount; idx++) {
@@ -1691,7 +1677,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
     }
 
-    void this.loadGlbNature(group, treeSpots, rockSpots, flowerSpots, grassSpots, fallbackTreeGroup);
+    const roadSpots: [number, number, number, number][] = roadPts.map(([x, y, z], idx) => [x, y, z, 0.95 + (idx % 3) * 0.12]);
+    void this.loadGlbNature(group, treeSpots, rockSpots, flowerSpots, grassSpots, roadSpots, fallbackTreeGroup);
 
     // Selection Target Ring
     const ring = new THREE.Mesh(
@@ -1712,9 +1699,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     rockSpots: [number, number, number, number][],
     flowerSpots: [number, number, number, number][],
     grassSpots: [number, number, number, number][],
+    roadSpots: [number, number, number, number][],
     fallbackGroup: THREE.Group
   ): Promise<void> {
-    return this.loadGlbNatureInternal(parentGroup, treeSpots, rockSpots, flowerSpots, grassSpots, fallbackGroup);
+    return this.loadGlbNatureInternal(parentGroup, treeSpots, rockSpots, flowerSpots, grassSpots, roadSpots, fallbackGroup);
   }
 
   private async loadGlbNatureInternal(
@@ -1723,27 +1711,35 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     rockSpots: [number, number, number, number][],
     flowerSpots: [number, number, number, number][],
     grassSpots: [number, number, number, number][],
+    roadSpots: [number, number, number, number][],
     fallbackGroup: THREE.Group
   ): Promise<void> {
-    const kayBase = '/assets/world/models/medieval-kaykit';
+    const knBase = '/assets/world/models/kenney-nature';
     const qBase = '/assets/world/models/nature-quaternius';
-    const treeSpecs: { url: string; targetHeight: number }[] = [
-      { url: `${qBase}/tree-round-c.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+    const treeSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
+      { url: `${knBase}/tree_oak.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+      { url: `${knBase}/tree_detailed.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
+      { url: `${knBase}/tree_pineRoundA.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-round-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
-      { url: `${qBase}/tree-round-b.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-maple-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed }
     ];
-    const rockSpecs: { url: string; targetHeight: number }[] = [
-      { url: `${qBase}/rock-a.glb`, targetHeight: 1.0 }
+    const rockSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
+      { url: `${knBase}/rock_smallA.glb`, targetHeight: 0.9, maxSpan: 1.15 },
+      { url: `${knBase}/rock_smallB.glb`, targetHeight: 0.85, maxSpan: 1.05 }
     ];
-    const foliageSpecs: { url: string; targetHeight: number }[] = [
-      { url: `${qBase}/bush-flowers.glb`, targetHeight: WORLD_HEIGHTS.bushLarge },
-      { url: `${qBase}/flowers-a.glb`, targetHeight: WORLD_HEIGHTS.flowers },
-      { url: `${qBase}/flowers-b.glb`, targetHeight: WORLD_HEIGHTS.flowers },
-      { url: `${qBase}/bush.glb`, targetHeight: WORLD_HEIGHTS.bush }
+    const foliageSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
+      { url: `${knBase}/flower_purpleA.glb`, targetHeight: 0.55, maxSpan: 0.85 },
+      { url: `${knBase}/flower_yellowA.glb`, targetHeight: 0.55, maxSpan: 0.85 },
+      { url: `${knBase}/flower_redA.glb`, targetHeight: 0.55, maxSpan: 0.85 },
+      { url: `${qBase}/bush-flowers.glb`, targetHeight: WORLD_HEIGHTS.bushLarge, maxSpan: 1.5 },
+      { url: `${qBase}/bush.glb`, targetHeight: WORLD_HEIGHTS.bush, maxSpan: 1.25 }
     ];
-    const grassSpecs: { url: string; targetHeight: number }[] = [
-      { url: `${qBase}/grass-small.glb`, targetHeight: 0.48 }
+    const grassSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
+      { url: `${knBase}/grass.glb`, targetHeight: 0.42, maxSpan: 0.8 },
+      { url: `${knBase}/grass_large.glb`, targetHeight: 0.58, maxSpan: 1.0 }
+    ];
+    const roadSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
+      { url: `${knBase}/path_stone.glb`, targetHeight: 0.25, maxSpan: 1.75 }
     ];
 
     // Keepout: Village, Lake, Garden, Bridge, River Streams, Dream District, Harbor
@@ -1778,8 +1774,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       safeTreeSpots.push([x, ty, z, ts]);
     }
 
-    const allSpecs = [...treeSpecs, ...rockSpecs, ...foliageSpecs, ...grassSpecs];
-    const loaded = await Promise.allSettled(allSpecs.map((s) => this.glbLoader.loadGlbModel(s.url, s.targetHeight)));
+    const allSpecs = [...treeSpecs, ...rockSpecs, ...foliageSpecs, ...grassSpecs, ...roadSpecs];
+    const loaded = await Promise.allSettled(allSpecs.map((s) => this.glbLoader.loadGlbModel(s.url, s.targetHeight, s.maxSpan)));
     if (this.destroyed || this.inHouse() || this.islandGroup !== parentGroup) return;
 
     let anyFailed = false;
@@ -1836,16 +1832,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       });
     };
 
-    // Tree mix: 0..11 single-A, 12..23 round-a (68.6% green/round), 24..31 pine (22.9%), 32..34 maple (8.6%)
+    // Diverse Tree Mix: oak, detailed, rounded pine, round emerald, autumn maple
     addInstancedGroup(
       treeSpecs,
       0,
       safeTreeSpots,
-      (_, idx) => (idx < 12 ? 0 : idx < 24 ? 1 : idx < 32 ? 2 : 3),
+      (_, idx) => (idx < 10 ? 0 : idx < 18 ? 1 : idx < 25 ? 2 : idx < 31 ? 3 : 4),
       false,
       true
     );
-    addInstancedGroup(rockSpecs, treeSpecs.length, rockSpots, () => 0, true, false);
+    addInstancedGroup(rockSpecs, treeSpecs.length, rockSpots, (_, idx) => idx % rockSpecs.length, true, false);
     addInstancedGroup(
       foliageSpecs,
       treeSpecs.length + rockSpecs.length,
@@ -1858,6 +1854,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       grassSpecs,
       treeSpecs.length + rockSpecs.length + foliageSpecs.length,
       grassSpots,
+      (_, idx) => (idx % 3 === 0 ? 1 : 0),
+      true,
+      false
+    );
+    addInstancedGroup(
+      roadSpecs,
+      treeSpecs.length + rockSpecs.length + foliageSpecs.length + grassSpecs.length,
+      roadSpots,
       () => 0,
       true,
       false
@@ -1965,6 +1969,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     fallbackBuilder: () => THREE.Object3D,
     options?: {
       targetHeight?: number;
+      maxSpan?: number;
       position?: [number, number, number];
       rotationY?: number;
       castShadow?: boolean;
@@ -1982,7 +1987,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(slot);
 
     void this.glbLoader
-      .loadGlbModel(url, options?.targetHeight)
+      .loadGlbModel(url, options?.targetHeight, options?.maxSpan)
       .then((model) => {
         if (this.destroyed) return;
         if (options?.castShadow === false) {
@@ -2112,53 +2117,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // KayKit wooden props (fences, barrels, crates) via InstancedMesh
     void this.loadVillagePropsInstanced(village);
 
-    // Instanced Signposts along main paths (2 draw calls total)
-    const signCoords: [number, number, number, number][] = [
+    // Pathway Lanterns & Banners along main paths (100% Kenney Fantasy CC0 GLB)
+    const bannerCoords: [number, number, number, number][] = [
       [1.2, 0.33, 3.8, 0.4],
-      [-10.0, 0.33, 5.2, -0.3],
-      [-4.0, 0.33, 15.0, -0.7]
+      [-10.0, 0.33, 5.2, -0.3]
     ];
-    const pDummy = new THREE.Object3D();
-    const signPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 6), woodMat, signCoords.length);
-    const signBoardInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.62, 0.26, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 }),
-      signCoords.length
-    );
-    signCoords.forEach(([sx, sy, sz, srot], idx) => {
-      pDummy.position.set(sx, sy + 0.45, sz);
-      pDummy.rotation.set(0, srot, 0);
-      pDummy.scale.setScalar(1);
-      pDummy.updateMatrix();
-      signPostInst.setMatrixAt(idx, pDummy.matrix);
-      pDummy.position.set(sx, sy + 0.78, sz);
-      pDummy.updateMatrix();
-      signBoardInst.setMatrixAt(idx, pDummy.matrix);
-    });
-    signPostInst.instanceMatrix.needsUpdate = true;
-    signBoardInst.instanceMatrix.needsUpdate = true;
-    group.add(signPostInst, signBoardInst);
-
-    // Instanced Pathway Lanterns (2 draw calls total)
+    for (const [bx, by, bz, brot] of bannerCoords) {
+      this.attachGlbToGroup(
+        group,
+        '/assets/world/models/kenney-fantasy/banner-green.glb',
+        () => new THREE.Group(),
+        { targetHeight: 1.75, maxSpan: 1.0, position: [bx, by, bz], rotationY: brot, castShadow: false }
+      );
+    }
     const lanternSpots: [number, number, number][] = [
       [-2.0, 0.33, 2.5], [4.5, 0.33, 3.8], [-13.5, 0.33, 7.8],
       [-2.0, 0.33, 21.5], [-11.5, 0.33, -2.5], [19.0, 0.55, -4.0]
     ];
-    const lanPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.07, 1.05, 8), woodMat, lanternSpots.length);
-    const lanBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 10, 8), this.windowMat!, lanternSpots.length);
-    lanternSpots.forEach(([lx, ly, lz], idx) => {
-      pDummy.position.set(lx, ly + 0.52, lz);
-      pDummy.rotation.set(0, 0, 0);
-      pDummy.scale.setScalar(1);
-      pDummy.updateMatrix();
-      lanPostInst.setMatrixAt(idx, pDummy.matrix);
-      pDummy.position.set(lx, ly + 1.1, lz);
-      pDummy.updateMatrix();
-      lanBulbInst.setMatrixAt(idx, pDummy.matrix);
-    });
-    lanPostInst.instanceMatrix.needsUpdate = true;
-    lanBulbInst.instanceMatrix.needsUpdate = true;
-    group.add(lanPostInst, lanBulbInst);
+    for (const [lx, ly, lz] of lanternSpots) {
+      this.attachGlbToGroup(
+        group,
+        '/assets/world/models/kenney-fantasy/lantern.glb',
+        () => new THREE.Group(),
+        { targetHeight: 1.35, maxSpan: 0.7, position: [lx, ly, lz], castShadow: false }
+      );
+    }
 
     // Soft Night PointLights for Village & Crystal Lake
     const vLight = new THREE.PointLight(0xfbbf24, 0, 22, 1.5);
@@ -2344,26 +2327,32 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(sat);
     this.interactiveMeshes.push(sat);
 
-    // Beach Camp on Lower Sandy Shore (100% GLB: KayKit Tent + Pirate Barrel + Rocks + Warm Light)
+    // Beach Camp on Lower Sandy Shore (100% GLB: KayKit Tent + Kenney Nature Campfire + Pirate Barrel + Warm Light)
     const camp = new THREE.Group();
     camp.position.set(-14.0, 0.06, 44.0);
     this.attachGlbToGroup(
       camp,
       '/assets/world/models/medieval-kaykit/tent.glb',
       () => new THREE.Group(),
-      { targetHeight: 2.2, position: [0, 0, 0], rotationY: 0.55, castShadow: true }
+      { targetHeight: 2.2, position: [-1.1, 0, -0.5], rotationY: 0.55, castShadow: true }
+    );
+    this.attachGlbToGroup(
+      camp,
+      '/assets/world/models/kenney-nature/campfire_stones.glb',
+      () => new THREE.Group(),
+      { targetHeight: 0.55, maxSpan: 1.35, position: [0.35, 0, 0.6], castShadow: false }
+    );
+    this.attachGlbToGroup(
+      camp,
+      '/assets/world/models/kenney-nature/campfire_logs.glb',
+      () => new THREE.Group(),
+      { targetHeight: 0.45, maxSpan: 1.0, position: [0.35, 0.05, 0.6], castShadow: false }
     );
     this.attachGlbToGroup(
       camp,
       '/assets/world/models/kenney-pirate/barrel.glb',
       () => new THREE.Group(),
-      { targetHeight: 0.85, position: [1.25, 0, 0.6], castShadow: true }
-    );
-    this.attachGlbToGroup(
-      camp,
-      '/assets/world/models/nature-quaternius/rock-a.glb',
-      () => new THREE.Group(),
-      { targetHeight: 0.7, position: [-1.15, 0, 0.55], castShadow: false }
+      { targetHeight: 0.85, position: [1.55, 0, 0.25], castShadow: true }
     );
     const cfLight = new THREE.PointLight(0xfb923c, 1.2, 8, 1.5);
     cfLight.position.y = 0.8;
@@ -3236,7 +3225,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
-    const cloudSpeed = this.weather === 'wind' ? 0.66 : 0.3;
+    const cloudSpeed = this.weather === 'wind' ? 1.45 : 0.75;
     for (let i = 0; i < this.cloudGroups.length; i++) {
       const cg = this.cloudGroups[i];
       cg.position.x += cloudSpeed * dt;

@@ -2250,46 +2250,62 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (South Bay opposite Mountains)
+    // 6. Adventure Harbor (South Bay opposite Mountains — Kenney Pirate CC0 GLB + fallback)
+    const kenneyPirate = '/assets/world/models/kenney-pirate';
     const harbor = new THREE.Group();
     harbor.position.set(4.0, -0.12, 46.5);
     harbor.rotation.y = 0.1;
     harbor.userData['regionCode'] = 'adventure-harbor';
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 4.2), woodMat);
-    pier.position.set(0, 0.14, 1.2);
-    const postGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.95, 8);
-    const postInst = new THREE.InstancedMesh(postGeo, woodMat, 8);
-    const hDummy = new THREE.Object3D();
-    let pIdx = 0;
-    for (let pz = -0.3; pz <= 2.8; pz += 1.05) {
-      for (const px of [-0.65, 0.65]) {
-        hDummy.position.set(px, -0.18, pz);
-        hDummy.updateMatrix();
-        postInst.setMatrixAt(pIdx++, hDummy.matrix);
+    const buildFallbackPier = () => {
+      const pGroup = new THREE.Group();
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 4.2), woodMat);
+      pier.position.set(0, 0.14, 1.2);
+      const postGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.95, 8);
+      const postInst = new THREE.InstancedMesh(postGeo, woodMat, 8);
+      const hDummy = new THREE.Object3D();
+      let pIdx = 0;
+      for (let pz = -0.3; pz <= 2.8; pz += 1.05) {
+        for (const px of [-0.65, 0.65]) {
+          hDummy.position.set(px, -0.18, pz);
+          hDummy.updateMatrix();
+          postInst.setMatrixAt(pIdx++, hDummy.matrix);
+        }
       }
-    }
-    postInst.instanceMatrix.needsUpdate = true;
-    harbor.add(postInst);
-    const boat = new THREE.Group();
-    boat.position.set(1.55, -0.26, 3.1);
-    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 12), wallMat);
-    hull.rotation.x = Math.PI / 2;
-    hull.scale.set(1.05, 1.0, 0.52);
-    const cabinGeo = new THREE.BoxGeometry(0.6, 0.32, 0.65);
-    cabinGeo.translate(0, 0.25, -0.22);
-    const mastGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.85, 8);
-    mastGeo.translate(0, 1.05, 0.08);
-    const woodBoatGeo = mergeGeometries([cabinGeo, mastGeo]) ?? cabinGeo;
-    cabinGeo.dispose();
-    mastGeo.dispose();
-    const sail = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.82, 1.45, 10, 1, false, 0, Math.PI * 0.72),
-      new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.6, side: THREE.DoubleSide })
-    );
-    sail.position.set(0, 1.1, 0.12);
-    boat.add(hull, new THREE.Mesh(woodBoatGeo, woodMat), sail);
-    this.harborBoat = boat;
-    harbor.add(pier, boat);
+      postInst.instanceMatrix.needsUpdate = true;
+      pGroup.add(pier, postInst);
+      return pGroup;
+    };
+    const buildFallbackBoat = () => {
+      const bGroup = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.2, 8, 12), wallMat);
+      hull.rotation.x = Math.PI / 2;
+      hull.scale.set(1.05, 1.0, 0.52);
+      const cabinGeo = new THREE.BoxGeometry(0.6, 0.32, 0.65);
+      cabinGeo.translate(0, 0.25, -0.22);
+      const mastGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.85, 8);
+      mastGeo.translate(0, 1.05, 0.08);
+      const woodBoatGeo = mergeGeometries([cabinGeo, mastGeo]) ?? cabinGeo;
+      cabinGeo.dispose();
+      mastGeo.dispose();
+      const sail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.82, 1.45, 10, 1, false, 0, Math.PI * 0.72),
+        new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.6, side: THREE.DoubleSide })
+      );
+      sail.position.set(0, 1.1, 0.12);
+      bGroup.add(hull, new THREE.Mesh(woodBoatGeo, woodMat), sail);
+      return bGroup;
+    };
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/structure-platform-dock.glb`, buildFallbackPier, {
+      targetHeight: 1.45,
+      position: [0, -0.18, 1.1],
+      rotationY: 0,
+      castShadow: false
+    });
+    this.harborBoat = this.attachGlbToGroup(harbor, `${kenneyPirate}/ship-small.glb`, buildFallbackBoat, {
+      targetHeight: 3.4,
+      position: [2.25, -0.22, 3.4],
+      rotationY: 0.45
+    });
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 

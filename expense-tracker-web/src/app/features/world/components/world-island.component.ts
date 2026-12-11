@@ -431,7 +431,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'dream-district', x: 25.0, y: 1.25, z: -14.0 },
     { code: 'adventure-harbor', x: 4.0, y: -0.12, z: 46.5 },
     { code: 'collectors-garden', x: -22.0, y: 0.33, z: 14.0 },
-    { code: 'future-expansion', x: 18.0, y: 11.5, z: -26.0 }
+    { code: 'future-expansion', x: 32.0, y: -0.2, z: -34.0 }
   ];
 
   private readonly boundPointerDown = (ev: PointerEvent) => this.onPointerDown(ev);
@@ -1416,18 +1416,27 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(rp);
     this.lakeRipples.push(rp);
 
-    const riverCurve = new THREE.CatmullRomCurve3([
+    // Split river into North Inlet Stream and South Outlet Stream so nothing cuts through the middle of Crystal Lake
+    const northRiverCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-1.5, 1.15, -26.5),
       new THREE.Vector3(3.2, 0.42, -13.5),
-      new THREE.Vector3(11.8, 0.32, 3.5),
-      new THREE.Vector3(14.5, 0.32, 18.0),
-      new THREE.Vector3(15.2, 0.25, 29.0),
+      new THREE.Vector3(10.2, 0.31, -1.2)
+    ]);
+    const southRiverCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(13.8, 0.31, 10.4),
+      new THREE.Vector3(14.8, 0.30, 22.0),
+      new THREE.Vector3(15.5, 0.25, 29.0),
       new THREE.Vector3(16.8, 0.04, 40.5),
       new THREE.Vector3(18.2, -0.52, 51.5)
     ]);
-    const riverTubeGeo = new THREE.TubeGeometry(riverCurve, 56, 1.3, 10, false);
-    riverTubeGeo.scale(1.0, 0.14, 1.0);
-    const riverMesh = new THREE.Mesh(riverTubeGeo, riverMat);
+    const northRiverGeo = new THREE.TubeGeometry(northRiverCurve, 28, 1.15, 10, false);
+    northRiverGeo.scale(1.0, 0.14, 1.0);
+    const southRiverGeo = new THREE.TubeGeometry(southRiverCurve, 36, 1.25, 10, false);
+    southRiverGeo.scale(1.0, 0.14, 1.0);
+    const mergedRiverGeo = mergeGeometries([northRiverGeo, southRiverGeo]) ?? southRiverGeo;
+    northRiverGeo.dispose();
+    southRiverGeo.dispose();
+    const riverMesh = new THREE.Mesh(mergedRiverGeo, riverMat);
     riverMesh.position.y = 0.27;
     group.add(riverMesh);
 
@@ -1441,16 +1450,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mouthFoam.position.set(18.0, -0.36, 49.8);
     group.add(mouthFoam);
 
-    // Wooden Bridge spanning over the outlet river (Kenney Fantasy CC0 GLB)
+    // Wooden Bridge spanning over the outlet river (Kenney Fantasy CC0 GLB, rescaled to fit narrow stream & village houses)
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
     const bridge = new THREE.Group();
-    bridge.position.set(14.8, 0.42, 22.0);
+    bridge.position.set(14.8, 0.34, 22.0);
     bridge.rotation.y = -0.22;
     this.attachGlbToGroup(
       bridge,
       '/assets/world/models/kenney-fantasy/planks.glb',
       () => new THREE.Group(),
-      { targetHeight: 0.7, position: [0, 0, 0], castShadow: true }
+      { targetHeight: 0.16, position: [0, 0, 0], castShadow: true }
     );
     bridge.userData['regionCode'] = 'crystal-lake';
     group.add(bridge);
@@ -1485,18 +1494,33 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     roadInst.instanceMatrix.needsUpdate = true;
     group.add(roadInst);
 
+    // Spawn Exclusion Zone Check (prevents trees/grass/bushes/rocks from clipping bridge, river, lake, houses, tower, harbor, or roads)
+    const isExcludedSpawn = (x: number, z: number, clearance = 0): boolean => {
+      if (Math.hypot(x + 6.0, z - 2.0) < 9.2 + clearance) return true; // Emerald Village
+      if (Math.hypot(x - 12.5, z - 4.5) < 6.8 + clearance) return true; // Crystal Lake
+      if (Math.hypot(x - 14.8, z - 22.0) < 3.8 + clearance) return true; // Wooden Bridge
+      if (Math.hypot(x + 2.0, z + 37.0) < 13.5 + clearance) return true; // Achievement Mountain
+      if (Math.hypot(x + 22.0, z - 14.0) < 3.4 + clearance) return true; // Collector's Garden
+      if (Math.hypot(x - 25.0, z + 14.0) < 4.4 + clearance) return true; // Dream District Tower/House
+      if (Math.hypot(x - 4.0, z - 46.5) < 4.5 + clearance) return true; // Adventure Harbor
+      // North & South River Streams
+      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 2.6 + clearance) return true;
+      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 2.6 + clearance) return true;
+      for (const [rx, , rz] of roadPts) {
+        if (Math.hypot(x - rx, z - rz) < 1.6 + clearance) return true;
+      }
+      return false;
+    };
+
     // 320 Ground Grass Tufts (from nature-quaternius/grass-small.glb) across the Island Plains
     const grassSpots: [number, number, number, number][] = [];
-    for (let i = 0; i < 650 && grassSpots.length < 320; i++) {
+    for (let i = 0; i < 900 && grassSpots.length < 320; i++) {
       const ang = i * 2.39996;
       const rNorm = Math.sqrt(((i * 73) % 1000) / 1000) * 0.88;
       const mod = 1 + 0.14 * Math.sin(3 * ang + 0.55) + 0.08 * Math.cos(5 * ang - 0.8) + 0.04 * Math.sin(7 * ang);
       const gx = Math.cos(ang) * 48.6 * rNorm * mod;
       const gz = Math.sin(ang) * 51.3 * rNorm * mod;
-      if (Math.hypot(gx + 6.0, gz - 2.0) < 8.4) continue;
-      if (Math.hypot(gx - 12.5, gz - 4.5) < 6.7) continue;
-      if (Math.hypot(gx + 2.0, gz + 37.0) < 13.5) continue;
-      if (Math.abs(gx - (12.0 + (gz - 4.5) * 0.14)) < 2.2 && gz > -20 && gz < 48) continue;
+      if (isExcludedSpawn(gx, gz, 0.3)) continue;
       const gy =
         Math.hypot(gx + 28.0, gz + 16.0) < 9.5
           ? 1.12
@@ -1640,10 +1664,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         fx = -22.0 + Math.cos(ang) * (3.2 + (idx % 5) * 1.4);
         fz = 14.0 + Math.sin(ang) * (3.2 + (idx % 5) * 1.4);
       }
-      const inLake = Math.hypot(fx - 12.5, fz - 4.5) < 7.2;
-      const inVillage = Math.hypot(fx + 6.0, fz - 2.0) < 8.0;
-      const inMtn = Math.hypot(fx + 2.0, fz + 37.0) < 12.0;
-      if (inLake || inVillage || inMtn) {
+      if (isExcludedSpawn(fx, fz, 0.2)) {
         fx = -22.0 + (idx % 6) * 2.4;
         fz = 18.0 + ((idx * 3) % 5) * 1.5;
       }
@@ -1662,12 +1683,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
     fallbackTreeGroup.add(bushInst);
 
-    // Add 24 natural lake-shore rocks around Crystal Lake (replaces grey torus rim)
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      if (Math.abs(a - Math.PI * 1.45) < 0.22 || Math.abs(a - Math.PI * 0.48) < 0.22) continue;
-      const r = 6.22 + (i % 3) * 0.14;
-      rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.55 + (i % 3) * 0.16]);
+    // Add 10 small spaced-out natural shoreline pebbles around Crystal Lake (no thick grey ring)
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.25;
+      if (Math.abs(a - Math.PI * 1.45) < 0.28 || Math.abs(a - Math.PI * 0.48) < 0.28) continue;
+      const r = 6.25 + (i % 3) * 0.25;
+      rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
     }
 
     void this.loadGlbNature(group, treeSpots, rockSpots, flowerSpots, grassSpots, fallbackTreeGroup);
@@ -1725,7 +1746,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       { url: `${qBase}/grass-small.glb`, targetHeight: 0.48 }
     ];
 
-    // Keepout: R >= 8.5 around village (-6, 2), R >= 9.5 around lake (12.5, 4.5), R >= 6 around garden (-22, 14)
+    // Keepout: Village, Lake, Garden, Bridge, River Streams, Dream District, Harbor
     const safeTreeSpots: [number, number, number, number][] = [];
     for (const [tx, ty, tz, ts] of treeSpots) {
       let x = tx;
@@ -1748,6 +1769,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         x = -22.0 + Math.cos(ang) * 6.8;
         z = 14.0 + Math.sin(ang) * 6.8;
       }
+      // Exclude bridge (14.8, 22.0) and river streams so no tree clips bridge or water
+      if (Math.hypot(x - 14.8, z - 22.0) < 5.2) continue;
+      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 3.4) continue;
+      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 3.4) continue;
+      if (Math.hypot(x - 25.0, z + 14.0) < 5.0) continue;
+      if (Math.hypot(x - 4.0, z - 46.5) < 5.2) continue;
       safeTreeSpots.push([x, ty, z, ts]);
     }
 
@@ -2230,11 +2257,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       fg.add(pMain, snowMain, pLeft, snowL, pRight, snowR, pBack, beacon);
       return fg;
     };
-    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass-trees.glb`, buildFallbackMtn, { targetHeight: 26.0, position: [0, -0.4, 0] });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-B-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 19.5, position: [-10.0, -0.6, 1.5], rotationY: 0.4, castShadow: false });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-C-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 18.0, position: [10.0, -0.6, 1.2], rotationY: -0.5, castShadow: false });
-    this.attachGlbToGroup(mtn, `${kay}/hills-A-trees.glb`, () => new THREE.Group(), { targetHeight: 7.8, position: [-7.5, -1.5, 11.0], rotationY: 0.3, castShadow: false });
-    this.attachGlbToGroup(mtn, `${kay}/hills-B-trees.glb`, () => new THREE.Group(), { targetHeight: 6.8, position: [6.5, -1.5, 9.5], rotationY: -0.4, castShadow: false });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass.glb`, buildFallbackMtn, { targetHeight: 26.0, position: [0, -0.4, 0] });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-A.glb`, () => new THREE.Group(), { targetHeight: 19.5, position: [-10.0, -0.6, 1.5], rotationY: 0.4, castShadow: false });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass.glb`, () => new THREE.Group(), { targetHeight: 18.0, position: [10.0, -0.6, 1.2], rotationY: -0.5, castShadow: false });
+    this.attachGlbToGroup(mtn, `${kay}/hill-single-A.glb`, () => new THREE.Group(), { targetHeight: 6.5, position: [-7.5, -1.2, 11.0], rotationY: 0.3, castShadow: false });
+    this.attachGlbToGroup(mtn, `${kay}/hill-single-B.glb`, () => new THREE.Group(), { targetHeight: 5.8, position: [6.5, -1.2, 9.5], rotationY: -0.4, castShadow: false });
     group.add(mtn);
     this.interactiveMeshes.push(mtn);
 
@@ -2373,46 +2400,35 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(garden);
     this.interactiveMeshes.push(garden);
 
-    // 8. Future Expansion Sky Island (100% GLB: KayKit grassy mountain base + Quaternius tree + Pirate chest + orbiting rocks)
+    // 8. Future Expansion Sandy Sea Islet (Small coastal sandbar with Lighthouse Tower, Palm Tree & Treasure Chest)
     const sat = new THREE.Group();
-    sat.position.set(18.0, 11.5, -26.0);
-    sat.scale.setScalar(1.25);
+    sat.position.set(32.0, -0.2, -34.0);
     sat.userData['regionCode'] = 'future-expansion';
     this.attachGlbToGroup(
       sat,
-      '/assets/world/models/medieval-kaykit/mountain-A-grass.glb',
+      '/assets/world/models/kenney-pirate/patch-sand.glb',
       () => new THREE.Group(),
-      { targetHeight: 3.8, position: [0, -1.6, 0], castShadow: false }
+      { targetHeight: 1.15, position: [0, 0, 0], castShadow: false }
     );
     this.attachGlbToGroup(
       sat,
-      '/assets/world/models/nature-quaternius/tree-round-a.glb',
+      '/assets/world/models/medieval-kaykit/tower-A.glb',
       () => new THREE.Group(),
-      { targetHeight: 3.0, position: [-0.45, 0.9, -0.25], castShadow: false }
+      { targetHeight: 5.2, position: [-0.35, 0.35, -0.25], rotationY: 0.4, castShadow: true }
+    );
+    this.attachGlbToGroup(
+      sat,
+      '/assets/world/models/kenney-pirate/palm-detailed-bend.glb',
+      () => new THREE.Group(),
+      { targetHeight: 3.4, position: [1.35, 0.3, 0.65], rotationY: -0.5, castShadow: true }
     );
     this.attachGlbToGroup(
       sat,
       '/assets/world/models/kenney-pirate/chest.glb',
       () => new THREE.Group(),
-      { targetHeight: 0.95, position: [0.65, 0.9, 0.35], rotationY: -0.4, castShadow: false }
+      { targetHeight: 0.75, position: [0.6, 0.35, 1.0], rotationY: -0.35, castShadow: false }
     );
-    const satRing = new THREE.Group();
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      this.attachGlbToGroup(
-        satRing,
-        i % 2 === 0 ? '/assets/world/models/nature-quaternius/rock-a.glb' : '/assets/world/models/nature-quaternius/rock-b.glb',
-        () => new THREE.Group(),
-        {
-          targetHeight: 0.65 + (i % 2) * 0.2,
-          position: [Math.cos(a) * 3.1, -0.25 + (i % 2) * 0.45, Math.sin(a) * 3.1],
-          rotationY: a * 1.3,
-          castShadow: false
-        }
-      );
-    }
-    sat.add(satRing);
-    this.satRing = satRing;
+    this.satRing = null;
     this.satelliteGroup = sat;
     group.add(sat);
     this.interactiveMeshes.push(sat);
@@ -3314,7 +3330,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.crystalGroup.rotation.y = sec * 0.85;
       this.crystalGroup.position.y = 1.25 + Math.sin(sec * 2.2) * 0.14;
     }
-    if (this.satelliteGroup) this.satelliteGroup.position.y = 7.2 + Math.sin(sec * 1.4) * 0.24;
+    if (this.satelliteGroup) this.satelliteGroup.position.y = -0.2 + Math.sin(sec * 1.1) * 0.02;
     if (this.satRing) this.satRing.rotation.y = sec * 0.5;
     for (let i = 0; i < this.campfireFlames.length; i++) {
       const f = this.campfireFlames[i];

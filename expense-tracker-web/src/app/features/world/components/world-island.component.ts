@@ -248,7 +248,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .island-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:linear-gradient(180deg,#0D4A42,#062825)}
     .fallback-title{margin:0;font-size:14px;font-weight:800;color:#ECFDF5}.fallback-sub{margin:0;font-size:12px;color:#A7F3D0;max-width:280px}
     .fallback-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
-    .zoom-rack{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:5px;pointer-events:auto}
+    .zoom-rack{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);z-index:10015;display:flex;flex-direction:column;gap:5px;pointer-events:auto;box-sizing:border-box}
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
     .debug-bar{position:absolute;left:10px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:32;display:flex;flex-wrap:wrap;gap:6px}
@@ -1467,15 +1467,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // Spawn Exclusion Zone Check (prevents trees/grass/bushes/rocks from clipping bridge, river, lake, houses, tower, harbor, or roads)
     const isExcludedSpawn = (x: number, z: number, clearance = 0): boolean => {
       if (Math.hypot(x + 6.0, z - 2.0) < 9.2 + clearance) return true; // Emerald Village
-      if (Math.hypot(x - 12.5, z - 4.5) < 6.8 + clearance) return true; // Crystal Lake
-      if (Math.hypot(x - 14.8, z - 22.0) < 3.8 + clearance) return true; // Wooden Bridge
+      if (Math.hypot(x - 12.5, z - 4.5) < 7.6 + clearance) return true; // Crystal Lake
+      if (Math.hypot(x - 14.8, z - 22.0) < 5.2 + clearance) return true; // Wooden Bridge
       if (Math.hypot(x + 2.0, z + 37.0) < 13.5 + clearance) return true; // Achievement Mountain
       if (Math.hypot(x + 22.0, z - 14.0) < 3.4 + clearance) return true; // Collector's Garden
       if (Math.hypot(x - 25.0, z + 14.0) < 4.4 + clearance) return true; // Dream District Tower/House
       if (Math.hypot(x - 4.0, z - 46.5) < 4.5 + clearance) return true; // Adventure Harbor
-      // North & South River Streams
-      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 2.6 + clearance) return true;
-      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 2.6 + clearance) return true;
+      // Wider North & South River Streams exclusion
+      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 3.8 + clearance) return true;
+      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 3.8 + clearance) return true;
       for (const [rx, , rz] of roadPts) {
         if (Math.hypot(x - rx, z - rz) < 1.6 + clearance) return true;
       }
@@ -1489,17 +1489,19 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       // Cozy cluster framing Emerald Village (-6, 2) & pathways
       [-16.5, 0.33, 0.5, 1.0], [-15.0, 0.33, 9.5, 0.95], [-11.5, 0.33, 12.0, 1.0], [-1.0, 0.33, 12.5, 0.95],
       [4.5, 0.33, -4.5, 1.0], [1.5, 0.33, -7.5, 1.05], [-13.5, 0.33, -7.5, 1.0], [-7.5, 0.33, -9.5, 1.05],
-      // Framing Crystal Lake (12.5, 4.5), Bridge & Dream Tower (25, -14)
-      [21.5, 0.33, 6.5, 1.0], [22.5, 0.33, -1.5, 0.95], [19.5, 0.33, 12.5, 1.0], [8.5, 0.33, 15.5, 0.95],
+      // Framing Crystal Lake (12.5, 4.5), Bridge & Dream Tower (25, -14) — well clear of river & lake
+      [23.5, 0.33, 6.5, 1.0], [23.5, 0.33, -1.5, 0.95], [23.0, 0.33, 14.0, 1.0], [7.5, 0.33, 17.5, 0.95],
       [29.5, 1.25, -9.0, 1.05], [31.5, 0.85, -16.5, 1.0], [21.5, 1.15, -20.5, 1.0], [16.5, 0.33, -8.5, 0.95],
+      // East / SE Meadow cluster (filling empty lower-right grass area)
+      [25.5, 0.33, 20.0, 1.05], [31.0, 0.33, 15.5, 1.0], [34.5, 0.33, 21.5, 0.95], [29.0, 0.33, 26.5, 1.05],
+      [24.0, 0.33, 30.5, 0.95], [33.5, 0.33, 8.5, 1.0], [27.5, 0.33, 11.5, 0.95], [36.5, 0.33, 13.5, 0.9],
       // NW Savings Forest Cape (-28, -16) & Collector's Garden edge (-22, 14)
       [-24.5, 1.15, -13.5, 1.05], [-31.0, 1.15, -14.0, 1.1], [-27.5, 1.15, -19.5, 1.0], [-33.5, 1.15, -18.5, 1.1],
       [-22.5, 1.15, -18.0, 0.95], [-26.0, 1.15, -10.8, 0.95], [-29.0, 0.33, 10.5, 1.0], [-27.0, 0.33, 20.5, 0.95],
-      [-17.5, 0.33, 23.0, 0.95], [-9.5, 0.33, 26.5, 1.0], [22.0, 0.33, 24.5, 0.95], [-18.0, 0.33, 34.0, 0.95],
-      // 12 Lush Leafy GLB Trees perched on Back Mountain Terraces (-2, -37) to soften ledges
-      [-11.5, 4.2, -34.5, 1.05], [-7.5, 7.5, -36.0, 1.0], [-3.0, 11.5, -35.5, 0.95], [2.5, 10.5, -35.0, 1.0],
-      [7.5, 7.2, -35.5, 1.05], [11.0, 4.5, -34.0, 1.0], [-14.5, 2.2, -31.5, 1.05], [12.5, 2.2, -31.0, 1.0],
-      [-5.5, 15.5, -37.5, 0.95], [0.5, 17.5, -37.0, 0.9], [5.5, 13.0, -37.5, 0.95], [-9.5, 9.8, -38.0, 1.0]
+      [-17.5, 0.33, 23.0, 0.95], [-9.5, 0.33, 26.5, 1.0], [-18.0, 0.33, 34.0, 0.95],
+      // 8 Lush Leafy GLB Trees seated flush on Back Mountain Green Terraces (-2, -37)
+      [-10.5, 5.2, -33.5, 1.0], [-6.0, 9.2, -34.5, 0.95], [-1.5, 12.2, -34.8, 0.95], [3.8, 10.8, -34.6, 1.0],
+      [8.2, 7.6, -34.2, 1.0], [11.5, 4.4, -33.2, 0.95], [-2.5, 16.5, -36.8, 0.9], [4.5, 14.5, -36.5, 0.9]
     ];
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 1.15, 12);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb47b48, roughness: 0.85 });
@@ -1606,9 +1608,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
     const focalCenters: [number, number, number][] = [
       [-6.0, 2.0, 11.5],   // Around Emerald Village
-      [12.5, 4.5, 8.2],    // Around Crystal Lake
+      [12.5, 4.5, 8.8],    // Around Crystal Lake
       [-22.0, 14.0, 6.2],  // Around Collector's Garden
-      [25.0, -14.0, 7.2]   // Around Dream District Tower
+      [25.0, -14.0, 7.2],  // Around Dream District Tower
+      [29.0, 20.0, 4.5]    // East / SE Meadow flowers & bushes
     ];
     for (let idx = 0; idx < flowerCount; idx++) {
       const ang = idx * 2.39996;
@@ -1643,10 +1646,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
     }
 
-    // Add 6 decorative rocks on back mountain ledges to break up flat cliffs
+    // Add decorative rocks on back mountain ledges and SE meadow
     rockSpots.push(
       [-9.0, 5.2, -34.5, 0.9], [-2.0, 12.0, -34.8, 0.85], [5.0, 8.2, -34.8, 0.9],
-      [9.5, 5.0, -33.5, 0.85], [-12.5, 2.5, -31.8, 0.95], [3.5, 14.5, -36.5, 0.8]
+      [9.5, 5.0, -33.5, 0.85], [27.0, 0.33, 23.0, 0.75], [32.0, 0.33, 18.0, 0.8]
     );
 
     const roadSpots: [number, number, number, number][] = roadPts.map(([x, y, z], idx) => [x, y, z, 0.95 + (idx % 3) * 0.12]);
@@ -1721,10 +1724,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         z = 2.0 + Math.sin(ang) * 9.8;
       }
       const dLake = Math.hypot(x - 12.5, z - 4.5);
-      if (dLake < 10.0) {
+      if (dLake < 10.5) {
         const ang = Math.atan2(z - 4.5, x - 12.5) || -0.6;
-        x = 12.5 + Math.cos(ang) * 10.2;
-        z = 4.5 + Math.sin(ang) * 10.2;
+        x = 12.5 + Math.cos(ang) * 10.8;
+        z = 4.5 + Math.sin(ang) * 10.8;
       }
       const dGarden = Math.hypot(x + 22.0, z - 14.0);
       if (dGarden < 6.5) {
@@ -1732,10 +1735,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         x = -22.0 + Math.cos(ang) * 6.8;
         z = 14.0 + Math.sin(ang) * 6.8;
       }
-      // Exclude bridge (14.8, 22.0) and river streams so no tree clips bridge or water
-      if (Math.hypot(x - 14.8, z - 22.0) < 5.2) continue;
-      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 3.4) continue;
-      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 3.4) continue;
+      // Wider exclusion around bridge (14.8, 22.0) and river streams so no tree spawns in water
+      if (Math.hypot(x - 14.8, z - 22.0) < 6.5) continue;
+      if (z >= -26 && z <= -1 && Math.abs(x - (-1.5 + ((z + 26.5) / 25.3) * 11.7)) < 5.2) continue;
+      if (z >= 10 && z <= 51 && Math.abs(x - (13.8 + ((z - 10.4) / 41.1) * 4.4)) < 5.2) continue;
       if (Math.hypot(x - 25.0, z + 14.0) < 5.0) continue;
       if (Math.hypot(x - 4.0, z - 46.5) < 5.2) continue;
       safeTreeSpots.push([x, ty, z, ts]);
@@ -1908,17 +1911,19 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private getZoneMarkerOffsets(code: string): { badgeY: number; questY: number } {
     switch (code) {
       case 'achievement-mountain':
-        return { badgeY: 16.0, questY: 27.0 };
+        return { badgeY: 14.5, questY: 27.0 };
       case 'future-expansion':
-        return { badgeY: 2.6, questY: 3.2 };
+        return { badgeY: 1.8, questY: 4.5 };
       case 'emerald-village':
-        return { badgeY: 5.5, questY: 7.2 };
+        return { badgeY: 2.6, questY: 8.6 };
+      case 'crystal-lake':
+        return { badgeY: 1.4, questY: 4.8 };
       case 'savings-forest':
-        return { badgeY: 6.2, questY: 8.2 };
+        return { badgeY: 4.2, questY: 8.8 };
       case 'dream-district':
-        return { badgeY: 9.8, questY: 11.5 };
+        return { badgeY: 7.5, questY: 12.2 };
       default:
-        return { badgeY: 2.6, questY: 3.8 };
+        return { badgeY: 1.8, questY: 4.5 };
     }
   }
 

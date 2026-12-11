@@ -236,14 +236,15 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
   `,
   styles: [`
     :host{display:block;width:100%}
-    .world-viewport{position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
+    .world-viewport,.world-viewport *{box-sizing:border-box}
+    .world-viewport{position:fixed;inset:0;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;z-index:9999;overflow:hidden;background:#062825;color:#F1F5F9;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:contain}
     .world-center-state{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(180deg,#0D4A42,#062825)}
     .loading-badge{width:54px;height:54px;border-radius:18px;background:rgba(16,185,129,.2);border:1px solid rgba(16,185,129,.45);display:flex;align-items:center;justify-content:center;font-size:26px}
     .state-text{margin:0;font-size:13px;font-weight:700;color:#A7F3D0}.state-text.error{color:#FDA4AF}
     .retry-btn{padding:8px 16px;border-radius:12px;border:0;background:#10B981;color:#062825;font-size:12px;font-weight:800;cursor:pointer}
-    .hud-top-bar{position:absolute;top:10px;left:10px;right:10px;z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:6px;pointer-events:none}
-    .hud-left-col{display:flex;flex-direction:column;gap:6px;min-width:0;pointer-events:none}
-    .hud-top-actions{display:flex;align-items:center;gap:6px;align-self:flex-end;pointer-events:auto}
+    .hud-top-bar{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px));max-width:calc(100vw - 20px);z-index:10020;display:flex;flex-direction:column;align-items:stretch;gap:6px;pointer-events:none}
+    .hud-left-col{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%;pointer-events:none}
+    .hud-top-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;align-self:flex-end;max-width:100%;pointer-events:auto}
     @media(min-width:640px){.hud-top-bar{flex-direction:row;align-items:flex-start;justify-content:space-between}.hud-left-col{max-width:440px}.hud-top-actions{align-self:flex-start}}
     .hud-profile-pill,.hud-btn,.minimap-drawer,.world-dock{background:rgba(11,17,32,.84);backdrop-filter:blur(10px);border:1px solid rgba(16,185,129,.36)}
     .hud-profile-pill{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
@@ -272,7 +273,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .mm-name{font-size:12px;font-weight:700}.mm-sub{font-size:10px;color:#94A3B8}
     .offline-pill{position:absolute;top:102px;left:10px;z-index:25;padding:4px 10px;border-radius:999px;background:rgba(245,158,11,.2);border:1px solid rgba(245,158,11,.45);color:#FDE68A;font-size:10px;font-weight:700;pointer-events:none}
     .world-toast{position:absolute;top:102px;left:50%;transform:translateX(-50%);z-index:50;padding:8px 14px;border-radius:14px;background:#10B981;color:#062825;font-size:12px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.4);max-width:88%;text-align:center;pointer-events:none}
-    .world-dock{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:96%;overflow-x:auto;pointer-events:auto}
+    .world-dock{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:10020;display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:22px;box-shadow:0 12px 30px rgba(0,0,0,.5);max-width:calc(100vw - 16px);overflow-x:auto;pointer-events:auto}
     .dock-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:54px;padding:6px 8px;border-radius:15px;border:0;background:transparent;color:#E2E8F0;cursor:pointer}
     .dock-btn:hover{background:rgba(30,41,59,.8)}.dock-btn.active{background:#10B981;color:#062825;font-weight:800;box-shadow:0 4px 14px rgba(16,185,129,.4)}
     .dock-emoji{font-size:17px;line-height:1}.dock-label{font-size:10px;font-weight:700;margin-top:3px;white-space:nowrap}

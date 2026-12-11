@@ -706,8 +706,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const aspect = w / Math.max(1, h);
     const scale = aspect < 1.0 ? THREE.MathUtils.clamp(1.08 / Math.max(0.4, aspect), 1.35, 2.45) : 1.0;
     return {
-      pos: [62.0 * scale, 58.0 * scale, 76.0 * scale],
-      target: [0.0, 2.0, 4.0]
+      pos: [46.5 * scale, 43.5 * scale, 57.0 * scale],
+      target: [2.0, 1.8, 3.5]
     };
   }
 
@@ -1368,39 +1368,23 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(hillsMesh);
 
     // 3. Continuous Natural River flowing from Mountain -> Crystal Lake -> fading smoothly into Ocean
-    const riverMat = new THREE.ShaderMaterial({
+    const riverMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.08,
+      roughness: 0.16,
+      metalness: 0.08,
       transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uTime: this.oceanUniforms!['uTime']
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        varying vec3 vWorldPos;
-        void main() {
-          float mouthFade = 1.0 - smoothstep(42.0, 52.0, vWorldPos.z);
-          float flow = 0.5 + 0.5 * sin(vWorldPos.z * 1.4 - uTime * 2.2);
-          vec3 col = mix(vec3(0.32, 0.80, 0.94), vec3(0.75, 0.96, 1.0), flow * 0.35);
-          gl_FragColor = vec4(col, 0.9 * mouthFade);
-        }
-      `
+      opacity: 0.9
     });
     const lake = new THREE.Mesh(
       new THREE.CylinderGeometry(6.1, 6.1, 0.12, 36),
       new THREE.MeshStandardMaterial({
-        color: 0x7ef2e6,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.14,
-        roughness: 0.12,
-        metalness: 0.1
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.08,
+        roughness: 0.14,
+        metalness: 0.08
       })
     );
     lake.position.set(12.5, 0.33, 4.5);
@@ -1498,44 +1482,24 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return false;
     };
 
-    // 2,600+ Dense 3D Ground Grass Tufts (Kenney Nature grass.glb & grass_large.glb via InstancedMesh)
-    const grassSpots: [number, number, number, number][] = [];
-    for (let i = 0; i < 4800 && grassSpots.length < 2600; i++) {
-      const ang = i * 2.3999632;
-      const rNorm = Math.sqrt(((i * 97 + 13) % 10000) / 10000) * 0.89;
-      const mod = 1 + 0.14 * Math.sin(3 * ang + 0.55) + 0.08 * Math.cos(5 * ang - 0.8) + 0.04 * Math.sin(7 * ang);
-      const gx = Math.cos(ang) * 48.6 * rNorm * mod;
-      const gz = Math.sin(ang) * 51.3 * rNorm * mod;
-      if (isExcludedSpawn(gx, gz, 0.3)) continue;
-      const gy =
-        Math.hypot(gx + 28.0, gz + 16.0) < 9.5
-          ? 1.12
-          : Math.hypot(gx - 25.0, gz + 14.0) < 7.8
-            ? 1.22
-            : 0.33;
-      const gScale = 0.85 + ((i * 29) % 45) * 0.012;
-      grassSpots.push([gx, gy, gz, gScale]);
-    }
-    // Add shoreline grass tufts around Crystal Lake
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + 0.15;
-      const r = 6.15 + (i % 2) * 0.25;
-      grassSpots.push([12.5 + Math.cos(a) * r, 0.33, 4.5 + Math.sin(a) * r, 1.15]);
-    }
+    // Clean smooth green meadow (spiky grass fuzz removed)
 
-    // 5. Trees concentrated in NW Savings Forest + Foothills + Outer Rim (35 trees: 66% green/round/birch, 23% pine, 9% maple)
+    // 5. Detailed Leafy GLB Trees clustered around Village, Pathways, Lake, Tower, Forest & Mountain Terraces
     const treeSpots: [number, number, number, number][] = [
-      // Dense NW Savings Forest Cape (-28, -16)
-      [-24.5, 1.15, -13.5, 1.05], [-31.0, 1.15, -14.0, 1.1], [-27.5, 1.15, -19.5, 1.0], [-33.5, 1.15, -18.5, 1.15],
-      [-22.5, 1.15, -18.0, 0.95], [-34.5, 1.0, -11.5, 1.05], [-26.0, 1.15, -10.8, 0.9], [-30.0, 1.15, -22.5, 1.1],
-      [-37.5, 0.33, -15.0, 1.0], [-35.0, 0.33, -6.5, 0.95], [-21.0, 1.15, -22.5, 1.05], [-24.0, 0.8, -25.0, 1.0],
-      // Mountain Foothills & Outer Island Perimeter (leaving center village & garden/farm open)
-      [-15.5, 1.2, -31.0, 1.05], [-10.5, 1.4, -34.0, 1.1], [8.5, 1.4, -33.5, 1.05], [15.5, 1.2, -29.5, 1.0],
-      [22.5, 1.1, -24.0, 1.05], [32.0, 0.8, -18.0, 1.0], [35.5, 0.33, -9.5, 0.95], [38.0, 0.33, 2.0, 1.0],
-      [35.0, 0.33, 14.0, 0.95], [31.5, 0.33, 24.5, 1.0], [23.0, 0.33, 33.5, 0.95], [-38.0, 0.33, 3.0, 1.0],
-      [-37.5, 0.33, 14.5, 0.95], [-33.0, 0.33, 25.0, 1.0], [-25.0, 0.33, 34.0, 0.95], [-15.0, 0.33, 38.5, 1.0],
-      [13.0, 0.33, 37.0, 0.95], [27.0, 0.33, 8.0, 0.9], [19.5, 0.33, 24.0, 0.95], [-17.5, 0.33, 29.0, 0.9],
-      [-8.0, 0.33, 33.5, 0.95], [29.5, 1.25, -8.5, 1.0], [-32.0, 0.33, -1.0, 0.95]
+      // Cozy cluster framing Emerald Village (-6, 2) & pathways
+      [-16.5, 0.33, 0.5, 1.0], [-15.0, 0.33, 9.5, 0.95], [-11.5, 0.33, 12.0, 1.0], [-1.0, 0.33, 12.5, 0.95],
+      [4.5, 0.33, -4.5, 1.0], [1.5, 0.33, -7.5, 1.05], [-13.5, 0.33, -7.5, 1.0], [-7.5, 0.33, -9.5, 1.05],
+      // Framing Crystal Lake (12.5, 4.5), Bridge & Dream Tower (25, -14)
+      [21.5, 0.33, 6.5, 1.0], [22.5, 0.33, -1.5, 0.95], [19.5, 0.33, 12.5, 1.0], [8.5, 0.33, 15.5, 0.95],
+      [29.5, 1.25, -9.0, 1.05], [31.5, 0.85, -16.5, 1.0], [21.5, 1.15, -20.5, 1.0], [16.5, 0.33, -8.5, 0.95],
+      // NW Savings Forest Cape (-28, -16) & Collector's Garden edge (-22, 14)
+      [-24.5, 1.15, -13.5, 1.05], [-31.0, 1.15, -14.0, 1.1], [-27.5, 1.15, -19.5, 1.0], [-33.5, 1.15, -18.5, 1.1],
+      [-22.5, 1.15, -18.0, 0.95], [-26.0, 1.15, -10.8, 0.95], [-29.0, 0.33, 10.5, 1.0], [-27.0, 0.33, 20.5, 0.95],
+      [-17.5, 0.33, 23.0, 0.95], [-9.5, 0.33, 26.5, 1.0], [22.0, 0.33, 24.5, 0.95], [-18.0, 0.33, 34.0, 0.95],
+      // 12 Lush Leafy GLB Trees perched on Back Mountain Terraces (-2, -37) to soften ledges
+      [-11.5, 4.2, -34.5, 1.05], [-7.5, 7.5, -36.0, 1.0], [-3.0, 11.5, -35.5, 0.95], [2.5, 10.5, -35.0, 1.0],
+      [7.5, 7.2, -35.5, 1.05], [11.0, 4.5, -34.0, 1.0], [-14.5, 2.2, -31.5, 1.05], [12.5, 2.2, -31.0, 1.0],
+      [-5.5, 15.5, -37.5, 0.95], [0.5, 17.5, -37.0, 0.9], [5.5, 13.0, -37.5, 0.95], [-9.5, 9.8, -38.0, 1.0]
     ];
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 1.15, 12);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb47b48, roughness: 0.85 });
@@ -1633,26 +1597,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     rockInst.instanceMatrix.needsUpdate = true;
     fallbackTreeGroup.add(rockInst);
 
-    // 90 Scattered Bushes & Flowers across the Grass Plains, Tree Bases, Village Rim & Riverbank (InstancedMesh)
+    // 120 Cozy Bushes & Flowers clustered tightly around Village, Pathways, Lake & Tower (InstancedMesh)
     const flowerSpots: [number, number, number, number][] = [];
     const bushGeo = new THREE.SphereGeometry(1, 10, 8);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
-    const flowerCount = 140;
+    const flowerCount = 120;
     const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerCount);
     const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
+    const focalCenters: [number, number, number][] = [
+      [-6.0, 2.0, 11.5],   // Around Emerald Village
+      [12.5, 4.5, 8.2],    // Around Crystal Lake
+      [-22.0, 14.0, 6.2],  // Around Collector's Garden
+      [25.0, -14.0, 7.2]   // Around Dream District Tower
+    ];
     for (let idx = 0; idx < flowerCount; idx++) {
       const ang = idx * 2.39996;
-      const rad = 10.0 + ((idx * 17) % 300) * 0.1;
-      let fx = Math.cos(ang) * rad;
-      let fz = Math.sin(ang) * rad;
-      // Concentrate extra blooms around Collector's Garden (-22, 14)
-      if (idx % 3 === 0) {
-        fx = -22.0 + Math.cos(ang) * (3.2 + (idx % 5) * 1.4);
-        fz = 14.0 + Math.sin(ang) * (3.2 + (idx % 5) * 1.4);
-      }
+      const [cx, cz, baseR] = focalCenters[idx % focalCenters.length];
+      const rad = baseR + ((idx * 17) % 85) * 0.1;
+      let fx = cx + Math.cos(ang) * rad;
+      let fz = cz + Math.sin(ang) * rad;
       if (isExcludedSpawn(fx, fz, 0.2)) {
-        fx = -22.0 + (idx % 6) * 2.4;
-        fz = 18.0 + ((idx * 3) % 5) * 1.5;
+        fx = -15.5 + (idx % 6) * 2.1;
+        fz = 12.5 + ((idx * 3) % 5) * 1.4;
       }
       const fy = Math.hypot(fx + 28.0, fz + 16.0) < 9.5 ? 1.12 : 0.33;
       const s = 0.85 + ((idx * 19) % 31) * 0.01;
@@ -1677,8 +1643,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
     }
 
+    // Add 6 decorative rocks on back mountain ledges to break up flat cliffs
+    rockSpots.push(
+      [-9.0, 5.2, -34.5, 0.9], [-2.0, 12.0, -34.8, 0.85], [5.0, 8.2, -34.8, 0.9],
+      [9.5, 5.0, -33.5, 0.85], [-12.5, 2.5, -31.8, 0.95], [3.5, 14.5, -36.5, 0.8]
+    );
+
     const roadSpots: [number, number, number, number][] = roadPts.map(([x, y, z], idx) => [x, y, z, 0.95 + (idx % 3) * 0.12]);
-    void this.loadGlbNature(group, treeSpots, rockSpots, flowerSpots, grassSpots, roadSpots, fallbackTreeGroup);
+    void this.loadGlbNature(group, treeSpots, rockSpots, flowerSpots, roadSpots, fallbackTreeGroup);
 
     // Selection Target Ring
     const ring = new THREE.Mesh(
@@ -1698,11 +1670,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     treeSpots: [number, number, number, number][],
     rockSpots: [number, number, number, number][],
     flowerSpots: [number, number, number, number][],
-    grassSpots: [number, number, number, number][],
     roadSpots: [number, number, number, number][],
     fallbackGroup: THREE.Group
   ): Promise<void> {
-    return this.loadGlbNatureInternal(parentGroup, treeSpots, rockSpots, flowerSpots, grassSpots, roadSpots, fallbackGroup);
+    return this.loadGlbNatureInternal(parentGroup, treeSpots, rockSpots, flowerSpots, roadSpots, fallbackGroup);
   }
 
   private async loadGlbNatureInternal(
@@ -1710,17 +1681,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     treeSpots: [number, number, number, number][],
     rockSpots: [number, number, number, number][],
     flowerSpots: [number, number, number, number][],
-    grassSpots: [number, number, number, number][],
     roadSpots: [number, number, number, number][],
     fallbackGroup: THREE.Group
   ): Promise<void> {
     const knBase = '/assets/world/models/kenney-nature';
     const qBase = '/assets/world/models/nature-quaternius';
+    // Only detailed leafy Quaternius GLB trees (zero conical pines or blocky geometric trees)
     const treeSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
-      { url: `${knBase}/tree_oak.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
-      { url: `${knBase}/tree_detailed.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
-      { url: `${knBase}/tree_pineRoundA.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-round-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+      { url: `${qBase}/tree-round-b.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
+      { url: `${qBase}/tree-round-c.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+      { url: `${qBase}/tree-birch.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-maple-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed }
     ];
     const rockSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
@@ -1733,10 +1704,6 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       { url: `${knBase}/flower_redA.glb`, targetHeight: 0.55, maxSpan: 0.85 },
       { url: `${qBase}/bush-flowers.glb`, targetHeight: WORLD_HEIGHTS.bushLarge, maxSpan: 1.5 },
       { url: `${qBase}/bush.glb`, targetHeight: WORLD_HEIGHTS.bush, maxSpan: 1.25 }
-    ];
-    const grassSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
-      { url: `${knBase}/grass.glb`, targetHeight: 0.42, maxSpan: 0.8 },
-      { url: `${knBase}/grass_large.glb`, targetHeight: 0.58, maxSpan: 1.0 }
     ];
     const roadSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
       { url: `${knBase}/path_stone.glb`, targetHeight: 0.25, maxSpan: 1.75 }
@@ -1774,7 +1741,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       safeTreeSpots.push([x, ty, z, ts]);
     }
 
-    const allSpecs = [...treeSpecs, ...rockSpecs, ...foliageSpecs, ...grassSpecs, ...roadSpecs];
+    const allSpecs = [...treeSpecs, ...rockSpecs, ...foliageSpecs, ...roadSpecs];
     const loaded = await Promise.allSettled(allSpecs.map((s) => this.glbLoader.loadGlbModel(s.url, s.targetHeight, s.maxSpan)));
     if (this.destroyed || this.inHouse() || this.islandGroup !== parentGroup) return;
 
@@ -1832,12 +1799,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       });
     };
 
-    // Diverse Tree Mix: oak, detailed, rounded pine, round emerald, autumn maple
+    // Detailed Leafy Tree Mix: round-a, round-b, round-c, birch, maple
     addInstancedGroup(
       treeSpecs,
       0,
       safeTreeSpots,
-      (_, idx) => (idx < 10 ? 0 : idx < 18 ? 1 : idx < 25 ? 2 : idx < 31 ? 3 : 4),
+      (_, idx) => idx % treeSpecs.length,
       false,
       true
     );
@@ -1851,16 +1818,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       false
     );
     addInstancedGroup(
-      grassSpecs,
-      treeSpecs.length + rockSpecs.length + foliageSpecs.length,
-      grassSpots,
-      (_, idx) => (idx % 3 === 0 ? 1 : 0),
-      true,
-      false
-    );
-    addInstancedGroup(
       roadSpecs,
-      treeSpecs.length + rockSpecs.length + foliageSpecs.length + grassSpecs.length,
+      treeSpecs.length + rockSpecs.length + foliageSpecs.length,
       roadSpots,
       () => 0,
       true,

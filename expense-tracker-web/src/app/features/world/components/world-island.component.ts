@@ -131,7 +131,18 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
           <button type="button" class="gfx-debug-btn model-debug-btn" (click)="toggleModelPreset()">
             {{ useGlbTrees() ? '🌲 โมเดลใหม่' : '🌳 โมเดลเดิม' }}
           </button>
+          <button type="button" class="gfx-debug-btn" (click)="inspectMode.set(!inspectMode()); inspectedObject.set(null)">
+            {{ inspectMode() ? '🔍 ปิดตรวจวัตถุ' : '🔍 ตรวจวัตถุ' }}
+          </button>
         </div>
+        @if (inspectMode() && inspectedObject(); as info) {
+          <div class="inspect-card" (pointerdown)="$event.stopPropagation()">
+            <div><strong>{{ info.name }}</strong></div>
+            <div>GLB: {{ info.glbUrl }}</div>
+            <div>Pos: {{ info.pos }} | Scale: {{ info.scale }}</div>
+            <div>Real Height: {{ info.realHeight }} | Fn: {{ info.creator }}</div>
+          </div>
+        }
       }
 
       <!-- Camera Zoom / Reset Controls -->
@@ -252,6 +263,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
     .debug-bar{position:absolute;left:10px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:32;display:flex;flex-wrap:wrap;gap:6px}
+    .inspect-card{position:fixed;left:12px;top:116px;z-index:10025;max-width:340px;padding:8px 10px;border-radius:12px;background:rgba(11,17,32,.92);border:1px solid #34D399;color:#E2E8F0;font-size:11px;line-height:1.45;pointer-events:auto}
     .gfx-debug-btn{padding:5px 10px;border-radius:999px;border:1px solid rgba(191,228,255,.45);background:rgba(11,17,32,.82);color:#E0F2FE;font-size:10.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px)}
     .zone-popup-card{position:absolute;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
@@ -309,6 +321,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly showInfoCard = signal(false);
   readonly renderError = signal<string | null>(null);
   readonly isDev = isDevMode();
+  readonly inspectMode = signal(false);
+  readonly inspectedObject = signal<{ name: string; glbUrl: string; pos: string; scale: string; realHeight: string; creator: string } | null>(null);
   readonly useNewLighting = signal(true);
   readonly useGlbTrees = signal(true);
   readonly fpsDisplay = signal(60);
@@ -439,7 +453,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'crystal-lake', x: 13.0, y: 0.34, z: 3.5 },
     { code: 'achievement-mountain', x: 2.0, y: 2.2, z: -37.0 },
     { code: 'dream-district', x: 25.0, y: 1.35, z: -14.0 },
-    { code: 'adventure-harbor', x: 0.5, y: -0.12, z: 41.5 },
+    { code: 'adventure-harbor', x: -2.5, y: -0.45, z: 50.5 },
     { code: 'collectors-garden', x: -2.0, y: 0.35, z: 18.5 },
     { code: 'future-expansion', x: 18.0, y: 0.35, z: -22.0 }
   ];
@@ -753,6 +767,40 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
+    if (this.isDev && this.inspectMode()) {
+      const allHits = this.raycaster.intersectObjects(this.scene.children, true);
+      if (allHits.length > 0) {
+        let cur: THREE.Object3D | null = allHits[0].object;
+        let meta: { name: string; glbUrl: string; creator: string } | null = null;
+        while (cur) {
+          if (cur.userData['inspectInfo']) {
+            meta = cur.userData['inspectInfo'] as { name: string; glbUrl: string; creator: string };
+            break;
+          }
+          cur = cur.parent;
+        }
+        const target = cur ?? allHits[0].object;
+        const box = new THREE.Box3().setFromObject(target);
+        const sz = new THREE.Vector3();
+        box.getSize(sz);
+        const wp = new THREE.Vector3();
+        target.getWorldPosition(wp);
+        const ws = new THREE.Vector3();
+        target.getWorldScale(ws);
+        this.ngZone.run(() => {
+          this.inspectedObject.set({
+            name: meta?.name ?? (target.name || target.type),
+            glbUrl: meta?.glbUrl ?? 'procedural/terrain',
+            pos: `(${wp.x.toFixed(2)}, ${wp.y.toFixed(2)}, ${wp.z.toFixed(2)})`,
+            scale: `(${ws.x.toFixed(2)}, ${ws.y.toFixed(2)}, ${ws.z.toFixed(2)})`,
+            realHeight: `${sz.y.toFixed(2)}u`,
+            creator: meta?.creator ?? 'buildIsland'
+          });
+        });
+      }
+      return;
+    }
+
     const hits = this.raycaster.intersectObjects(this.interactiveMeshes, true);
     if (hits.length === 0) return;
 
@@ -902,6 +950,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.target.set(...initPose.target);
       controls.update();
       this.controls = controls;
+      if (typeof window !== 'undefined') {
+        (window as unknown as Record<string, unknown>)['__spendlySetCam'] = (
+          px: number, py: number, pz: number,
+          tx: number, ty: number, tz: number
+        ) => {
+          this.camera?.position.set(px, py, pz);
+          this.controls?.target.set(tx, ty, tz);
+          this.controls?.update();
+        };
+      }
 
       const hemi = new THREE.HemisphereLight(0xc7d8ff, 0x89c482, 1.25);
       scene.add(hemi);
@@ -1448,8 +1506,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
       const rNorm = Math.hypot(x / (54.0 * wave), z / (57.8 * wave));
 
-      // Smooth plateau staying grassy out to rNorm=0.86, then sloping cleanly down to beach & seabed (no wide beige sand blob!)
-      const beachSlope = 1 - smoothstep(0.85, 1.02, rNorm);
+      // Smooth plateau staying grassy out to rNorm=0.89 so NO dry beige inland patches appear (only crisp coastal beach!)
+      const beachSlope = 1 - smoothstep(0.89, 1.02, rNorm);
       let h = -1.65 + beachSlope * 2.0; // -1.65 offshore -> +0.35 interior plains
 
       // Gentle multi-octave rolling hills (damped flat on village plaza, lake, and farm)
@@ -1523,9 +1581,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const mtnTint = smoothstep(28.0, 10.0, dMtn) * 0.68 + smoothstep(1.2, 4.0, vy) * 0.32;
       tmpCol.lerp(cDarkGreen, THREE.MathUtils.clamp(mtnTint, 0, 0.82));
 
-      // Paler coastal grass near beach rim
-      const coastTint = smoothstep(0.72, 0.86, rNorm);
-      tmpCol.lerp(cLightGreen, coastTint * 0.38);
+      // Paler coastal grass near beach rim (keep inland lush green, no dry beige blobs)
+      const coastTint = smoothstep(0.76, 0.89, rNorm);
+      tmpCol.lerp(cLightGreen, coastTint * 0.35);
 
       // Narrow crisp light-brown dirt pathways (40% width) & compact Village Plaza
       const dRoad = distToDirtRoad(vx, vz);
@@ -1533,8 +1591,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const plazaBlend = smoothstep(5.4, 3.2, dVillage) * smoothstep(0.18, 0.34, vy);
       tmpCol.lerp(cDirtPath, Math.max(roadBlend * 0.85, plazaBlend * 0.78));
 
-      // Crisp coastal beach sand (only right along shoreline & carved riverbed)
-      const sandBlend = smoothstep(0.16, -0.05, vy);
+      // Crisp coastal beach sand ONLY right along shoreline & carved riverbed
+      const sandBlend = smoothstep(0.08, -0.12, vy);
       tmpCol.lerp(cSand, sandBlend);
       if (rv.dist < rv.halfW * 1.15 && vy < 0.22) {
         tmpCol.lerp(cWetSand, 0.65);
@@ -1650,15 +1708,41 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mouthFoam.position.set(18.2, -0.34, 50.2);
     group.add(mouthFoam);
 
-    // Single Clean KayKit Bridge spanning ACROSS the winding river near village/lake (stray bridge-B removed)
+    // Brightened Wide Arch Bridge (bridge-A.glb) spanning cleanly ACROSS the winding river so water flows underneath
     const bridgeA = new THREE.Group();
-    bridgeA.position.set(12.2, 0.24, 16.5);
-    bridgeA.rotation.y = Math.PI / 2 + 0.18;
+    bridgeA.position.set(12.2, 0.14, 16.5);
+    bridgeA.rotation.y = Math.PI / 2 + 0.16;
     this.attachGlbToGroup(
       bridgeA,
       '/assets/world/models/medieval-kaykit-extra/bridge-A.glb',
       () => new THREE.Group(),
-      { targetHeight: 2.0, maxSpan: 5.6, position: [0, 0, 0], castShadow: true }
+      {
+        targetHeight: 1.75,
+        maxSpan: 6.4,
+        position: [0, 0, 0],
+        castShadow: true,
+        onGlbLoaded: (model) => {
+          const box = new THREE.Box3().setFromObject(model);
+          const sz = box.getSize(new THREE.Vector3());
+          // Ensure bridge deck is wide enough to match dirt road (~2.8u)
+          if (sz.x < sz.z && sz.x < 2.6) {
+            model.scale.x *= 2.8 / Math.max(0.4, sz.x);
+          } else if (sz.z <= sz.x && sz.z < 2.6) {
+            model.scale.z *= 2.8 / Math.max(0.4, sz.z);
+          }
+          model.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                if (m instanceof THREE.MeshStandardMaterial) {
+                  m.color.multiplyScalar(1.38);
+                  m.needsUpdate = true;
+                }
+              }
+            }
+          });
+        }
+      }
     );
     bridgeA.userData['regionCode'] = 'crystal-lake';
     group.add(bridgeA);
@@ -1741,12 +1825,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const ang = Math.atan2(z, x);
       const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
       const rNorm = Math.hypot(x / (54.0 * wave), z / (57.8 * wave));
-      if (rNorm > 0.85) return false;
-      if (Math.hypot(x + 10.0, z - 3.0) < 9.5) return false; // Keep village plaza & houses clear
+      if (rNorm > 0.87) return false;
+      if (Math.hypot(x + 10.0, z - 3.0) < 10.5) return false; // Keep R>=10 around village clear so forest never blocks houses!
       if (Math.hypot(x - 13.0, z - 3.5) < 7.6) return false; // Keep lake clear
       if (Math.hypot(x - 12.2, z - 16.5) < 4.8) return false; // Keep bridge clear
       if (Math.hypot(x - 25.0, z + 14.0) < 4.5) return false; // Keep dream tower clear
       if (Math.hypot(x - 0.5, z - 41.5) < 6.8) return false; // Keep harbor clear
+      if (Math.hypot(x + 24.0, z - 9.0) < 5.2) return false; // Keep West Animal Paddock clear
+      if (Math.hypot(x + 31.0, z + 4.0) < 5.5) return false; // Keep West Camp clear
+      if (Math.hypot(x - 22.0, z - 6.0) < 5.5) return false; // Keep Grand Flower Meadow clear
+      if (Math.hypot(x - 6.0, z + 24.0) < 4.2) return false; // Keep Ancient Ruins clear
       if (x >= 18.2 && x <= 34.8 && z >= 14.8 && z <= 28.8) return false; // Keep farm clear
       if (distToDirtRoad(x, z) < 2.2) return false; // Keep narrow dirt roads clear
       if (riverDistInfo(x, z).dist < 3.4) return false; // Keep river clear
@@ -1760,75 +1848,97 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return true;
     };
 
-    // A) Dense Forest #1: Back-Left (-28, -16), 62 trees via Poisson-disk (minDist 1.75)
+    // Multi-color varied forest picker: ~40% pines (0,1), ~52% bright round/deciduous (2,3,4,5,6), ~8% warm maple (7)
+    const pickVariedTreeKind = (n: number): number => {
+      const m = Math.abs(n) % 25;
+      if (m < 5) return 0;      // 20% pine single-A
+      if (m < 10) return 1;     // 20% pine A-small (total pines = 40%)
+      if (m < 14) return 2;     // 16% KayKit round single-B
+      if (m < 17) return 3;     // 12% KayKit round B-small
+      if (m < 20) return 4;     // 12% Quaternius bright round-a
+      if (m < 22) return 5;     // 8% Quaternius bright round-b
+      if (m < 23) return 6;     // 4% Quaternius birch (yellow-green)
+      return 7;                 // 8% Quaternius maple (warm orange/red)
+    };
+
+    // A) Dense Forest #1: Back-Left (-28, -16), 58 varied trees via Poisson-disk
     let f1Count = 0;
-    for (let attempt = 0; attempt < 1100 && f1Count < 62; attempt++) {
+    for (let attempt = 0; attempt < 1100 && f1Count < 58; attempt++) {
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * 15.0;
+      const r = Math.sqrt(rand()) * 14.8;
       const tx = -28.0 + Math.cos(a) * r;
-      const tz = -15.5 + Math.sin(a) * r;
-      const k = attempt % 5; // KayKit mix (tree-single-A/B + trees-A/B-small/medium)
-      if (addTreeIfValid(tx, tz, k, 1.75, 0.85, 1.38)) f1Count++;
+      const tz = -16.5 + Math.sin(a) * r;
+      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt), 1.85, 0.85, 1.36)) f1Count++;
     }
 
-    // B) Dense Forest #2: Right Mountain Foothills & Mountain Base Collar (68 trees, pine-heavy wrapping base)
+    // B) Dense Forest #2: Right Mountain Foothills & Mountain Base Collar (64 varied trees wrapping rock base)
     let f2Count = 0;
-    for (let attempt = 0; attempt < 1300 && f2Count < 68; attempt++) {
+    for (let attempt = 0; attempt < 1300 && f2Count < 64; attempt++) {
       const a = rand() * Math.PI * 2;
-      const rx = 23.0;
-      const rz = 10.5;
-      const tx = 6.0 + Math.cos(a) * Math.sqrt(rand()) * rx;
-      const tz = -26.5 + Math.sin(a) * Math.sqrt(rand()) * rz;
-      const dMtn = Math.hypot(tx - 2.0, tz + 37.0);
-      if (dMtn < 9.0) continue; // Wrap around rock base without burying peaks
-      const k = attempt % 4 === 0 ? 1 : attempt % 3 === 0 ? 2 : 0; // Pine-heavy KayKit mix
-      if (addTreeIfValid(tx, tz, k, 1.85, 0.88, 1.4, true)) f2Count++;
+      const tx = 6.0 + Math.cos(a) * Math.sqrt(rand()) * 23.0;
+      const tz = -26.5 + Math.sin(a) * Math.sqrt(rand()) * 10.5;
+      if (Math.hypot(tx - 2.0, tz + 37.0) < 9.0) continue;
+      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt + 3), 1.9, 0.88, 1.38, true)) f2Count++;
     }
 
-    // C) 10 Small Meadow & Riverbank Clusters (4-6 trees each = ~50 trees)
+    // C) 9 Small Meadow & Riverbank Clusters (4-5 varied trees each)
     const clusterCenters: [number, number, number][] = [
-      [-34.0, 2.0, 6], [-32.0, 14.0, 6], [-26.0, 26.0, 5], [-16.0, 32.0, 5],
-      [34.0, 4.0, 6], [37.0, 15.0, 5], [35.0, 29.0, 5], [26.0, 36.0, 5], [7.5, 27.0, 4], [-24.0, 6.0, 5]
+      [-36.0, 6.0, 5], [-33.0, 18.0, 5], [-25.0, 27.0, 5], [-16.0, 32.0, 4],
+      [35.0, 4.0, 5], [37.0, 15.0, 5], [35.0, 29.0, 5], [26.0, 36.0, 5], [7.5, 29.0, 4]
     ];
     for (const [cx, cz, cnt] of clusterCenters) {
       let placed = 0;
       for (let attempt = 0; attempt < 80 && placed < cnt; attempt++) {
         const a = rand() * Math.PI * 2;
         const r = 1.0 + rand() * 4.5;
-        const k = (placed + Math.floor(cx)) % 5;
-        if (addTreeIfValid(cx + Math.cos(a) * r, cz + Math.sin(a) * r, Math.abs(k), 2.1, 0.82, 1.25)) placed++;
+        if (addTreeIfValid(cx + Math.cos(a) * r, cz + Math.sin(a) * r, pickVariedTreeKind(placed + Math.floor(cx)), 2.1, 0.84, 1.25)) placed++;
       }
     }
 
-    // D) Main Roadway Tree Avenues (~22 trees framing Harbor->Village & Village->Lake/Farm paths)
+    // D) Neat 3x5 Orchard (Story Diorama d: 15 round deciduous fruit trees tree-round-a/b in crisp 3x5 grid + instanced red/orange fruits!)
+    const orchardCoords: [number, number][] = [];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 5; col++) {
+        orchardCoords.push([-14.5 + col * 3.8, 18.5 + row * 3.6]);
+      }
+    }
+    const orchardFruitCoords: [number, number, number][] = [];
+    orchardCoords.forEach(([ox, oz], idx) => {
+      const y = Math.max(0.25, getTerrainHeight(ox, oz));
+      if (addTreeIfValid(ox, oz, idx % 2 === 0 ? 4 : 5, 1.8, 0.62, 0.72)) {
+        orchardFruitCoords.push([ox - 0.65, y + 2.05, oz + 0.55]);
+        orchardFruitCoords.push([ox + 0.6, y + 2.25, oz - 0.45]);
+        orchardFruitCoords.push([ox + 0.15, y + 1.85, oz + 0.75]);
+        orchardFruitCoords.push([ox - 0.45, y + 2.35, oz - 0.5]);
+      }
+    });
+    if (orchardFruitCoords.length > 0) {
+      const fruitGeo = new THREE.IcosahedronGeometry(0.14, 0);
+      const fruitMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+      const fruitInst = new THREE.InstancedMesh(fruitGeo, fruitMat, orchardFruitCoords.length);
+      const fruitPalette = [new THREE.Color(0xef4444), new THREE.Color(0xf97316), new THREE.Color(0xf59e0b)];
+      orchardFruitCoords.forEach(([fx, fy, fz], idx) => {
+        dummy.position.set(fx, fy, fz);
+        dummy.rotation.set(0, idx, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        fruitInst.setMatrixAt(idx, dummy.matrix);
+        fruitInst.setColorAt(idx, fruitPalette[idx % fruitPalette.length]);
+      });
+      fruitInst.instanceMatrix.needsUpdate = true;
+      if (fruitInst.instanceColor) fruitInst.instanceColor.needsUpdate = true;
+      fruitInst.userData['inspectInfo'] = { name: 'Orchard Fruit Cluster', glbUrl: 'instanced-fruit', creator: 'buildIsland' };
+      group.add(fruitInst);
+    }
+
+    // E) Main Roadway Tree Avenues (varied bright green & birch framing paths)
     const roadAveCoords: [number, number][] = [
-      [-9.5, 16.5], [-11.5, 24.0], [-7.5, 31.5], [1.5, 29.5], [2.5, 22.0],
-      [-1.5, 7.5], [4.5, 9.5], [16.5, 13.5], [2.0, -1.5], [15.5, -6.5],
-      [12.0, -15.5], [8.5, -21.0], [-18.5, 8.5], [-21.5, 2.5], [-18.5, -5.5],
-      [20.5, 10.5], [22.0, 2.5], [28.0, -5.0], [32.0, -11.5], [-12.5, -9.5]
+      [-11.5, 15.0], [-10.5, 29.5], [1.5, 31.5], [4.5, 9.5], [16.5, 13.5],
+      [2.0, -3.5], [15.5, -6.5], [12.0, -15.5], [32.0, -11.5], [-19.5, 15.5]
     ];
     roadAveCoords.forEach(([rx, rz], idx) => {
-      addTreeIfValid(rx, rz, idx % 5, 2.4, 0.85, 1.2);
+      addTreeIfValid(rx, rz, pickVariedTreeKind(idx + 12), 2.3, 0.85, 1.2);
     });
-
-    // E) Neat Orchard Rows (8 trees between Village & Farm)
-    const orchardCoords: [number, number][] = [
-      [-8.5, 19.5], [-4.5, 19.5], [-0.5, 19.5], [3.5, 19.5],
-      [-8.5, 24.5], [-4.5, 24.5], [-0.5, 24.5], [3.5, 24.5]
-    ];
-    orchardCoords.forEach(([ox, oz], idx) => {
-      addTreeIfValid(ox, oz, idx % 2 === 0 ? 1 : 3, 2.2, 0.85, 1.0);
-    });
-
-    // F) 12 Hero Quaternius Trees near Emerald Village (round-a, round-b, and <= 4 red maples = < 2% of total!)
-    const heroVillageCoords: [number, number, number][] = [
-      [-20.5, 4.5, 5], [-19.5, -2.5, 6], [-15.5, -7.8, 7], [-6.5, -8.5, 5],
-      [-1.5, -5.5, 6], [0.5, 6.5, 5], [-13.5, 13.5, 7], [-19.5, 11.5, 6],
-      [6.5, -2.5, 5], [19.5, 6.5, 7], [20.5, -18.5, 6], [-24.5, -9.5, 7]
-    ];
-    for (const [hx, hz, hk] of heroVillageCoords) {
-      addTreeIfValid(hx, hz, hk, 2.0, 0.92, 1.18);
-    }
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 1.15, 12);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0xb47b48, roughness: 0.85 });
     const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
@@ -1925,18 +2035,19 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     rockInst.instanceMatrix.needsUpdate = true;
     fallbackTreeGroup.add(rockInst);
 
-    // 360 Clustered Multi-Color Flowers (white, yellow, pink, purple) in small organic groups + bushes
+    // 540 Clustered Multi-Color Flowers (+50% density, concentrated in Grand Flower Meadow (22, 6) + open meadows)
     const flowerSpots: [number, number, number, number][] = [];
     const bushGeo = new THREE.SphereGeometry(1, 10, 8);
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
-    const flowerCount = 360;
+    const flowerCount = 540;
     const bushInst = new THREE.InstancedMesh(bushGeo, bushMat, flowerCount);
     const flowerColors = [new THREE.Color(0xffffff), new THREE.Color(0xfda4af), new THREE.Color(0xfde047), new THREE.Color(0xddd6fe)];
     const flowerPatchCenters: [number, number, number][] = [
-      [-2.5, 19.5, 5.5], [-16.0, 15.0, 6.0], [-26.0, 12.0, 5.5], [-30.0, 22.0, 5.5],
-      [-12.0, 31.0, 5.0], [7.0, 24.0, 4.5], [22.0, 10.0, 5.0], [32.0, 8.0, 5.5],
+      [22.5, 6.0, 6.5], [24.5, 2.0, 5.5], [20.0, 10.0, 5.5], // Grand Flower Meadow (Story c)
+      [-2.5, 19.5, 5.5], [-16.0, 15.0, 6.0], [-28.0, 15.0, 5.5], [-30.0, 22.0, 5.5],
+      [-12.0, 31.0, 5.0], [7.0, 24.0, 4.5], [32.0, 8.0, 5.5],
       [35.0, 24.0, 5.0], [28.0, 34.0, 5.0], [18.0, -6.0, 5.0], [-20.0, -6.0, 5.0],
-      [-6.0, -10.0, 4.5], [5.0, -8.0, 4.5], [-24.0, 4.0, 5.5], [16.0, 34.0, 4.5]
+      [-6.0, -10.0, 4.5], [5.0, -8.0, 4.5], [-24.0, 1.0, 5.5], [16.0, 34.0, 4.5]
     ];
     for (let idx = 0; idx < flowerCount; idx++) {
       const [cx, cz, maxR] = flowerPatchCenters[idx % flowerPatchCenters.length];
@@ -1971,10 +2082,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
     }
 
-    // Add decorative rocks on back mountain ledges and SE meadow
+    // Add decorative rocks on back mountain ledges (removed stray farm-interior rocks/stump at (27,23) & (32,18)!)
     rockSpots.push(
       [-9.0, 5.2, -34.5, 0.9], [-2.0, 12.0, -34.8, 0.85], [5.0, 8.2, -34.8, 0.9],
-      [9.5, 5.0, -33.5, 0.85], [27.0, 0.33, 23.0, 0.75], [32.0, 0.33, 18.0, 0.8]
+      [9.5, 5.0, -33.5, 0.85]
     );
 
     // Snap treeSpots, rockSpots, flowerSpots, roadSpots to exact heightmap terrain & generate 560 grass-small.glb tufts
@@ -1982,11 +2093,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     for (const s of rockSpots) s[1] = Math.max(0.18, getTerrainHeight(s[0], s[2]));
     for (const s of flowerSpots) s[1] = Math.max(0.25, getTerrainHeight(s[0], s[2]));
 
-    // Density-Mapped 4,200 Grass Tufts on Desktop (auto-scaled to 40% = 1,680 on mobile & dynamically by FPS tier)
+    // Density-Mapped 6,000 Grass Tufts on Desktop (+50%, auto-scaled to 40% = 2,400 on mobile & dynamically by FPS tier)
     const grassSmallSpots: [number, number, number, number][] = [];
-    for (let i = 0; i < 11000 && grassSmallSpots.length < 4200; i++) {
+    for (let i = 0; i < 15000 && grassSmallSpots.length < 6000; i++) {
       const ang = i * 2.3999632;
-      const rNorm = Math.sqrt(((i * 97 + 17) % 10000) / 10000) * 0.86;
+      const rNorm = Math.sqrt(((i * 97 + 17) % 10000) / 10000) * 0.88;
       const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
       const gx = Math.cos(ang) * 52.0 * rNorm * wave;
       const gz = Math.sin(ang) * 55.5 * rNorm * wave;
@@ -2002,8 +2113,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (dRoad < 1.35) continue; // Zero grass on dirt road
       if (dRoad < 3.0 && i % 3 !== 0) continue; // Sparse grass near road edges
       const gy = getTerrainHeight(gx, gz);
-      if (gy < 0.22 || gy > 3.6) continue;
-      const gs = 0.8 + ((i * 29) % 55) * 0.01;
+      if (gy < 0.20 || gy > 3.6) continue;
+      const gs = 0.82 + ((i * 29) % 55) * 0.01;
       grassSmallSpots.push([gx, gy, gz, gs]);
     }
 
@@ -2054,20 +2165,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const kayBase = '/assets/world/models/medieval-kaykit';
     const knBase = '/assets/world/models/kenney-nature';
     const qBase = '/assets/world/models/nature-quaternius';
-    // 0..4 = lightweight KayKit trees (93% of forest), 5..7 = Quaternius hero trees near village (<= 12, red maple <= 4)
+    // 0..1 = pine (~40%), 2..6 = bright round & deciduous (~52%), 7 = warm autumn maple (~8%)
     const treeSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
       { url: `${kayBase}/tree-single-A.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
-      { url: `${kayBase}/tree-single-B.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
       { url: `${kayBase}/trees-A-small.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
+      { url: `${kayBase}/tree-single-B.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
       { url: `${kayBase}/trees-B-small.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
-      { url: `${kayBase}/trees-A-medium.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-round-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed },
       { url: `${qBase}/tree-round-b.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
+      { url: `${qBase}/tree-birch.glb`, targetHeight: WORLD_HEIGHTS.treeTall },
       { url: `${qBase}/tree-maple-a.glb`, targetHeight: WORLD_HEIGHTS.treeMed }
     ];
     const rockSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
       { url: `${knBase}/rock_smallA.glb`, targetHeight: 0.75, maxSpan: 0.95 },
-      { url: `${knBase}/rock_smallB.glb`, targetHeight: 0.7, maxSpan: 0.9 }
+      { url: `${knBase}/rock_smallB.glb`, targetHeight: 0.7, maxSpan: 0.9 },
+      { url: `${knBase}/stump_round.glb`, targetHeight: 0.55, maxSpan: 0.85 }
     ];
     const foliageSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
       { url: `${qBase}/flowers-a.glb`, targetHeight: WORLD_HEIGHTS.flowers * 1.15, maxSpan: 1.05 },
@@ -2090,11 +2202,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       { url: '/assets/world/models/medieval-kaykit-extra/waterplant-A.glb', targetHeight: 0.95, maxSpan: 1.1 },
       { url: '/assets/world/models/medieval-kaykit-extra/waterplant-B.glb', targetHeight: 0.95, maxSpan: 1.1 }
     ];
-    // Parallel-row farm crops (bush.glb + flowers-b.glb) + enclosing wooden fences (NO honeycomb grain.glb!)
+    // Parallel-row farm crops (ONLY green/yellow-green grass-small & small bush rows — NO blue flowers!) + continuous fence with 1 gate
     const farmSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
-      { url: `${qBase}/bush.glb`, targetHeight: 0.65, maxSpan: 0.95 },
-      { url: `${qBase}/flowers-b.glb`, targetHeight: 0.58, maxSpan: 0.85 },
-      { url: '/assets/world/models/medieval-kaykit/fence-wood-straight.glb', targetHeight: WORLD_HEIGHTS.fence, maxSpan: 2.2 }
+      { url: `${qBase}/grass-small.glb`, targetHeight: 0.72, maxSpan: 0.95 },
+      { url: `${qBase}/bush.glb`, targetHeight: 0.56, maxSpan: 0.82 },
+      { url: '/assets/world/models/medieval-kaykit/fence-wood-straight.glb', targetHeight: WORLD_HEIGHTS.fence, maxSpan: 2.35 }
     ];
 
     // Crystal Lake waterlilies (floating inside pond) + waterplants (along bank)
@@ -2105,21 +2217,38 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       [10.4, 0.28, -0.5, 0.95], [14.8, 0.28, -0.2, 1.0], [16.2, 0.28, 9.2, 0.95], [9.2, 0.28, 9.0, 0.9]
     ];
 
-    // Parallel Crop Rows along the tilled soil furrows (5 rows x 7 plants = 35 instanced crops)
+    // Parallel Crop Rows evenly spaced along the 5 tilled soil furrows (5 rows x 10 plants = 50 green/yellow-green crops)
     const farmCropSpots: [number, number, number, number][] = [];
     for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 7; c++) {
-        farmCropSpots.push([21.0 + c * 1.82, 0.37, 17.8 + r * 1.95, 0.85 + ((r + c) % 2) * 0.1]);
+      for (let c = 0; c < 10; c++) {
+        farmCropSpots.push([20.6 + c * 1.28, 0.37, 17.8 + r * 2.0, 0.92]);
       }
     }
-    const farmFenceSpots: [number, number, number, number][] = [
-      // North & South fence lines (rotY = 0)
-      [20.5, 0.35, 16.2, 0], [23.3, 0.35, 16.2, 0], [26.1, 0.35, 16.2, 0], [28.9, 0.35, 16.2, 0], [31.7, 0.35, 16.2, 0],
-      [20.5, 0.35, 27.4, 0], [23.3, 0.35, 27.4, 0], [26.1, 0.35, 27.4, 0], [28.9, 0.35, 27.4, 0], [31.7, 0.35, 27.4, 0],
-      // East & West fence lines (rotY = Math.PI / 2)
-      [33.8, 0.35, 18.2, Math.PI / 2], [33.8, 0.35, 21.0, Math.PI / 2], [33.8, 0.35, 23.8, Math.PI / 2], [33.8, 0.35, 26.2, Math.PI / 2],
-      [19.2, 0.35, 18.2, Math.PI / 2], [19.2, 0.35, 24.5, Math.PI / 2]
-    ];
+    const farmFenceSpots: [number, number, number, number][] = [];
+    // East Farm continuous closed wooden perimeter (fence-wood-straight.glb runs along Z at rot=0, along X at rot=PI/2)
+    // North (z=16.2) & South (z=27.4) edges: tight 1.55u spacing along X
+    for (let fx = 20.1; fx <= 33.2; fx += 1.55) {
+      farmFenceSpots.push([fx, 0.35, 16.2, Math.PI / 2]);
+      farmFenceSpots.push([fx, 0.35, 27.4, Math.PI / 2]);
+    }
+    // East edge (x=33.9): continuous closed along Z
+    for (let fz = 17.0; fz <= 26.8; fz += 1.55) {
+      farmFenceSpots.push([33.9, 0.35, fz, 0]);
+    }
+    // West edge (x=19.3): continuous with exactly 1 gate opening at z = 20.4..23.2
+    for (let fz = 17.0; fz <= 26.8; fz += 1.55) {
+      if (fz > 20.2 && fz < 23.4) continue;
+      farmFenceSpots.push([19.3, 0.35, fz, 0]);
+    }
+    // Story Diorama a: West Animal Paddock Fence (-24, 9) — aligned flush
+    for (let fx = -28.4; fx <= -19.4; fx += 1.65) {
+      farmFenceSpots.push([fx, 0.35, 5.2, Math.PI / 2]);
+      farmFenceSpots.push([fx, 0.35, 13.0, Math.PI / 2]);
+    }
+    for (let fz = 6.0; fz <= 12.4; fz += 1.65) {
+      farmFenceSpots.push([-29.2, 0.35, fz, 0]);
+      if (fz < 8.2 || fz > 10.2) farmFenceSpots.push([-18.8, 0.35, fz, 0]);
+    }
 
     // Tree spots are already validated against all exclusion zones during Poisson-disk generation
     const safeTreeSpots = treeSpots;
@@ -2275,7 +2404,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       false
     );
     const farmOffset = lakeFloraOffset + lakeFloraSpecs.length;
-    addInstancedGroup([farmSpecs[0], farmSpecs[1]], farmOffset, farmCropSpots, (_, idx) => (idx % 3 === 0 ? 1 : 0), true, false);
+    addInstancedGroup([farmSpecs[0], farmSpecs[1]], farmOffset, farmCropSpots, (_, idx) => (Math.floor(idx / 10) % 2 === 0 ? 0 : 1), true, false, false, {
+      grassTint: true
+    });
     addInstancedGroup([farmSpecs[2]], farmOffset + 2, farmFenceSpots, () => 0, false, false, true);
 
     if (glbGroup.children.length > 0) {
@@ -2401,6 +2532,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const fallback = fallbackBuilder();
     slot.add(fallback);
     const slotRecord: { fallback: THREE.Object3D; glb: THREE.Object3D | null } = { fallback, glb: null };
+    slot.userData['inspectInfo'] = { name: url.split('/').pop() ?? 'glb', glbUrl: url, creator: 'attachGlbToGroup' };
     this.modelSlots.push(slotRecord);
     group.add(slot);
 
@@ -2641,31 +2773,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Enlarged 2x Hero Landmark on Front-Left Beach, fully inside desktop & 390px frames)
+    // 6. Adventure Harbor (Dock starts on beach & juts out into water; ship floats cleanly beside dock with no clipping!)
     const kenneyPirate = '/assets/world/models/kenney-pirate';
     const harbor = new THREE.Group();
-    harbor.position.set(0.5, -0.12, 41.5);
-    harbor.rotation.y = -0.12;
+    harbor.position.set(-2.5, -0.45, 50.5);
+    harbor.rotation.y = -0.15;
     harbor.userData['regionCode'] = 'adventure-harbor';
     const buildFallbackPier = () => new THREE.Group();
     const buildFallbackBoat = () => new THREE.Group();
     this.attachGlbToGroup(harbor, `${kenneyPirate}/structure-platform-dock.glb`, buildFallbackPier, {
-      targetHeight: 2.8,
-      maxSpan: 7.2,
-      position: [0, -0.2, 1.2],
+      targetHeight: 2.0,
+      maxSpan: 5.8,
+      position: [0, -0.35, 0.4],
       rotationY: 0,
       castShadow: true
     });
     this.harborBoat = this.attachGlbToGroup(harbor, `${kenneyPirate}/ship-small.glb`, buildFallbackBoat, {
-      targetHeight: 6.4,
-      maxSpan: 7.8,
-      position: [4.2, -0.24, 5.2],
-      rotationY: 0.55
+      targetHeight: 4.2,
+      maxSpan: 5.2,
+      position: [5.6, -0.38, 3.8],
+      rotationY: 0.45
     });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: 1.15, position: [-1.4, 0.9, 0.4], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: 1.1, position: [1.3, 0.9, 0.7], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: 0.95, position: [-0.8, 0.9, 1.6], rotationY: 0.4, castShadow: false });
-    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 3.2, position: [1.6, 0.9, -0.5], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: 0.85, position: [-1.1, 0.65, -0.5], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.8, position: [1.0, 0.65, -0.4], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: 0.72, position: [-0.9, 0.65, 0.8], rotationY: 0.4, castShadow: false });
+    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.4, position: [1.35, 0.65, 1.5], castShadow: false });
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 
@@ -2680,9 +2812,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(farm);
     this.interactiveMeshes.push(farm);
 
-    // 7. Collectors' Garden & Flower/Orchard Meadow between Village & Farm
+    // 7. Collectors' Garden & Flower/Orchard Meadow between Village & Orchard (clear of 3x5 orchard trees)
     const garden = new THREE.Group();
-    garden.position.set(-2.0, 0.35, 18.5);
+    garden.position.set(-2.5, 0.35, 14.5);
     garden.scale.setScalar(1.05);
     garden.userData['regionCode'] = 'collectors-garden';
     this.attachGlbToGroup(
@@ -2727,6 +2859,55 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(sat);
     this.interactiveMeshes.push(sat);
 
+    // Story Diorama a: West Animal Paddock Props (-24, 9: cart, crates, barrels, flag — fenced via InstancedMesh!)
+    const paddock = new THREE.Group();
+    paddock.position.set(-24.0, 0.35, 9.0);
+    paddock.userData['regionCode'] = 'collectors-garden';
+    this.attachGlbToGroup(paddock, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: 1.45, position: [-3.4, 0, -2.0], rotationY: 0.6, castShadow: true });
+    this.attachGlbToGroup(paddock, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: 1.05, position: [3.4, 0, -2.2], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.95, position: [4.2, 0, -1.2], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: 0.75, position: [-3.2, 0, 2.5], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/flag.glb`, () => new THREE.Group(), { targetHeight: 2.6, position: [4.4, 0, -3.5], castShadow: false });
+    group.add(paddock);
+
+    // Story Diorama b: West-Back Explorer Camp (-31, -4: 3 tents, flags, campfire, logs/stumps, barrels)
+    const westCamp = new THREE.Group();
+    westCamp.position.set(-31.0, 0.35, -4.0);
+    westCamp.userData['regionCode'] = 'savings-forest';
+    this.attachGlbToGroup(westCamp, `${kay}/tent.glb`, () => new THREE.Group(), { targetHeight: 2.3, position: [-2.4, 0, -1.2], rotationY: 0.6, castShadow: true });
+    this.attachGlbToGroup(westCamp, `${kay}/tent.glb`, () => new THREE.Group(), { targetHeight: 2.1, position: [2.2, 0, -2.0], rotationY: -0.7, castShadow: true });
+    this.attachGlbToGroup(westCamp, `${kay}/tent.glb`, () => new THREE.Group(), { targetHeight: 2.0, position: [-0.8, 0, 2.8], rotationY: 2.6, castShadow: true });
+    this.attachGlbToGroup(westCamp, '/assets/world/models/kenney-nature/campfire_stones.glb', () => new THREE.Group(), { targetHeight: 0.55, maxSpan: 1.4, position: [0, 0, 0.2], castShadow: false });
+    this.attachGlbToGroup(westCamp, '/assets/world/models/kenney-nature/campfire_logs.glb', () => new THREE.Group(), { targetHeight: 0.45, maxSpan: 1.0, position: [0, 0.05, 0.2], castShadow: false });
+    this.attachGlbToGroup(westCamp, '/assets/world/models/kenney-nature/stump_round.glb', () => new THREE.Group(), { targetHeight: 0.55, maxSpan: 0.85, position: [1.8, 0, 1.4], castShadow: false });
+    this.attachGlbToGroup(westCamp, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.8, position: [3.2, 0, -0.5], castShadow: false });
+    this.attachGlbToGroup(westCamp, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.9, position: [-3.2, 0, 0.8], castShadow: false });
+    const wCampLight = new THREE.PointLight(0xfb923c, 1.0, 9, 1.5);
+    wCampLight.position.set(0, 0.9, 0.2);
+    westCamp.add(wCampLight);
+    group.add(westCamp);
+
+    // Story Diorama e: Ancient Mountain Foothill Ruins (6, -24: 2 destroyed.glb, boulders, red banner)
+    const ruins = new THREE.Group();
+    ruins.position.set(6.0, 0.95, -24.0);
+    ruins.userData['regionCode'] = 'achievement-mountain';
+    this.attachGlbToGroup(ruins, '/assets/world/models/medieval-kaykit-extra/destroyed.glb', () => new THREE.Group(), { targetHeight: 2.6, position: [-1.4, 0, -0.8], rotationY: 0.4, castShadow: true });
+    this.attachGlbToGroup(ruins, '/assets/world/models/medieval-kaykit-extra/destroyed.glb', () => new THREE.Group(), { targetHeight: 2.1, position: [2.2, 0, 0.9], rotationY: -1.1, castShadow: true });
+    this.attachGlbToGroup(ruins, `${kay}/rock-single-A.glb`, () => new THREE.Group(), { targetHeight: 1.6, position: [-3.0, 0, 1.2], castShadow: false });
+    this.attachGlbToGroup(ruins, `${kay}/rock-single-B.glb`, () => new THREE.Group(), { targetHeight: 1.4, position: [3.2, 0, -1.4], castShadow: false });
+    this.attachGlbToGroup(ruins, '/assets/world/models/kenney-fantasy/banner-red.glb', () => new THREE.Group(), { targetHeight: 2.3, position: [0.4, 0, 2.2], rotationY: 0.2, castShadow: false });
+    group.add(ruins);
+
+    // Story Diorama d & h: Orchard Fruit Crates/Barrels + Roadside Cart (flush on terrain beside 3x5 orchard)
+    const orchardProps = new THREE.Group();
+    const opY = 0.35;
+    orchardProps.position.set(4.2, opY, 22.0);
+    this.attachGlbToGroup(orchardProps, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: 0.72, position: [-0.8, 0, -1.6], castShadow: false });
+    this.attachGlbToGroup(orchardProps, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: 0.95, position: [0.3, 0, -1.2], castShadow: false });
+    this.attachGlbToGroup(orchardProps, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.9, position: [1.3, 0, -1.5], castShadow: false });
+    this.attachGlbToGroup(orchardProps, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: 1.35, position: [0.2, 0, 1.4], rotationY: 0.35, castShadow: false });
+    group.add(orchardProps);
+
     // Beach Camp on Lower Sandy Shore (100% GLB: KayKit Tent + Kenney Nature Campfire + Pirate Barrel + Warm Light)
     const camp = new THREE.Group();
     camp.position.set(-14.0, 0.06, 44.0);
@@ -2767,10 +2948,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   private async buildLivingAnimals(group: THREE.Group): Promise<void> {
     const base = '/assets/world/models/animals';
-    // 20 Living Animated Animals (<= 25 cap): 4 chickens, 2 pigs, 2 deer, 6 butterflies, 2 crabs, 2 fish, 2 dolphins
+    // 25 Living Animated Animals (<= 30 cap): 4 chickens, 2 pigs (paddock & farm), 2 deer, 7 butterflies (flower meadow), 3 crabs (beach), 5 fish + 2 dolphins (ocean)
     const specs: Array<{
       url: string;
       height: number;
+      maxSpan?: number;
       clip: string;
       kind: 'farm' | 'deer' | 'butterfly' | 'crab' | 'swim';
       origin: [number, number, number];
@@ -2778,35 +2960,40 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       speed: number;
       phase: number;
     }> = [
-      // 4 Chickens strolling in East Farm (height 0.62x player)
-      { url: `${base}/chicken.glb`, height: 0.62, clip: 'Idle', kind: 'farm', origin: [23.5, 0.33, 19.5], radius: 1.6, speed: 0.55, phase: 0.0 },
-      { url: `${base}/chicken.glb`, height: 0.58, clip: 'Jump', kind: 'farm', origin: [26.2, 0.33, 21.8], radius: 1.8, speed: 0.62, phase: 1.4 },
-      { url: `${base}/chicken.glb`, height: 0.6, clip: 'Idle', kind: 'farm', origin: [28.8, 0.33, 20.2], radius: 1.5, speed: 0.48, phase: 2.7 },
-      { url: `${base}/chicken.glb`, height: 0.56, clip: 'Jump', kind: 'farm', origin: [24.8, 0.33, 24.5], radius: 1.7, speed: 0.58, phase: 4.1 },
-      // 2 Pigs in East Farm (height 0.72x player)
-      { url: `${base}/pig.glb`, height: 0.72, clip: 'Idle', kind: 'farm', origin: [29.8, 0.33, 24.0], radius: 1.4, speed: 0.32, phase: 0.9 },
-      { url: `${base}/pig.glb`, height: 0.68, clip: 'Idle', kind: 'farm', origin: [31.5, 0.33, 21.5], radius: 1.3, speed: 0.28, phase: 3.3 },
-      // 2 Deer at Savings Forest edge (height 1.15x player)
-      { url: `${base}/deer.glb`, height: 1.15, clip: 'Idle', kind: 'deer', origin: [-21.5, 1.05, -13.0], radius: 2.0, speed: 0.25, phase: 0.4 },
-      { url: `${base}/deer.glb`, height: 1.08, clip: 'Jump', kind: 'deer', origin: [-19.0, 0.85, -17.5], radius: 2.2, speed: 0.22, phase: 2.9 },
-      // 6 Butterflies fluttering over Flower Meadow & Collector's Garden (delicate scale)
-      { url: `${base}/butterfly.glb`, height: 0.16, clip: 'Flying', kind: 'butterfly', origin: [-22.0, 1.8, 15.0], radius: 3.2, speed: 0.85, phase: 0.0 },
-      { url: `${base}/butterfly.glb`, height: 0.15, clip: 'Flying', kind: 'butterfly', origin: [-18.5, 2.0, 18.0], radius: 3.6, speed: 0.75, phase: 1.1 },
-      { url: `${base}/butterfly.glb`, height: 0.16, clip: 'Flying', kind: 'butterfly', origin: [-24.0, 1.9, 23.0], radius: 3.4, speed: 0.92, phase: 2.2 },
-      { url: `${base}/butterfly.glb`, height: 0.14, clip: 'Flying', kind: 'butterfly', origin: [-16.0, 1.7, 25.0], radius: 3.0, speed: 0.8, phase: 3.3 },
-      { url: `${base}/butterfly.glb`, height: 0.15, clip: 'Flying', kind: 'butterfly', origin: [-20.5, 2.1, 28.0], radius: 3.5, speed: 0.88, phase: 4.4 },
-      { url: `${base}/butterfly.glb`, height: 0.15, clip: 'Flying', kind: 'butterfly', origin: [-14.0, 1.8, 13.5], radius: 2.8, speed: 0.78, phase: 5.5 },
-      // 2 Crabs scuttling along Southern Sandy Beach
-      { url: `${base}/crab.glb`, height: 0.56, clip: 'Idle', kind: 'crab', origin: [-16.5, 0.05, 42.5], radius: 2.2, speed: 0.65, phase: 0.6 },
-      { url: `${base}/crab.glb`, height: 0.54, clip: 'Jump', kind: 'crab', origin: [8.5, 0.05, 47.0], radius: 2.4, speed: 0.58, phase: 3.1 },
-      // 2 Fish + 2 Dolphins swimming around the Island Ocean
-      { url: `${base}/fish-a.glb`, height: 0.85, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 60.0, speed: 0.09, phase: 0.4 },
-      { url: `${base}/fish-b.glb`, height: 0.8, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 62.5, speed: 0.08, phase: 2.4 },
-      { url: `${base}/dolphin.glb`, height: 1.45, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 64.0, speed: 0.11, phase: 1.3 },
-      { url: `${base}/dolphin.glb`, height: 1.35, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 66.0, speed: 0.1, phase: 4.5 }
+      // 4 Chickens in West Animal Paddock (-24, 9) & outside East Farm barn (kept out of tilled crop rows!)
+      { url: `${base}/chicken.glb`, height: 0.62, clip: 'Idle', kind: 'farm', origin: [-25.2, 0.35, 8.2], radius: 1.6, speed: 0.55, phase: 0.0 },
+      { url: `${base}/chicken.glb`, height: 0.58, clip: 'Jump', kind: 'farm', origin: [-22.6, 0.35, 10.2], radius: 1.7, speed: 0.62, phase: 1.4 },
+      { url: `${base}/chicken.glb`, height: 0.6, clip: 'Idle', kind: 'farm', origin: [-26.2, 0.35, 10.6], radius: 1.4, speed: 0.48, phase: 2.7 },
+      { url: `${base}/chicken.glb`, height: 0.56, clip: 'Jump', kind: 'farm', origin: [23.8, 0.35, 13.2], radius: 1.3, speed: 0.58, phase: 4.1 },
+      // 2 Pigs in West Animal Paddock (-24, 9) & East Farm
+      { url: `${base}/pig.glb`, height: 0.72, clip: 'Idle', kind: 'farm', origin: [-24.0, 0.35, 9.5], radius: 1.4, speed: 0.32, phase: 0.9 },
+      { url: `${base}/pig.glb`, height: 0.68, clip: 'Idle', kind: 'farm', origin: [29.8, 0.37, 23.0], radius: 1.3, speed: 0.28, phase: 3.3 },
+      // 2 Deer at Forest Edge near Grand Flower Meadow
+      { url: `${base}/deer.glb`, height: 1.15, clip: 'Idle', kind: 'deer', origin: [21.5, 0.55, -8.5], radius: 2.0, speed: 0.25, phase: 0.4 },
+      { url: `${base}/deer.glb`, height: 1.08, clip: 'Jump', kind: 'deer', origin: [-20.0, 0.95, -16.5], radius: 2.2, speed: 0.22, phase: 2.9 },
+      // 7 Delicate Butterflies (wingspan strictly <= 0.36 = <0.4x player) flying 1.6-2.2u above flowers in slow ellipses
+      { url: `${base}/butterfly.glb`, height: 0.25, maxSpan: 0.36, clip: 'Flying', kind: 'butterfly', origin: [22.0, 2.0, 6.0], radius: 3.0, speed: 0.42, phase: 0.0 },
+      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [24.5, 2.2, 3.0], radius: 3.2, speed: 0.38, phase: 0.9 },
+      { url: `${base}/butterfly.glb`, height: 0.25, maxSpan: 0.36, clip: 'Flying', kind: 'butterfly', origin: [20.5, 2.1, 9.5], radius: 2.8, speed: 0.45, phase: 1.8 },
+      { url: `${base}/butterfly.glb`, height: 0.22, maxSpan: 0.32, clip: 'Flying', kind: 'butterfly', origin: [25.0, 1.9, 8.0], radius: 2.6, speed: 0.4, phase: 2.7 },
+      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [-4.5, 2.2, 20.5], radius: 3.2, speed: 0.44, phase: 3.6 },
+      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [-15.5, 2.0, 15.5], radius: 2.6, speed: 0.39, phase: 4.5 },
+      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [19.0, 2.1, 4.0], radius: 2.5, speed: 0.41, phase: 5.4 },
+      // 3 Crabs scuttling along Beach & Harbor Shore
+      { url: `${base}/crab.glb`, height: 0.56, clip: 'Idle', kind: 'crab', origin: [-14.5, 0.05, 40.5], radius: 2.2, speed: 0.65, phase: 0.6 },
+      { url: `${base}/crab.glb`, height: 0.54, clip: 'Jump', kind: 'crab', origin: [7.5, 0.05, 45.5], radius: 2.4, speed: 0.58, phase: 3.1 },
+      { url: `${base}/crab.glb`, height: 0.52, clip: 'Idle', kind: 'crab', origin: [-4.5, 0.05, 44.0], radius: 1.8, speed: 0.62, phase: 4.8 },
+      // 5 Fish + 2 Dolphins = 7 Sea Creatures swimming around the Island Ocean
+      { url: `${base}/fish-a.glb`, height: 0.85, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 59.5, speed: 0.09, phase: 0.4 },
+      { url: `${base}/fish-b.glb`, height: 0.8, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 61.5, speed: 0.08, phase: 1.8 },
+      { url: `${base}/fish-a.glb`, height: 0.78, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 60.5, speed: 0.085, phase: 3.2 },
+      { url: `${base}/fish-b.glb`, height: 0.82, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 62.5, speed: 0.075, phase: 4.9 },
+      { url: `${base}/fish-a.glb`, height: 0.75, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 58.5, speed: 0.095, phase: 5.8 },
+      { url: `${base}/dolphin.glb`, height: 1.45, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 64.0, speed: 0.11, phase: 1.2 },
+      { url: `${base}/dolphin.glb`, height: 1.35, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 66.0, speed: 0.1, phase: 4.3 }
     ];
 
-    const results = await Promise.allSettled(specs.map((s) => this.glbLoader.loadAnimatedGlbModel(s.url, s.height)));
+    const results = await Promise.allSettled(specs.map((s) => this.glbLoader.loadAnimatedGlbModel(s.url, s.height, s.maxSpan)));
     if (this.destroyed || this.inHouse() || this.islandGroup !== group) return;
 
     results.forEach((res, idx) => {
@@ -2814,10 +3001,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const spec = specs[idx];
       const holder = new THREE.Group();
       const model = res.value.scene;
+      const isChicken = spec.url.endsWith('chicken.glb');
+      const isCrab = spec.url.endsWith('crab.glb');
       model.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) obj.castShadow = false;
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = false;
+          if ((isChicken || isCrab) && obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (const m of mats) {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                m.metalness = 0.0;
+                m.roughness = 0.72;
+                if (isChicken) m.emissive.setHex(0x6b5a3e);
+                if (isCrab) m.emissive.setHex(0x9a3412);
+                m.emissiveIntensity = 0.35;
+                m.needsUpdate = true;
+              }
+            }
+          }
+        }
       });
       holder.add(model);
+      holder.userData['inspectInfo'] = { name: spec.url.split('/').pop() ?? 'animal', glbUrl: spec.url, creator: 'buildLivingAnimals' };
       holder.position.set(spec.origin[0], spec.origin[1], spec.origin[2]);
       group.add(holder);
 
@@ -2969,8 +3174,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       progress: number;
     }> = [
       {
-        start: [-7.5, 0.33, 0.5],
-        end: [-3.2, 0.33, 4.2],
+        start: [-12.0, 0.35, 1.5],
+        end: [-7.0, 0.35, 5.0],
         shirt: 0x0ea5e9,
         hat: 0xfbbf24,
         speech: 'ลุงประมง: วันนี้น้ำใส ปลาชุมน่าดูเลยนะ! 🎣',
@@ -2980,8 +3185,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         progress: 0.15
       },
       {
-        start: [-2.0, 0.33, 2.5],
-        end: [5.5, 0.33, 4.0],
+        start: [-7.5, 0.35, 0.5],
+        end: [-11.5, 0.35, 5.5],
         shirt: 0xf472b6,
         hat: 0xfde047,
         speech: 'นักเวทสวนดอกไม้: ดอกไม้กำลังบานรับแสงแดดเลย 🌸',
@@ -2991,8 +3196,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         progress: 0.65
       },
       {
-        start: [-10.0, 0.33, 5.2],
-        end: [-17.5, 0.33, 10.8],
+        start: [-12.5, 0.35, 4.5],
+        end: [-8.0, 0.35, 7.5],
         shirt: 0x10b981,
         hat: 0x047857,
         speech: 'นักสำรวจ: เดินชมสวนดอกไม้และท่าเรือกันเถอะ! 🧭',
@@ -3187,6 +3392,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     for (const entry of this.grassInstancedMeshes) {
       entry.mesh.count = Math.max(1, Math.floor(entry.fullCount * effRatio));
     }
+    // Auto-scale secondary animated animals when FPS tier drops or on low-end mobile
+    for (let i = 0; i < this.livingAnimals.length; i++) {
+      const a = this.livingAnimals[i];
+      a.group.visible = t >= 3 ? true : t === 2 ? i % 2 === 0 || a.kind === 'farm' : a.kind === 'farm';
+    }
     if (persist) {
       try { localStorage.setItem('spendly_world_auto_tier', String(t)); } catch {}
     }
@@ -3380,7 +3590,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         .then((res) => {
           if (this.destroyed || this.inHouse()) return;
           const ctrl = new CharacterAnimController(res.scene, res.animations, {
-            idle: 'Idle',
+            idle: 'Idle_A',
             walk: 'Walking_A'
           });
           res.scene.traverse((o) => {
@@ -3681,8 +3891,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       bf.rotation.y = -ang;
     }
     if (this.harborBoat) {
-      this.harborBoat.position.y = -0.22 + Math.sin(sec * 1.6) * 0.06;
-      this.harborBoat.rotation.z = Math.sin(sec * 1.2) * 0.04;
+      this.harborBoat.position.y = -0.18 + Math.sin(sec * 1.6) * 0.05;
+      this.harborBoat.rotation.z = Math.sin(sec * 1.2) * 0.035;
     }
     for (let i = 0; i < this.smokePuffs.length; i++) {
       const p = this.smokePuffs[i];

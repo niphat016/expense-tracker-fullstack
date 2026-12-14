@@ -86,8 +86,8 @@ export class GlbLoaderService {
     return template.root.clone(true);
   }
 
-  async loadAnimatedGlbModel(url: string, targetHeight?: number): Promise<AnimatedGlbResult> {
-    const template = await this.getTemplate(url, targetHeight);
+  async loadAnimatedGlbModel(url: string, targetHeight?: number, maxSpan?: number): Promise<AnimatedGlbResult> {
+    const template = await this.getTemplate(url, targetHeight, maxSpan);
     const cloned = SkeletonUtils.clone(template.root) as THREE.Group;
     return {
       scene: cloned,

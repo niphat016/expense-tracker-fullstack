@@ -33,13 +33,13 @@ export const WORLD_SCALE = {
   farmhouseYardRadius: 3.0,
 
   // Animals (Height / Primary Span)
-  pigHeight: 0.6,
-  pigLength: 1.0,
+  pigHeight: 0.78,
+  pigLength: 1.3,
   chicken: 0.5,
   deer: 1.3,
   crab: 0.12,
   butterflySpan: 0.25,
-  duck: 0.3,
+  duck: 0.36,
 
   // Water Creatures (Primary Length)
   fishMinLength: 0.4,

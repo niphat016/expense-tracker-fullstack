@@ -23,7 +23,16 @@ export class CharacterAnimController {
   constructor(
     private readonly root: THREE.Object3D,
     animations: THREE.AnimationClip[],
-    clipMap: { idle: string; walk?: string; run?: string; wave?: string; thumbsUp?: string }
+    clipMap: {
+      idle: string;
+      idleAlt?: string;
+      walk?: string;
+      run?: string;
+      wave?: string;
+      thumbsUp?: string;
+      sit?: string;
+      sitAlt?: string;
+    }
   ) {
     this.mixer = new THREE.AnimationMixer(root);
     const register = (key: string, wanted?: string) => {
@@ -32,10 +41,13 @@ export class CharacterAnimController {
       if (clip) this.actions.set(key, this.mixer.clipAction(clip));
     };
     register('idle', clipMap.idle);
+    register('idleAlt', clipMap.idleAlt);
     register('walk', clipMap.walk);
     register('run', clipMap.run);
     register('wave', clipMap.wave);
     register('thumbsUp', clipMap.thumbsUp);
+    register('sit', clipMap.sit);
+    register('sitAlt', clipMap.sitAlt);
     this.play('idle', 1);
   }
 
@@ -62,6 +74,16 @@ export class CharacterAnimController {
       nextAction.crossFadeFrom(prevAction, 0.22, true);
     }
     this.currentKey = targetKey;
+  }
+
+  setTimeScale(timeScale: number): void {
+    if (!this.currentKey) return;
+    const action = this.actions.get(this.currentKey);
+    if (action) action.timeScale = timeScale;
+  }
+
+  has(key: string): boolean {
+    return this.actions.has(key);
   }
 
   update(deltaSec: number): void {

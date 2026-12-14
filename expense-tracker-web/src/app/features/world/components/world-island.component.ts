@@ -30,6 +30,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { WorldCollectible, WorldCompanion, WorldQuest, WorldRegion } from '../models/world.models';
 import { WorldSfxService } from '../services/world-sfx.service';
 import { CharacterAnimController, GlbLoaderService } from '../services/glb-loader.service';
+import { WORLD_SCALE as WORLD_HEIGHTS } from '../config/world-scale.config';
+import { ExclusionCircle, LivingMovementSystem } from '../services/living-movement.controller';
 
 interface Zone3D {
   code: string;
@@ -37,35 +39,6 @@ interface Zone3D {
   y: number;
   z: number;
 }
-
-const WORLD_HEIGHTS = {
-  player: 1.0,
-  fox: 0.5,
-  villager: 1.0,
-  bush: 0.72,
-  bushLarge: 0.9,
-  flowers: 0.6,
-  rockMin: 0.55,
-  rockMax: 1.15,
-  fence: 0.8,
-  prop: 0.65,
-  well: 1.2,
-  houseA: 3.2,
-  houseB: 3.4,
-  market: 3.5,
-  treeSmall: 4.3,
-  treeMed: 5.1,
-  treeTall: 5.8,
-  windmill: 7.6,
-  tower: 9.0,
-  hillA: 9.0,
-  hillB: 7.5,
-  mountainCenter: 37.0,
-  mountainSideA: 28.0,
-  mountainSideB: 26.0,
-  mountainBack: 25.0,
-  fountain: 2.2
-} as const;
 
 export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievements';
 
@@ -420,6 +393,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly cloudGroups: THREE.Group[] = [];
   private readonly smokePuffs: THREE.Mesh[] = [];
   private readonly butterflies: THREE.Group[] = [];
+  private readonly livingMovement = new LivingMovementSystem();
+  private getTerrainHeightFn: (x: number, z: number) => number = () => 0.35;
+  private readonly waterRipples: Array<{ mesh: THREE.Mesh; age: number; maxAge: number; maxScale: number; vy: number }> = [];
   private readonly livingAnimals: Array<{
     group: THREE.Group;
     kind: 'farm' | 'deer' | 'butterfly' | 'crab' | 'swim';
@@ -951,13 +927,27 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.update();
       this.controls = controls;
       if (typeof window !== 'undefined') {
-        (window as unknown as Record<string, unknown>)['__spendlySetCam'] = (
+        const wObj = window as unknown as Record<string, unknown>;
+        wObj['__spendlySetCam'] = (
           px: number, py: number, pz: number,
           tx: number, ty: number, tz: number
         ) => {
           this.camera?.position.set(px, py, pz);
           this.controls?.target.set(tx, ty, tz);
           this.controls?.update();
+          if (this.renderer && this.scene && this.camera) {
+            if (this.composer && this.bloomEnabled) this.composer.render();
+            else this.renderer.render(this.scene, this.camera);
+          }
+        };
+        wObj['__spendlyStepSim'] = (steps = 25, stepDt = 0.04) => {
+          for (let i = 0; i < steps; i++) {
+            this.animate((this.lastSec || 1) + stepDt);
+          }
+          if (this.renderer && this.scene && this.camera) {
+            if (this.composer && this.bloomEnabled) this.composer.render();
+            else this.renderer.render(this.scene, this.camera);
+          }
         };
       }
 
@@ -1382,12 +1372,26 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           col = mix(col, uFogColor, horizonFade);
           float fogFactor = pow(smoothstep(uFogNear, uFogFar, vFogDepth), 0.85);
           col = mix(col, uFogColor, fogFactor);
-          gl_FragColor = vec4(col, 1.0);
+          // Depth-based translucency: shallower near island (0.58) so underwater fish are faintly visible, deeper -> more opaque (0.88)
+          float waterAlpha = mix(0.58, 0.88, depthT);
+          waterAlpha = clamp(waterAlpha + foamBand * foamPulse * 0.28 + fogFactor * 0.35, 0.58, 0.98);
+          gl_FragColor = vec4(col, waterAlpha);
         }
-      `
+      `,
+      transparent: true,
+      depthWrite: false
     });
+    // Deep ocean seabed beneath translucent water so depth absorption looks rich
+    const seabedGeo = new THREE.CircleGeometry(360, 48);
+    seabedGeo.rotateX(-Math.PI / 2);
+    const seabedMat = new THREE.MeshBasicMaterial({ color: 0x0b486b });
+    const seabed = new THREE.Mesh(seabedGeo, seabedMat);
+    seabed.position.y = -2.6;
+    group.add(seabed);
+
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
-    ocean.position.y = -0.55;
+    ocean.position.y = WORLD_HEIGHTS.oceanSurfaceY;
+    ocean.renderOrder = 2;
     group.add(ocean);
     this.oceanMesh = ocean;
 
@@ -1642,6 +1646,24 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.grassMesh = terrainMesh;
     this.interactiveMeshes.push(terrainMesh);
 
+    // Register terrain heightmap & obstacle exclusion zones for the shared LivingMovementSystem
+    this.getTerrainHeightFn = getTerrainHeight;
+    this.livingMovement.clear();
+    const exclusions: ExclusionCircle[] = [
+      { x: 12.8, z: 4.5, r: 6.6 },   // Crystal Lake water
+      { x: -12.5, z: -2.0, r: 2.6 }, // Village houses
+      { x: -16.8, z: 3.5, r: 2.5 },
+      { x: -7.5, z: -3.2, r: 2.5 },
+      { x: -16.5, z: 9.8, r: 2.4 },
+      { x: -2.5, z: -2.0, r: 2.6 },
+      { x: 27.0, z: 11.8, r: 2.6 },  // Farmhouse
+      { x: 17.8, z: 22.4, r: 2.8 },  // Watermill
+      { x: -10.5, z: 3.5, r: 1.3 },  // Village well
+      { x: 25.0, z: -14.0, r: 3.5 }, // Dream tower
+      { x: 12.0, z: -24.0, r: 14.0 } // Mountain massif
+    ];
+    this.livingMovement.setEnvironment(getTerrainHeight, exclusions, WORLD_HEIGHTS.oceanSurfaceY);
+
     // 3. Crystal Lake & Carved River Water Surface (sitting slightly below terrain banks)
     const riverMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -1708,7 +1730,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mouthFoam.position.set(18.2, -0.34, 50.2);
     group.add(mouthFoam);
 
-    // Brightened Wide Arch Bridge (bridge-A.glb) spanning cleanly ACROSS the winding river so water flows underneath
+    // Brightened Wide Arch Bridge (bridge-A.glb): width 2.5u, length = riverWidth + 1.5u (~6.8u), walkable deck clearly visible
     const bridgeA = new THREE.Group();
     bridgeA.position.set(12.2, 0.14, 16.5);
     bridgeA.rotation.y = Math.PI / 2 + 0.16;
@@ -1717,18 +1739,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       '/assets/world/models/medieval-kaykit-extra/bridge-A.glb',
       () => new THREE.Group(),
       {
-        targetHeight: 1.75,
-        maxSpan: 6.4,
+        targetHeight: 1.65,
+        maxSpan: 6.8,
         position: [0, 0, 0],
         castShadow: true,
         onGlbLoaded: (model) => {
           const box = new THREE.Box3().setFromObject(model);
           const sz = box.getSize(new THREE.Vector3());
-          // Ensure bridge deck is wide enough to match dirt road (~2.8u)
-          if (sz.x < sz.z && sz.x < 2.6) {
-            model.scale.x *= 2.8 / Math.max(0.4, sz.x);
-          } else if (sz.z <= sz.x && sz.z < 2.6) {
-            model.scale.z *= 2.8 / Math.max(0.4, sz.z);
+          const targetLen = 5.3 + WORLD_HEIGHTS.bridgeExtraLength; // riverWidth (~5.3) + 1.5 = 6.8
+          const targetW = WORLD_HEIGHTS.bridgeWidth; // 2.5
+          if (sz.x >= sz.z) {
+            model.scale.x *= targetLen / Math.max(0.4, sz.x);
+            model.scale.z *= targetW / Math.max(0.4, sz.z);
+          } else {
+            model.scale.z *= targetLen / Math.max(0.4, sz.z);
+            model.scale.x *= targetW / Math.max(0.4, sz.x);
           }
           model.traverse((obj) => {
             if (obj instanceof THREE.Mesh) {
@@ -2202,10 +2227,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       { url: '/assets/world/models/medieval-kaykit-extra/waterplant-A.glb', targetHeight: 0.95, maxSpan: 1.1 },
       { url: '/assets/world/models/medieval-kaykit-extra/waterplant-B.glb', targetHeight: 0.95, maxSpan: 1.1 }
     ];
-    // Parallel-row farm crops (ONLY green/yellow-green grass-small & small bush rows — NO blue flowers!) + continuous fence with 1 gate
+    // Parallel-row farm crops (0.25-0.35u height from WORLD_HEIGHTS, dense parallel rows) + continuous fence (0.8u)
     const farmSpecs: { url: string; targetHeight: number; maxSpan?: number }[] = [
-      { url: `${qBase}/grass-small.glb`, targetHeight: 0.72, maxSpan: 0.95 },
-      { url: `${qBase}/bush.glb`, targetHeight: 0.56, maxSpan: 0.82 },
+      { url: `${qBase}/grass-small.glb`, targetHeight: WORLD_HEIGHTS.cropMax, maxSpan: 0.48 },
+      { url: `${qBase}/bush.glb`, targetHeight: WORLD_HEIGHTS.cropMin + 0.05, maxSpan: 0.42 },
       { url: '/assets/world/models/medieval-kaykit/fence-wood-straight.glb', targetHeight: WORLD_HEIGHTS.fence, maxSpan: 2.35 }
     ];
 
@@ -2217,11 +2242,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       [10.4, 0.28, -0.5, 0.95], [14.8, 0.28, -0.2, 1.0], [16.2, 0.28, 9.2, 0.95], [9.2, 0.28, 9.0, 0.9]
     ];
 
-    // Parallel Crop Rows evenly spaced along the 5 tilled soil furrows (5 rows x 10 plants = 50 green/yellow-green crops)
+    // Dense Parallel Crop Rows evenly spaced along the 5 tilled soil furrows (5 rows x 14 plants = 70 crops, 0.25-0.35u tall)
     const farmCropSpots: [number, number, number, number][] = [];
     for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 10; c++) {
-        farmCropSpots.push([20.6 + c * 1.28, 0.37, 17.8 + r * 2.0, 0.92]);
+      for (let c = 0; c < 14; c++) {
+        farmCropSpots.push([20.2 + c * 0.94, 0.37, 17.8 + r * 2.0, 0.95]);
       }
     }
     const farmFenceSpots: [number, number, number, number][] = [];
@@ -2404,7 +2429,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       false
     );
     const farmOffset = lakeFloraOffset + lakeFloraSpecs.length;
-    addInstancedGroup([farmSpecs[0], farmSpecs[1]], farmOffset, farmCropSpots, (_, idx) => (Math.floor(idx / 10) % 2 === 0 ? 0 : 1), true, false, false, {
+    addInstancedGroup([farmSpecs[0], farmSpecs[1]], farmOffset, farmCropSpots, (_, idx) => (Math.floor(idx / 14) % 2 === 0 ? 0 : 1), true, false, false, {
       grassTint: true
     });
     addInstancedGroup([farmSpecs[2]], farmOffset + 2, farmFenceSpots, () => 0, false, false, true);
@@ -2441,12 +2466,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       },
       {
         url: `${kay}/barrel.glb`,
-        targetHeight: WORLD_HEIGHTS.prop,
+        targetHeight: WORLD_HEIGHTS.barrel,
         spots: [[-6.2, -1.8, 0.4], [-6.5, -1.2, 1.1], [5.8, -2.8, -0.3], [2.6, 5.8, 0.8], [-4.8, 4.4, 0.2]]
       },
       {
         url: `${kay}/crate-A-big.glb`,
-        targetHeight: WORLD_HEIGHTS.prop,
+        targetHeight: WORLD_HEIGHTS.crate,
         spots: [[-6.2, -3.0, 0.3], [5.5, -4.0, 0.5], [-1.8, -6.5, -0.4], [3.2, 5.4, 0.9]]
       }
     ];
@@ -2773,7 +2798,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Dock starts on beach & juts out into water; ship floats cleanly beside dock with no clipping!)
+    // 6. Adventure Harbor (Dock: width 2.5u x length 7.0u; Ship: length 8.0u, mast height 5.6u — clearly larger than dock!)
     const kenneyPirate = '/assets/world/models/kenney-pirate';
     const harbor = new THREE.Group();
     harbor.position.set(-2.5, -0.45, 50.5);
@@ -2782,46 +2807,62 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const buildFallbackPier = () => new THREE.Group();
     const buildFallbackBoat = () => new THREE.Group();
     this.attachGlbToGroup(harbor, `${kenneyPirate}/structure-platform-dock.glb`, buildFallbackPier, {
-      targetHeight: 2.0,
-      maxSpan: 5.8,
-      position: [0, -0.35, 0.4],
+      targetHeight: 1.9,
+      maxSpan: WORLD_HEIGHTS.dockLength,
+      position: [0, -0.35, 1.2],
       rotationY: 0,
-      castShadow: true
+      castShadow: true,
+      onGlbLoaded: (model) => {
+        const box = new THREE.Box3().setFromObject(model);
+        const sz = box.getSize(new THREE.Vector3());
+        model.scale.x *= WORLD_HEIGHTS.dockWidth / Math.max(0.4, sz.x);
+        model.scale.z *= WORLD_HEIGHTS.dockLength / Math.max(0.4, sz.z);
+      }
     });
     this.harborBoat = this.attachGlbToGroup(harbor, `${kenneyPirate}/ship-small.glb`, buildFallbackBoat, {
-      targetHeight: 4.2,
-      maxSpan: 5.2,
-      position: [5.6, -0.38, 3.8],
-      rotationY: 0.45
+      targetHeight: WORLD_HEIGHTS.shipMastHeight,
+      maxSpan: WORLD_HEIGHTS.shipLength,
+      position: [6.8, -0.35, 4.4],
+      rotationY: 0.42,
+      onGlbLoaded: (model) => {
+        const box = new THREE.Box3().setFromObject(model);
+        const sz = box.getSize(new THREE.Vector3());
+        const curLen = Math.max(sz.x, sz.z);
+        if (curLen < WORLD_HEIGHTS.shipLength * 0.92) {
+          const factor = WORLD_HEIGHTS.shipLength / Math.max(0.5, curLen);
+          model.scale.x *= factor;
+          model.scale.z *= factor;
+        }
+      }
     });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: 0.85, position: [-1.1, 0.65, -0.5], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.8, position: [1.0, 0.65, -0.4], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: 0.72, position: [-0.9, 0.65, 0.8], rotationY: 0.4, castShadow: false });
-    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.4, position: [1.35, 0.65, 1.5], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.75, 0.65, -0.4], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [0.75, 0.65, -0.2], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.65, 0.65, 1.4], rotationY: 0.4, castShadow: false });
+    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.3, position: [0.95, 0.65, 2.8], castShadow: false });
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 
-    // 6b. East Golden Farmstead (Barn, Watermill on River Edge, Crates & Barrels)
+    // 6b. East Golden Farmstead (Farmhouse height 3.0 with >=3.0u open front yard before North fence z=16.2, Watermill, Haystack 1.0, Crates 0.6, Barrels 0.7)
     const farm = new THREE.Group();
-    farm.position.set(27.0, 0.33, 14.2);
+    farm.position.set(27.0, 0.33, 11.8);
     farm.userData['regionCode'] = 'collectors-garden';
-    this.attachGlbToGroup(farm, `${kay}/home-B.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.houseB * 1.15, position: [0, 0, 0], rotationY: -0.35 });
-    this.attachGlbToGroup(farm, `${kay}/watermill.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.houseB * 1.1, position: [-9.2, 0, 8.2], rotationY: 1.3 });
-    this.attachGlbToGroup(farm, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: 1.1, position: [3.2, 0, 1.2], castShadow: false });
-    this.attachGlbToGroup(farm, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 1.0, position: [4.2, 0, 0.5], castShadow: false });
+    this.attachGlbToGroup(farm, `${kay}/home-B.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.farmhouse, position: [0, 0, 0], rotationY: -0.35 });
+    this.attachGlbToGroup(farm, `${kay}/watermill.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.watermill, position: [-9.2, 0, 10.6], rotationY: 1.3 });
+    this.attachGlbToGroup(farm, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [3.2, 0, 1.0], castShadow: false });
+    this.attachGlbToGroup(farm, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [4.1, 0, 0.4], castShadow: false });
     group.add(farm);
     this.interactiveMeshes.push(farm);
 
     // 7. Collectors' Garden & Flower/Orchard Meadow between Village & Orchard (clear of 3x5 orchard trees)
     const garden = new THREE.Group();
     garden.position.set(-2.5, 0.35, 14.5);
-    garden.scale.setScalar(1.05);
+    garden.scale.setScalar(1.0);
     garden.userData['regionCode'] = 'collectors-garden';
     this.attachGlbToGroup(
       garden,
       '/assets/world/models/kenney-fantasy/cart.glb',
       () => new THREE.Group(),
-      { targetHeight: 1.45, position: [0, 0, 0], rotationY: 0.45, castShadow: true }
+      { targetHeight: WORLD_HEIGHTS.cartHeight, maxSpan: WORLD_HEIGHTS.cartLength, position: [0, 0, 0], rotationY: 0.45, castShadow: true }
     );
     this.attachGlbToGroup(
       garden,
@@ -2859,15 +2900,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(sat);
     this.interactiveMeshes.push(sat);
 
-    // Story Diorama a: West Animal Paddock Props (-24, 9: cart, crates, barrels, flag — fenced via InstancedMesh!)
+    // Story Diorama a: West Animal Paddock Props (-24, 9: cart 0.8x2.0, crates 0.6, barrels 0.7, haystack 1.0)
     const paddock = new THREE.Group();
     paddock.position.set(-24.0, 0.35, 9.0);
     paddock.userData['regionCode'] = 'collectors-garden';
-    this.attachGlbToGroup(paddock, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: 1.45, position: [-3.4, 0, -2.0], rotationY: 0.6, castShadow: true });
-    this.attachGlbToGroup(paddock, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: 1.05, position: [3.4, 0, -2.2], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.95, position: [4.2, 0, -1.2], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: 0.75, position: [-3.2, 0, 2.5], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/flag.glb`, () => new THREE.Group(), { targetHeight: 2.6, position: [4.4, 0, -3.5], castShadow: false });
+    this.attachGlbToGroup(paddock, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.cartHeight, maxSpan: WORLD_HEIGHTS.cartLength, position: [-3.4, 0, -2.0], rotationY: 0.6, castShadow: true });
+    this.attachGlbToGroup(paddock, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [3.4, 0, -2.2], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [4.2, 0, -1.2], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-3.2, 0, 2.5], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/flag.glb`, () => new THREE.Group(), { targetHeight: 2.5, position: [4.4, 0, -3.5], castShadow: false });
     group.add(paddock);
 
     // Story Diorama b: West-Back Explorer Camp (-31, -4: 3 tents, flags, campfire, logs/stumps, barrels)
@@ -2898,24 +2939,24 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.attachGlbToGroup(ruins, '/assets/world/models/kenney-fantasy/banner-red.glb', () => new THREE.Group(), { targetHeight: 2.3, position: [0.4, 0, 2.2], rotationY: 0.2, castShadow: false });
     group.add(ruins);
 
-    // Story Diorama d & h: Orchard Fruit Crates/Barrels + Roadside Cart (flush on terrain beside 3x5 orchard)
+    // Story Diorama d & h: Orchard Fruit Crates (0.6) / Barrels (0.7) + Roadside Cart (0.8x2.0) flush on terrain beside 3x5 orchard
     const orchardProps = new THREE.Group();
     const opY = 0.35;
     orchardProps.position.set(4.2, opY, 22.0);
-    this.attachGlbToGroup(orchardProps, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: 0.72, position: [-0.8, 0, -1.6], castShadow: false });
-    this.attachGlbToGroup(orchardProps, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: 0.95, position: [0.3, 0, -1.2], castShadow: false });
-    this.attachGlbToGroup(orchardProps, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: 0.9, position: [1.3, 0, -1.5], castShadow: false });
-    this.attachGlbToGroup(orchardProps, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: 1.35, position: [0.2, 0, 1.4], rotationY: 0.35, castShadow: false });
+    this.attachGlbToGroup(orchardProps, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.8, 0, -1.6], castShadow: false });
+    this.attachGlbToGroup(orchardProps, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [0.3, 0, -1.2], castShadow: false });
+    this.attachGlbToGroup(orchardProps, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [1.3, 0, -1.5], castShadow: false });
+    this.attachGlbToGroup(orchardProps, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.cartHeight, maxSpan: WORLD_HEIGHTS.cartLength, position: [0.2, 0, 1.4], rotationY: 0.35, castShadow: false });
     group.add(orchardProps);
 
-    // Beach Camp on Lower Sandy Shore (100% GLB: KayKit Tent + Kenney Nature Campfire + Pirate Barrel + Warm Light)
+    // Beach Camp on Lower Sandy Shore (Pavilion/Tent 2.5u + Campfire + Barrel 0.7u)
     const camp = new THREE.Group();
     camp.position.set(-14.0, 0.06, 44.0);
     this.attachGlbToGroup(
       camp,
       '/assets/world/models/medieval-kaykit/tent.glb',
       () => new THREE.Group(),
-      { targetHeight: 2.2, position: [-1.1, 0, -0.5], rotationY: 0.55, castShadow: true }
+      { targetHeight: WORLD_HEIGHTS.pavilion, position: [-1.1, 0, -0.5], rotationY: 0.55, castShadow: true }
     );
     this.attachGlbToGroup(
       camp,
@@ -2949,48 +2990,62 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private async buildLivingAnimals(group: THREE.Group): Promise<void> {
     const base = '/assets/world/models/animals';
     // 25 Living Animated Animals (<= 30 cap): 4 chickens, 2 pigs (paddock & farm), 2 deer, 7 butterflies (flower meadow), 3 crabs (beach), 5 fish + 2 dolphins (ocean)
+    const paddockBounds = { minX: -28.4, maxX: -19.6, minZ: 5.8, maxZ: 12.4 };
+    const farmBounds = { minX: 20.0, maxX: 33.2, minZ: 17.0, maxZ: 26.6 };
+    const lakeShoreBounds = { minX: 6.5, maxX: 19.5, minZ: -1.5, maxZ: 11.0 };
     const specs: Array<{
       url: string;
       height: number;
       maxSpan?: number;
-      clip: string;
-      kind: 'farm' | 'deer' | 'butterfly' | 'crab' | 'swim';
-      origin: [number, number, number];
-      radius: number;
-      speed: number;
+      mode: 'ground' | 'procedural' | 'crab' | 'butterfly' | 'fish' | 'dolphin';
+      clips: { idle: string; idleAlt?: string; walk?: string; sit?: string; sitAlt?: string };
+      homeX: number;
+      homeZ: number;
+      roamRadius: number;
+      bounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
+      maxSpeed: number;
+      refWalkSpeed: number;
       phase: number;
+      orbitRadius?: number;
+      swimDepth?: number;
+      ellipseRx?: number;
+      ellipseRz?: number;
     }> = [
-      // 4 Chickens in West Animal Paddock (-24, 9) & outside East Farm barn (kept out of tilled crop rows!)
-      { url: `${base}/chicken.glb`, height: 0.62, clip: 'Idle', kind: 'farm', origin: [-25.2, 0.35, 8.2], radius: 1.6, speed: 0.55, phase: 0.0 },
-      { url: `${base}/chicken.glb`, height: 0.58, clip: 'Jump', kind: 'farm', origin: [-22.6, 0.35, 10.2], radius: 1.7, speed: 0.62, phase: 1.4 },
-      { url: `${base}/chicken.glb`, height: 0.6, clip: 'Idle', kind: 'farm', origin: [-26.2, 0.35, 10.6], radius: 1.4, speed: 0.48, phase: 2.7 },
-      { url: `${base}/chicken.glb`, height: 0.56, clip: 'Jump', kind: 'farm', origin: [23.8, 0.35, 13.2], radius: 1.3, speed: 0.58, phase: 4.1 },
-      // 2 Pigs in West Animal Paddock (-24, 9) & East Farm
-      { url: `${base}/pig.glb`, height: 0.72, clip: 'Idle', kind: 'farm', origin: [-24.0, 0.35, 9.5], radius: 1.4, speed: 0.32, phase: 0.9 },
-      { url: `${base}/pig.glb`, height: 0.68, clip: 'Idle', kind: 'farm', origin: [29.8, 0.37, 23.0], radius: 1.3, speed: 0.28, phase: 3.3 },
-      // 2 Deer at Forest Edge near Grand Flower Meadow
-      { url: `${base}/deer.glb`, height: 1.15, clip: 'Idle', kind: 'deer', origin: [21.5, 0.55, -8.5], radius: 2.0, speed: 0.25, phase: 0.4 },
-      { url: `${base}/deer.glb`, height: 1.08, clip: 'Jump', kind: 'deer', origin: [-20.0, 0.95, -16.5], radius: 2.2, speed: 0.22, phase: 2.9 },
-      // 7 Delicate Butterflies (wingspan strictly <= 0.36 = <0.4x player) flying 1.6-2.2u above flowers in slow ellipses
-      { url: `${base}/butterfly.glb`, height: 0.25, maxSpan: 0.36, clip: 'Flying', kind: 'butterfly', origin: [22.0, 2.0, 6.0], radius: 3.0, speed: 0.42, phase: 0.0 },
-      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [24.5, 2.2, 3.0], radius: 3.2, speed: 0.38, phase: 0.9 },
-      { url: `${base}/butterfly.glb`, height: 0.25, maxSpan: 0.36, clip: 'Flying', kind: 'butterfly', origin: [20.5, 2.1, 9.5], radius: 2.8, speed: 0.45, phase: 1.8 },
-      { url: `${base}/butterfly.glb`, height: 0.22, maxSpan: 0.32, clip: 'Flying', kind: 'butterfly', origin: [25.0, 1.9, 8.0], radius: 2.6, speed: 0.4, phase: 2.7 },
-      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [-4.5, 2.2, 20.5], radius: 3.2, speed: 0.44, phase: 3.6 },
-      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [-15.5, 2.0, 15.5], radius: 2.6, speed: 0.39, phase: 4.5 },
-      { url: `${base}/butterfly.glb`, height: 0.24, maxSpan: 0.34, clip: 'Flying', kind: 'butterfly', origin: [19.0, 2.1, 4.0], radius: 2.5, speed: 0.41, phase: 5.4 },
-      // 3 Crabs scuttling along Beach & Harbor Shore
-      { url: `${base}/crab.glb`, height: 0.56, clip: 'Idle', kind: 'crab', origin: [-14.5, 0.05, 40.5], radius: 2.2, speed: 0.65, phase: 0.6 },
-      { url: `${base}/crab.glb`, height: 0.54, clip: 'Jump', kind: 'crab', origin: [7.5, 0.05, 45.5], radius: 2.4, speed: 0.58, phase: 3.1 },
-      { url: `${base}/crab.glb`, height: 0.52, clip: 'Idle', kind: 'crab', origin: [-4.5, 0.05, 44.0], radius: 1.8, speed: 0.62, phase: 4.8 },
-      // 5 Fish + 2 Dolphins = 7 Sea Creatures swimming around the Island Ocean
-      { url: `${base}/fish-a.glb`, height: 0.85, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 59.5, speed: 0.09, phase: 0.4 },
-      { url: `${base}/fish-b.glb`, height: 0.8, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 61.5, speed: 0.08, phase: 1.8 },
-      { url: `${base}/fish-a.glb`, height: 0.78, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 60.5, speed: 0.085, phase: 3.2 },
-      { url: `${base}/fish-b.glb`, height: 0.82, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 62.5, speed: 0.075, phase: 4.9 },
-      { url: `${base}/fish-a.glb`, height: 0.75, clip: 'Swim', kind: 'swim', origin: [0, -0.35, 0], radius: 58.5, speed: 0.095, phase: 5.8 },
-      { url: `${base}/dolphin.glb`, height: 1.45, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 64.0, speed: 0.11, phase: 1.2 },
-      { url: `${base}/dolphin.glb`, height: 1.35, clip: 'Swim', kind: 'swim', origin: [0, -0.25, 0], radius: 66.0, speed: 0.1, phase: 4.3 }
+      // 4 Chickens (0.35u) with Walk / Idle / Bite_InPlace in West Paddock & Farmhouse Yard
+      { url: `${base}/chicken.glb`, height: WORLD_HEIGHTS.chicken, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -25.2, homeZ: 8.2, roamRadius: 2.2, bounds: paddockBounds, maxSpeed: 0.65, refWalkSpeed: 0.6, phase: 0.2 },
+      { url: `${base}/chicken.glb`, height: WORLD_HEIGHTS.chicken, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -22.4, homeZ: 10.2, roamRadius: 2.2, bounds: paddockBounds, maxSpeed: 0.62, refWalkSpeed: 0.6, phase: 1.7 },
+      { url: `${base}/chicken.glb`, height: WORLD_HEIGHTS.chicken, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -26.2, homeZ: 10.6, roamRadius: 2.0, bounds: paddockBounds, maxSpeed: 0.58, refWalkSpeed: 0.6, phase: 3.1 },
+      { url: `${base}/chicken.glb`, height: WORLD_HEIGHTS.chicken, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: 24.5, homeZ: 14.5, roamRadius: 1.8, maxSpeed: 0.6, refWalkSpeed: 0.6, phase: 4.6 },
+      // 2 Pastel-Pink Pigs (height 0.6, length 1.0, 0 clips -> procedural breathing + bouncy waddle)
+      { url: `${base}/pig.glb`, height: WORLD_HEIGHTS.pigHeight, maxSpan: WORLD_HEIGHTS.pigLength, mode: 'procedural', clips: { idle: 'Idle' }, homeX: -24.0, homeZ: 9.2, roamRadius: 2.4, bounds: paddockBounds, maxSpeed: 0.52, refWalkSpeed: 0.52, phase: 0.9 },
+      { url: `${base}/pig.glb`, height: WORLD_HEIGHTS.pigHeight, maxSpan: WORLD_HEIGHTS.pigLength, mode: 'procedural', clips: { idle: 'Idle' }, homeX: 29.2, homeZ: 22.8, roamRadius: 2.5, bounds: farmBounds, maxSpeed: 0.48, refWalkSpeed: 0.52, phase: 3.6 },
+      // 2 Ducks (0.30u, 0 clips -> procedural breathing + bouncy waddle near Crystal Lake shore)
+      { url: `${base}/duck.glb`, height: WORLD_HEIGHTS.duck, mode: 'procedural', clips: { idle: 'Idle' }, homeX: 7.4, homeZ: 8.6, roamRadius: 1.8, bounds: lakeShoreBounds, maxSpeed: 0.46, refWalkSpeed: 0.46, phase: 1.2 },
+      { url: `${base}/duck.glb`, height: WORLD_HEIGHTS.duck, mode: 'procedural', clips: { idle: 'Idle' }, homeX: 18.2, homeZ: 7.8, roamRadius: 1.8, bounds: lakeShoreBounds, maxSpeed: 0.44, refWalkSpeed: 0.46, phase: 4.1 },
+      // 2 Deer (1.3u) at Forest Edge with Walk / Idle / Bite_InPlace
+      { url: `${base}/deer.glb`, height: WORLD_HEIGHTS.deer, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: 21.5, homeZ: -7.5, roamRadius: 3.4, maxSpeed: 0.85, refWalkSpeed: 0.85, phase: 0.5 },
+      { url: `${base}/deer.glb`, height: WORLD_HEIGHTS.deer, mode: 'ground', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -19.5, homeZ: -15.5, roamRadius: 3.4, maxSpeed: 0.82, refWalkSpeed: 0.85, phase: 2.9 },
+      // 6 Butterflies (wingspan 0.25u) flying wide ellipses & landing on flowers (Sitting1 / Sitting2)
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: 22.0, homeZ: 6.0, roamRadius: 2.8, ellipseRx: 4.2, ellipseRz: 2.4, maxSpeed: 0.42, refWalkSpeed: 0.4, phase: 0.0 },
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: 24.5, homeZ: 3.0, roamRadius: 3.0, ellipseRx: 4.5, ellipseRz: 2.6, maxSpeed: 0.38, refWalkSpeed: 0.4, phase: 1.1 },
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: 20.5, homeZ: 9.2, roamRadius: 2.6, ellipseRx: 3.8, ellipseRz: 2.2, maxSpeed: 0.45, refWalkSpeed: 0.4, phase: 2.2 },
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: 25.0, homeZ: 8.0, roamRadius: 2.6, ellipseRx: 3.6, ellipseRz: 2.3, maxSpeed: 0.4, refWalkSpeed: 0.4, phase: 3.3 },
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: -4.5, homeZ: 20.5, roamRadius: 3.0, ellipseRx: 4.4, ellipseRz: 2.5, maxSpeed: 0.44, refWalkSpeed: 0.4, phase: 4.4 },
+      { url: `${base}/butterfly.glb`, height: 0.2, maxSpan: WORLD_HEIGHTS.butterflySpan, mode: 'butterfly', clips: { idle: 'Flying', sit: 'Sitting1', sitAlt: 'Sitting2' }, homeX: 19.0, homeZ: 4.0, roamRadius: 2.5, ellipseRx: 3.5, ellipseRz: 2.1, maxSpeed: 0.41, refWalkSpeed: 0.4, phase: 5.5 },
+      // 3 Crabs (0.12u) doing short sideways scuttles along Beach Shore
+      { url: `${base}/crab.glb`, height: WORLD_HEIGHTS.crab, mode: 'crab', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -13.5, homeZ: 42.5, roamRadius: 2.2, maxSpeed: 0.55, refWalkSpeed: 0.55, phase: 0.6 },
+      { url: `${base}/crab.glb`, height: WORLD_HEIGHTS.crab, mode: 'crab', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: 7.5, homeZ: 45.0, roamRadius: 2.2, maxSpeed: 0.52, refWalkSpeed: 0.55, phase: 3.1 },
+      { url: `${base}/crab.glb`, height: WORLD_HEIGHTS.crab, mode: 'crab', clips: { idle: 'Idle', idleAlt: 'Bite_InPlace', walk: 'Walk' }, homeX: -4.8, homeZ: 44.2, roamRadius: 1.8, maxSpeed: 0.5, refWalkSpeed: 0.55, phase: 4.8 },
+      // 6 Varied Fish (0.4-0.8u length) swimming STRICTLY UNDERWATER (0.22-0.60 below ocean surface) in deep water
+      { url: `${base}/fish-a.glb`, height: 0.35, maxSpan: 0.45, mode: 'fish', clips: { idle: 'Swim' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 2.2, refWalkSpeed: 2.0, phase: 0.3, orbitRadius: 56.5, swimDepth: 0.26 },
+      { url: `${base}/fish-b.glb`, height: 0.45, maxSpan: 0.65, mode: 'fish', clips: { idle: 'Swim.001' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 2.0, refWalkSpeed: 2.0, phase: 1.4, orbitRadius: 58.5, swimDepth: 0.38 },
+      { url: `${base}/fish-a.glb`, height: 0.5, maxSpan: 0.78, mode: 'fish', clips: { idle: 'Swim' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 1.9, refWalkSpeed: 2.0, phase: 2.5, orbitRadius: 60.5, swimDepth: 0.52 },
+      { url: `${base}/fish-b.glb`, height: 0.38, maxSpan: 0.52, mode: 'fish', clips: { idle: 'Swim.001' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 2.3, refWalkSpeed: 2.0, phase: 3.7, orbitRadius: 57.5, swimDepth: 0.30 },
+      { url: `${base}/fish-a.glb`, height: 0.48, maxSpan: 0.72, mode: 'fish', clips: { idle: 'Swim' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 2.1, refWalkSpeed: 2.0, phase: 4.9, orbitRadius: 62.0, swimDepth: 0.56 },
+      { url: `${base}/fish-b.glb`, height: 0.32, maxSpan: 0.42, mode: 'fish', clips: { idle: 'Swim.001' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 2.4, refWalkSpeed: 2.0, phase: 5.8, orbitRadius: 56.8, swimDepth: 0.28 },
+      // 2 Dolphins (length 2.8u) swimming mostly underwater & leaping in parabolic arcs every 20-40s with splash + ripples!
+      { url: `${base}/dolphin.glb`, height: 1.4, maxSpan: WORLD_HEIGHTS.dolphinLength, mode: 'dolphin', clips: { idle: 'Swim' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 3.4, refWalkSpeed: 3.0, phase: 1.1, orbitRadius: 62.5, swimDepth: 0.45 },
+      { url: `${base}/dolphin.glb`, height: 1.35, maxSpan: WORLD_HEIGHTS.dolphinLength - 0.15, mode: 'dolphin', clips: { idle: 'Swim' }, homeX: 0, homeZ: 0, roamRadius: 0, maxSpeed: 3.2, refWalkSpeed: 3.0, phase: 4.2, orbitRadius: 65.0, swimDepth: 0.48 }
     ];
 
     const results = await Promise.allSettled(specs.map((s) => this.glbLoader.loadAnimatedGlbModel(s.url, s.height, s.maxSpan)));
@@ -3003,18 +3058,30 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const model = res.value.scene;
       const isChicken = spec.url.endsWith('chicken.glb');
       const isCrab = spec.url.endsWith('crab.glb');
+      const isPig = spec.url.endsWith('pig.glb');
+      const isWaterCreature = spec.mode === 'fish' || spec.mode === 'dolphin';
+
       model.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = false;
-          if ((isChicken || isCrab) && obj.material) {
+          if (isWaterCreature) obj.renderOrder = 1;
+          if ((isChicken || isCrab || isPig) && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (m instanceof THREE.MeshStandardMaterial) {
                 m.metalness = 0.0;
                 m.roughness = 0.72;
-                if (isChicken) m.emissive.setHex(0x6b5a3e);
-                if (isCrab) m.emissive.setHex(0x9a3412);
-                m.emissiveIntensity = 0.35;
+                if (isChicken) {
+                  m.emissive.setHex(0x6b5a3e);
+                  m.emissiveIntensity = 0.35;
+                } else if (isCrab) {
+                  m.emissive.setHex(0x9a3412);
+                  m.emissiveIntensity = 0.35;
+                } else if (isPig) {
+                  m.color.setHex(0xfbcfe8); // Soft pastel pink pig
+                  m.emissive.setHex(0xf472b6);
+                  m.emissiveIntensity = 0.12;
+                }
                 m.needsUpdate = true;
               }
             }
@@ -3023,25 +3090,67 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       });
       holder.add(model);
       holder.userData['inspectInfo'] = { name: spec.url.split('/').pop() ?? 'animal', glbUrl: spec.url, creator: 'buildLivingAnimals' };
-      holder.position.set(spec.origin[0], spec.origin[1], spec.origin[2]);
       group.add(holder);
 
+      let ctrl: CharacterAnimController | undefined;
       if (res.value.animations.length > 0) {
-        const ctrl = new CharacterAnimController(model, res.value.animations, { idle: spec.clip, walk: spec.clip });
-        ctrl.play('idle', spec.kind === 'butterfly' ? 1.6 : 1.0);
+        ctrl = new CharacterAnimController(model, res.value.animations, spec.clips);
+        ctrl.play('idle', spec.mode === 'butterfly' ? 1.45 : 1.0);
         this.charAnimControllers.push(ctrl);
       }
 
-      this.livingAnimals.push({
+      this.livingMovement.addAgent({
         group: holder,
-        kind: spec.kind,
-        origin: new THREE.Vector3(spec.origin[0], spec.origin[1], spec.origin[2]),
-        radius: spec.radius,
-        speed: spec.speed,
+        model,
+        mode: spec.mode,
+        anim: ctrl,
+        homeX: spec.homeX,
+        homeZ: spec.homeZ,
+        roamRadius: spec.roamRadius,
+        bounds: spec.bounds,
+        maxSpeed: spec.maxSpeed,
+        refWalkSpeed: spec.refWalkSpeed,
         phase: spec.phase,
-        baseY: spec.origin[1]
+        orbitRadius: spec.orbitRadius,
+        swimDepth: spec.swimDepth,
+        ellipseRx: spec.ellipseRx,
+        ellipseRz: spec.ellipseRz,
+        onRipple: isWaterCreature ? (rx, rz, strong) => this.spawnWaterRipple(group, rx, rz, strong) : undefined
       });
     });
+  }
+
+  private spawnWaterRipple(parent: THREE.Group, x: number, z: number, strong: boolean): void {
+    if (this.waterRipples.length > 24) return;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, strong ? 0.42 : 0.28, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: strong ? 0.72 : 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, WORLD_HEIGHTS.oceanSurfaceY + 0.04, z);
+    ring.renderOrder = 3;
+    parent.add(ring);
+    this.waterRipples.push({ mesh: ring, age: 0, maxAge: strong ? 1.6 : 1.2, maxScale: strong ? 4.2 : 2.1, vy: 0 });
+
+    if (strong) {
+      // Splash droplets for dolphin jump exit / re-entry
+      for (let i = 0; i < 6; i++) {
+        const drop = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 })
+        );
+        const ang = (i / 6) * Math.PI * 2;
+        drop.position.set(x + Math.cos(ang) * 0.35, WORLD_HEIGHTS.oceanSurfaceY + 0.12, z + Math.sin(ang) * 0.35);
+        parent.add(drop);
+        this.waterRipples.push({ mesh: drop, age: 0, maxAge: 0.65, maxScale: 1.0, vy: 2.4 + (i % 3) * 0.45 });
+      }
+    }
   }
 
   private buildSkyBodies(scene: THREE.Scene): void {
@@ -3584,13 +3693,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       })
       .catch((err) => console.warn('[World] Failed to load companion fox.glb:', err));
 
-    const villagerTasks = this.villagerPatrols.map((vp) =>
+    const villagerTasks = this.villagerPatrols.map((vp, idx) =>
       this.glbLoader
         .loadAnimatedGlbModel(vp.url, WORLD_HEIGHTS.villager)
         .then((res) => {
           if (this.destroyed || this.inHouse()) return;
           const ctrl = new CharacterAnimController(res.scene, res.animations, {
-            idle: 'Idle_A',
+            idle: 'Idle',
+            idleAlt: 'Unarmed_Idle',
             walk: 'Walking_A'
           });
           res.scene.traverse((o) => {
@@ -3605,6 +3715,20 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           res.scene.visible = useNew;
           vp.fallback.visible = !useNew;
           vp.group.add(res.scene);
+          // Route villagers through the shared steering LivingMovementSystem (smooth accel/decel, damped turns, 2-8s pauses)
+          this.livingMovement.addAgent({
+            group: vp.group,
+            model: res.scene,
+            mode: 'ground',
+            anim: ctrl,
+            homeX: -9.8,
+            homeZ: 3.8,
+            roamRadius: 4.0,
+            bounds: { minX: -14.2, maxX: -5.2, minZ: -0.2, maxZ: 8.2 },
+            maxSpeed: vp.speed,
+            refWalkSpeed: 0.9,
+            phase: idx * 2.1 + 0.5
+          });
         })
         .catch((err) => console.warn('[World] Failed to load villager GLB, using fallback:', vp.url, err))
     );
@@ -3950,33 +4074,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       ctrl.update(dt);
     }
 
-    // Animate 20 Living Animals (Farm chickens/pigs, Forest deer, Flower butterflies, Beach crabs, Ocean fish/dolphins)
-    for (let i = 0; i < this.livingAnimals.length; i++) {
-      const a = this.livingAnimals[i];
-      const t = sec * a.speed + a.phase;
-      if (a.kind === 'swim') {
-        const nx = Math.cos(t) * a.radius;
-        const nz = Math.sin(t) * a.radius;
-        const ny = a.baseY + Math.sin(sec * 2.2 + a.phase) * 0.28;
-        a.group.position.set(nx, ny, nz);
-        a.group.rotation.y = Math.atan2(-Math.sin(t), Math.cos(t));
-      } else if (a.kind === 'butterfly') {
-        const nx = a.origin.x + Math.cos(t) * a.radius;
-        const nz = a.origin.z + Math.sin(t * 1.3) * a.radius;
-        const ny = a.baseY + Math.sin(sec * 3.1 + a.phase) * 0.45;
-        a.group.position.set(nx, ny, nz);
-        a.group.rotation.y = Math.atan2(-Math.sin(t), Math.cos(t * 1.3) * 1.3);
-      } else if (a.kind === 'crab') {
-        const nx = a.origin.x + Math.sin(t) * a.radius;
-        const nz = a.origin.z + Math.cos(t * 0.5) * 0.7;
-        a.group.position.set(nx, a.baseY, nz);
-        a.group.rotation.y = Math.cos(t) >= 0 ? 0.3 : Math.PI - 0.3;
+    // Shared LivingMovementSystem updates all villagers, farm animals, deer, crabs, butterflies, fish, and jumping dolphins
+    this.livingMovement.update(dt, sec);
+
+    // Update water ripples & dolphin splash droplets
+    for (let i = this.waterRipples.length - 1; i >= 0; i--) {
+      const r = this.waterRipples[i];
+      r.age += dt;
+      if (r.age >= r.maxAge) {
+        r.mesh.parent?.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        (r.mesh.material as THREE.Material).dispose();
+        this.waterRipples.splice(i, 1);
+        continue;
+      }
+      const u = r.age / r.maxAge;
+      if (r.vy !== 0) {
+        r.mesh.position.y += r.vy * dt;
+        r.vy -= 7.8 * dt;
+        (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - u);
       } else {
-        const nx = a.origin.x + Math.cos(t) * a.radius;
-        const nz = a.origin.z + Math.sin(t * 0.85) * a.radius;
-        const hop = a.kind === 'farm' ? Math.abs(Math.sin(sec * 3.4 + a.phase)) * 0.08 : 0;
-        a.group.position.set(nx, a.baseY + hop, nz);
-        a.group.rotation.y = Math.atan2(-Math.sin(t), Math.cos(t * 0.85) * 0.85);
+        r.mesh.scale.setScalar(1 + u * r.maxScale);
+        (r.mesh.material as THREE.MeshBasicMaterial).opacity = (r.maxScale > 3 ? 0.65 : 0.32) * (1 - u);
       }
     }
 
@@ -3985,34 +4104,6 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (diff < -Math.PI) diff += Math.PI * 2;
       return cur + diff * alpha;
     };
-
-    for (let i = 0; i < this.villagerPatrols.length; i++) {
-      const vp = this.villagerPatrols[i];
-      if (vp.pauseTimer > 0) {
-        vp.pauseTimer = Math.max(0, vp.pauseTimer - dt);
-        vp.anim?.play('idle', 1);
-      } else {
-        const a = vp.points[0];
-        const b = vp.points[1];
-        const segLen = Math.max(0.5, a.distanceTo(b));
-        vp.progress += (vp.dir * vp.speed * dt) / segLen;
-        if (vp.progress >= 1) {
-          vp.progress = 1;
-          vp.dir = -1;
-          vp.pauseTimer = 1.6 + (i % 3) * 0.7;
-        } else if (vp.progress <= 0) {
-          vp.progress = 0;
-          vp.dir = 1;
-          vp.pauseTimer = 1.8 + ((i + 1) % 3) * 0.65;
-        }
-        const dest = vp.dir === 1 ? b : a;
-        const src = vp.dir === 1 ? a : b;
-        const yaw = Math.atan2(dest.x - src.x, dest.z - src.z);
-        vp.group.rotation.y = lerpAngle(vp.group.rotation.y, yaw, Math.min(1, dt * 8));
-        vp.group.position.lerpVectors(a, b, vp.progress);
-        vp.anim?.play('walk', vp.speed / 0.9);
-      }
-    }
 
     if (this.isWalking) {
       const dist = this.walkPos.distanceTo(this.walkTarget);
@@ -4236,6 +4327,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.textures.length = 0;
     this.smokePuffs.length = 0;
     this.butterflies.length = 0;
+    this.livingMovement.clear();
+    this.waterRipples.length = 0;
     this.livingAnimals.length = 0;
     this.grassInstancedMeshes.length = 0;
     for (const ctrl of this.charAnimControllers) {

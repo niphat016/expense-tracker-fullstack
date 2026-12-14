@@ -35,7 +35,7 @@ export const WORLD_SCALE = {
   // Animals (Height / Primary Span)
   pigHeight: 0.6,
   pigLength: 1.0,
-  chicken: 0.35,
+  chicken: 0.5,
   deer: 1.3,
   crab: 0.12,
   butterflySpan: 0.25,

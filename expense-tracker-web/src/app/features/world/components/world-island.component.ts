@@ -429,7 +429,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     { code: 'crystal-lake', x: 13.0, y: 0.34, z: 3.5 },
     { code: 'achievement-mountain', x: 2.0, y: 2.2, z: -37.0 },
     { code: 'dream-district', x: 25.0, y: 1.35, z: -14.0 },
-    { code: 'adventure-harbor', x: -2.5, y: -0.45, z: 50.5 },
+    { code: 'adventure-harbor', x: -2.5, y: -0.45, z: 47.6 },
     { code: 'collectors-garden', x: -2.0, y: 0.35, z: 18.5 },
     { code: 'future-expansion', x: 18.0, y: 0.35, z: -22.0 }
   ];
@@ -922,7 +922,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.maxPolarAngle = Math.PI * 0.46;
       controls.minPolarAngle = 0.22;
       controls.minDistance = 2.5;
-      controls.maxDistance = 240;
+      controls.maxDistance = 128;
       controls.target.set(...initPose.target);
       controls.update();
       this.controls = controls;
@@ -1302,8 +1302,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return geo;
     };
 
-    // 1. Vast Animated Normal-Mapped Ocean (textures/waternormals.jpg: mint near shore -> deep blue far)
-    const oceanGeo = new THREE.PlaneGeometry(760, 760, 72, 72);
+    // 1. Huge Circular Animated Ocean (zero square edges at any zoom!) + Radial Depth Gradient
+    const oceanGeo = new THREE.CircleGeometry(460, 96);
     oceanGeo.rotateX(-Math.PI / 2);
     const waterNormalTex = new THREE.TextureLoader().load('/assets/world/textures/waternormals.jpg');
     waterNormalTex.wrapS = THREE.RepeatWrapping;
@@ -1312,7 +1312,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const oUniforms: Record<string, THREE.IUniform> = {
       uTime: { value: 0 },
       uNormalMap: { value: waterNormalTex },
-      uShallowColor: { value: new THREE.Color(0x6fe3c8) },
+      uShallowColor: { value: new THREE.Color(0x2dd4bf) },
       uDeepColor: { value: new THREE.Color(0x1e6fd9) },
       uFogColor: { value: new THREE.Color(0xcfefff) },
       uFogNear: { value: 145 },
@@ -1360,33 +1360,38 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           float diff = clamp(dot(normal, sunDir), 0.35, 1.0);
           float spec = pow(max(dot(normal, halfDir), 0.0), 42.0) * 0.45;
 
-          float depthT = smoothstep(54.0, 165.0, vDist);
-          vec3 col = mix(uShallowColor, uDeepColor, depthT) * (0.82 + 0.24 * diff);
+          float depthT = smoothstep(52.0, 135.0, vDist);
+          vec3 midWater = vec3(0.22, 0.74, 0.97); // #38BDF8 sky blue
+          vec3 baseWater = depthT < 0.34
+            ? mix(uShallowColor, midWater, depthT / 0.34)
+            : mix(midWater, uDeepColor, (depthT - 0.34) / 0.66);
+          vec3 col = baseWater * (0.84 + 0.22 * diff);
           col += vec3(0.92, 0.98, 1.0) * spec;
 
-          float foamBand = 1.0 - smoothstep(53.0, 60.5, vDist);
-          float foamPulse = 0.55 + 0.45 * sin(vDist * 2.2 - uTime * 1.5 + nA.x * 2.5);
-          col = mix(col, vec3(0.96, 0.99, 1.0), foamBand * foamPulse * 0.62);
+          // Delicate thin shoreline foam rim hugging the coast
+          float foamBand = 1.0 - smoothstep(51.5, 53.6, vDist);
+          float foamPulse = 0.5 + 0.5 * sin(vDist * 2.6 - uTime * 1.4 + nA.x * 2.2);
+          col = mix(col, vec3(0.94, 0.99, 0.99), foamBand * foamPulse * 0.22);
 
-          float horizonFade = smoothstep(165.0, 340.0, vDist);
+          float horizonFade = smoothstep(165.0, 380.0, vDist);
           col = mix(col, uFogColor, horizonFade);
           float fogFactor = pow(smoothstep(uFogNear, uFogFar, vFogDepth), 0.85);
           col = mix(col, uFogColor, fogFactor);
-          // Depth-based translucency: shallower near island (0.58) so underwater fish are faintly visible, deeper -> more opaque (0.88)
-          float waterAlpha = mix(0.58, 0.88, depthT);
-          waterAlpha = clamp(waterAlpha + foamBand * foamPulse * 0.28 + fogFactor * 0.35, 0.58, 0.98);
+          // Radial translucency near island (0.56) -> 100% opaque deep blue by vDist=86 so zero underwater geometry ever shows!
+          float waterAlpha = mix(0.56, 1.0, smoothstep(52.0, 86.0, vDist));
+          waterAlpha = clamp(waterAlpha + foamBand * foamPulse * 0.12 + fogFactor * 0.35, 0.56, 1.0);
           gl_FragColor = vec4(col, waterAlpha);
         }
       `,
       transparent: true,
       depthWrite: false
     });
-    // Deep ocean seabed beneath translucent water so depth absorption looks rich
-    const seabedGeo = new THREE.CircleGeometry(360, 48);
+    // Huge Circular Deep Ocean Seabed (radius 460u, beyond camera far & fog)
+    const seabedGeo = new THREE.CircleGeometry(460, 64);
     seabedGeo.rotateX(-Math.PI / 2);
     const seabedMat = new THREE.MeshBasicMaterial({ color: 0x0b486b });
     const seabed = new THREE.Mesh(seabedGeo, seabedMat);
-    seabed.position.y = -2.6;
+    seabed.position.y = -4.2;
     group.add(seabed);
 
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
@@ -1395,14 +1400,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(ocean);
     this.oceanMesh = ocean;
 
-    // Animated Shoreline Foam Ring matching organic island edge
+    // Delicate Thin Animated Shoreline Foam Rim hugging organic island beach edge
     const foamMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: 0xf0fdfa,
       transparent: true,
-      opacity: 0.38,
-      side: THREE.DoubleSide
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
-    const foamGeo = new THREE.RingGeometry(54.8, 58.2, 84);
+    const foamGeo = new THREE.RingGeometry(52.4, 53.1, 84);
     const fPos = foamGeo.attributes['position'];
     for (let i = 0; i < fPos.count; i++) {
       const fx = fPos.getX(i);
@@ -1414,7 +1420,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     const foamRing = new THREE.Mesh(foamGeo, foamMat);
     foamRing.rotation.x = -Math.PI / 2;
-    foamRing.position.y = -0.46;
+    foamRing.position.y = -0.50;
     group.add(foamRing);
     this.foamRing = foamRing;
     this.foamMat = foamMat;
@@ -1467,8 +1473,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // Painted Light-Brown Dirt Road Splines (Harbor -> Village -> Farm, and Village -> Lake -> Mountain Trail)
     const dirtRoadCurves = [
       new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.5, 0, 39.5),
-        new THREE.Vector3(-4.5, 0, 26.0),
+        new THREE.Vector3(-2.5, 0, 46.2),
+        new THREE.Vector3(-2.5, 0, 37.0),
+        new THREE.Vector3(-5.0, 0, 26.0),
         new THREE.Vector3(-8.0, 0, 14.0),
         new THREE.Vector3(-10.0, 0, 3.0)
       ]),
@@ -1549,8 +1556,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     terrainGeo.rotateX(-Math.PI / 2);
     const tPos = terrainGeo.attributes['position'];
     const tColors = new Float32Array(tPos.count * 3);
-    const cSand = new THREE.Color(0xf4d58d);
-    const cWetSand = new THREE.Color(0xcfb17a);
+    const cSand = new THREE.Color(0xe8cf8e);
+    const cWetSand = new THREE.Color(0xd4b672);
+    const cDeepSeabed = new THREE.Color(0x0b486b);
     const cDirtPath = new THREE.Color(0xd2ae7e);
     const cLightGreen = new THREE.Color(0x9cf09e);
     const cMeadowGreen = new THREE.Color(0x5ad47c);
@@ -1595,11 +1603,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const plazaBlend = smoothstep(5.4, 3.2, dVillage) * smoothstep(0.18, 0.34, vy);
       tmpCol.lerp(cDirtPath, Math.max(roadBlend * 0.85, plazaBlend * 0.78));
 
-      // Crisp coastal beach sand ONLY right along shoreline & carved riverbed
+      // Crisp coastal beach sand ONLY right along shoreline & carved riverbed, fading radially to deep ocean blue outside rNorm=0.96
       const sandBlend = smoothstep(0.08, -0.12, vy);
       tmpCol.lerp(cSand, sandBlend);
       if (rv.dist < rv.halfW * 1.15 && vy < 0.22) {
         tmpCol.lerp(cWetSand, 0.65);
+      }
+      const deepSeaBlend = smoothstep(0.95, 1.12, rNorm);
+      tmpCol.lerp(cDeepSeabed, deepSeaBlend);
+      if (rNorm > 1.06) {
+        tPos.setY(i, Math.min(vy, -4.2));
       }
 
       tColors[i * 3] = tmpCol.r;
@@ -1609,25 +1622,41 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     terrainGeo.setAttribute('color', new THREE.BufferAttribute(tColors, 3));
     terrainGeo.computeVertexNormals();
 
-    // Subtle bright grass-blade micro-texture so ground never looks flat single-color
+    // Large low-contrast organic grass noise texture (65%+ reduced contrast, zero repeating dash pattern!)
     const gCanvas = document.createElement('canvas');
-    gCanvas.width = 128;
-    gCanvas.height = 128;
+    gCanvas.width = 256;
+    gCanvas.height = 256;
     const gCtx = gCanvas.getContext('2d');
     if (gCtx) {
-      gCtx.fillStyle = '#f6fff6';
-      gCtx.fillRect(0, 0, 128, 128);
-      for (let k = 0; k < 260; k++) {
-        const bx = (k * 47) % 128;
-        const by = (k * 83) % 128;
-        gCtx.fillStyle = k % 2 === 0 ? 'rgba(180,245,175,0.32)' : 'rgba(255,255,230,0.28)';
-        gCtx.fillRect(bx, by, 2, 5 + (k % 4));
+      gCtx.fillStyle = '#fbfefb';
+      gCtx.fillRect(0, 0, 256, 256);
+      // Soft large multi-scale organic blobs
+      for (let b = 0; b < 36; b++) {
+        const cx = ((b * 73 + 19) % 256);
+        const cy = ((b * 137 + 41) % 256);
+        const rad = 22 + (b % 5) * 12;
+        const grad = gCtx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+        grad.addColorStop(0, b % 2 === 0 ? 'rgba(170,235,170,0.11)' : 'rgba(245,250,210,0.10)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        gCtx.fillStyle = grad;
+        gCtx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      }
+      // Ultra-faint randomized tiny organic speckles (no grid dashes)
+      for (let k = 0; k < 120; k++) {
+        const bx = ((k * 97 + 13) % 256);
+        const by = ((k * 151 + 29) % 256);
+        gCtx.save();
+        gCtx.translate(bx, by);
+        gCtx.rotate(((k * 53) % 360) * (Math.PI / 180));
+        gCtx.fillStyle = k % 2 === 0 ? 'rgba(145,220,150,0.09)' : 'rgba(245,240,195,0.08)';
+        gCtx.fillRect(-1, -2, 2, 3 + (k % 2));
+        gCtx.restore();
       }
     }
     const grassMicroTex = new THREE.CanvasTexture(gCanvas);
     grassMicroTex.wrapS = THREE.RepeatWrapping;
     grassMicroTex.wrapT = THREE.RepeatWrapping;
-    grassMicroTex.repeat.set(28, 28);
+    grassMicroTex.repeat.set(9, 9);
     grassMicroTex.colorSpace = THREE.SRGBColorSpace;
     this.textures.push(grassMicroTex);
 
@@ -1701,39 +1730,72 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     const northRiverGeo = new THREE.TubeGeometry(northRiverCurve, 28, 1.15, 10, false);
     northRiverGeo.scale(1.0, 0.12, 1.0);
-    const southRiverGeo = new THREE.TubeGeometry(southRiverCurve, 44, 1.25, 10, false);
-    // Widen river progressively toward the sea mouth
+    const northRiverMesh = new THREE.Mesh(northRiverGeo, riverMat);
+    northRiverMesh.position.y = 0.08;
+    group.add(northRiverMesh);
+
+    // Smooth Flared Curved River Estuary (widens naturally into ocean, slopes down smoothly, fades color & alpha with zero hard cut!)
+    const southRiverGeo = new THREE.TubeGeometry(southRiverCurve, 52, 1.25, 12, false);
     const srPos = southRiverGeo.attributes['position'];
+    const srProgress = new Float32Array(srPos.count);
     for (let i = 0; i < srPos.count; i++) {
       const vz = srPos.getZ(i);
       const t = THREE.MathUtils.clamp((vz - 10.4) / 41.6, 0, 1);
+      srProgress[i] = t;
       const pt = southRiverCurve.getPoint(t);
-      const widthMult = 0.85 + 0.3 * Math.sin(t * Math.PI * 3) + t * 1.45;
+      // Curved estuary flare: widens gently then flares organically as it meets the sea
+      const flare = Math.pow(t, 2.2) * 2.4;
+      const widthMult = 0.88 + 0.22 * Math.sin(t * Math.PI * 2.5) + t * 0.95 + flare;
       srPos.setX(i, pt.x + (srPos.getX(i) - pt.x) * widthMult);
-      srPos.setY(i, pt.y + (srPos.getY(i) - pt.y) * 0.12);
+      // Slope river water surface smoothly down into ocean surface (-0.55) over the mouth
+      const mouthDrop = smoothstep(0.68, 1.0, t) * 0.72;
+      srPos.setY(i, pt.y + (srPos.getY(i) - pt.y) * 0.10 - mouthDrop);
     }
+    southRiverGeo.setAttribute('aRiverT', new THREE.BufferAttribute(srProgress, 1));
     southRiverGeo.computeVertexNormals();
-    const mergedRiverGeo = mergeGeometries([northRiverGeo, southRiverGeo]) ?? southRiverGeo;
-    northRiverGeo.dispose();
-    southRiverGeo.dispose();
-    const riverMesh = new THREE.Mesh(mergedRiverGeo, riverMat);
-    riverMesh.position.y = 0.08;
-    group.add(riverMesh);
+    const estuaryMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uRiverColor: { value: new THREE.Color(0x38bdf8) },
+        uMouthColor: { value: new THREE.Color(0x2dd4bf) }
+      },
+      vertexShader: `
+        attribute float aRiverT;
+        varying float vT;
+        void main() {
+          vT = aRiverT;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uRiverColor;
+        uniform vec3 uMouthColor;
+        varying float vT;
+        void main() {
+          float blend = smoothstep(0.55, 0.96, vT);
+          vec3 col = mix(uRiverColor, uMouthColor, blend);
+          // Soft subtle foam shimmer near mouth without bright white blowout
+          float softShimmer = smoothstep(0.76, 0.90, vT) * (1.0 - smoothstep(0.90, 1.0, vT)) * 0.12;
+          col = mix(col, vec3(0.90, 0.98, 0.98), softShimmer);
+          float alpha = mix(0.88, 0.0, smoothstep(0.76, 1.0, vT));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false
+    });
+    const southRiverMesh = new THREE.Mesh(southRiverGeo, estuaryMat);
+    southRiverMesh.position.y = 0.08;
+    southRiverMesh.renderOrder = 2;
+    group.add(southRiverMesh);
 
-    // Wide White Foam Delta at River Mouth meeting the Ocean
-    const mouthFoam = new THREE.Mesh(
-      new THREE.CircleGeometry(4.4, 20),
-      new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide })
-    );
-    mouthFoam.rotation.x = -Math.PI / 2;
-    mouthFoam.scale.set(1.7, 0.88, 1);
-    mouthFoam.position.set(18.2, -0.34, 50.2);
-    group.add(mouthFoam);
-
-    // Brightened Wide Arch Bridge (bridge-A.glb): width 2.5u, length = riverWidth + 1.5u (~6.8u), walkable deck clearly visible
+    // Brightened Wide Arch Bridge (bridge-A.glb): strictly perpendicular to river flow tangent, ends touching dirt road banks
+    const bridgeT = 0.145;
+    const bridgePt = southRiverCurve.getPoint(bridgeT);
+    const bridgeTan = southRiverCurve.getTangent(bridgeT);
     const bridgeA = new THREE.Group();
-    bridgeA.position.set(12.2, 0.14, 16.5);
-    bridgeA.rotation.y = Math.PI / 2 + 0.16;
+    bridgeA.position.set(bridgePt.x, 0.14, bridgePt.z);
+    // bridge-A.glb spans along local Z, width along local X -> adding +PI/2 makes bridge strictly perpendicular (90°) across river!
+    bridgeA.rotation.y = Math.atan2(bridgeTan.x, bridgeTan.z) + Math.PI / 2;
     this.attachGlbToGroup(
       bridgeA,
       '/assets/world/models/medieval-kaykit-extra/bridge-A.glb',
@@ -1743,6 +1805,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         maxSpan: 6.8,
         position: [0, 0, 0],
         castShadow: true,
+        skipGroundSnap: true,
         onGlbLoaded: (model) => {
           const box = new THREE.Box3().setFromObject(model);
           const sz = box.getSize(new THREE.Vector3());
@@ -2265,14 +2328,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (fz > 20.2 && fz < 23.4) continue;
       farmFenceSpots.push([19.3, 0.35, fz, 0]);
     }
-    // Story Diorama a: West Animal Paddock Fence (-24, 9) — aligned flush
-    for (let fx = -28.4; fx <= -19.4; fx += 1.65) {
+    // Story Diorama a: West Animal Paddock Fence (-24, 9) — 100% continuous closed rectangle with tight corners & 1 gate on East side
+    for (let fx = -29.0; fx <= -18.8; fx += 1.32) {
       farmFenceSpots.push([fx, 0.35, 5.2, Math.PI / 2]);
       farmFenceSpots.push([fx, 0.35, 13.0, Math.PI / 2]);
     }
-    for (let fz = 6.0; fz <= 12.4; fz += 1.65) {
+    for (let fz = 5.4; fz <= 12.9; fz += 1.32) {
       farmFenceSpots.push([-29.2, 0.35, fz, 0]);
-      if (fz < 8.2 || fz > 10.2) farmFenceSpots.push([-18.8, 0.35, fz, 0]);
+      // 1 clean gate opening on East side (z = 8.4..10.2)
+      if (fz < 8.3 || fz > 10.3) farmFenceSpots.push([-18.8, 0.35, fz, 0]);
     }
 
     // Tree spots are already validated against all exclusion zones during Poisson-disk generation
@@ -2537,6 +2601,32 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  private snapToGround(obj: THREE.Object3D, label: string): void {
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const groundY = this.getTerrainHeightFn(center.x, center.z);
+    const deltaBefore = box.min.y - groundY;
+    if (Math.abs(deltaBefore) > 0.005) {
+      const parentScaleY = obj.parent ? obj.parent.getWorldScale(new THREE.Vector3()).y : 1;
+      obj.position.y -= deltaBefore / Math.max(0.01, parentScaleY);
+      obj.updateMatrixWorld(true);
+    }
+    if (typeof window !== 'undefined' && (deltaBefore > 0.1 || deltaBefore < -0.2)) {
+      const wObj = window as unknown as Record<string, unknown>;
+      const list = (wObj['__spendlyGroundAudit'] as Array<Record<string, unknown>> | undefined) ?? [];
+      list.push({
+        name: label.split('/').pop() ?? label,
+        x: Number(center.x.toFixed(2)),
+        z: Number(center.z.toFixed(2)),
+        beforeDelta: Number(deltaBefore.toFixed(3)),
+        afterDelta: 0
+      });
+      wObj['__spendlyGroundAudit'] = list;
+    }
+  }
+
   private attachGlbToGroup(
     group: THREE.Group,
     url: string,
@@ -2547,6 +2637,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       position?: [number, number, number];
       rotationY?: number;
       castShadow?: boolean;
+      skipGroundSnap?: boolean;
       onGlbLoaded?: (model: THREE.Group) => void;
     }
   ): THREE.Group {
@@ -2582,6 +2673,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         model.visible = useNew;
         fallback.visible = !useNew;
         options?.onGlbLoaded?.(model);
+        if (!options?.skipGroundSnap) {
+          this.snapToGround(slot, url);
+        }
         if (this.renderer && this.scene && this.camera) {
           this.renderer.shadowMap.needsUpdate = true;
           if (this.composer && this.bloomEnabled) this.composer.render();
@@ -2676,6 +2770,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         () => makeCottage(0, 0, 0, h.fallbackScale, h.roof, h.roof === 'terracotta'),
         { targetHeight: h.height, position: [h.x, 0, h.z], rotationY: facePlazaRot, castShadow: !h.url.includes('well.glb') }
       );
+      if (h.url.includes('well.glb')) {
+        // Fill village well interior with calm glossy water surface neatly inside stone rim
+        const wellWater = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.26, 0.26, 0.04, 18),
+          new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0369a1,
+            emissiveIntensity: 0.22,
+            roughness: 0.14,
+            metalness: 0.12
+          })
+        );
+        wellWater.position.set(h.x, 0.34, h.z);
+        village.add(wellWater);
+      }
     }
     // Focal Windmill on rim of Emerald Village (7.6 units = 2.4x house)
     this.attachGlbToGroup(
@@ -2782,9 +2891,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     mtn.position.set(2.0, 2.2, -37.0);
     mtn.userData['regionCode'] = 'achievement-mountain';
     const buildFallbackMtn = () => new THREE.Group();
-    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass-trees.glb`, buildFallbackMtn, { targetHeight: 23.0, position: [0, -2.4, 0] });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-B-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 17.5, position: [-13.5, -2.8, 2.5], rotationY: 0.45, castShadow: false });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-C-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 16.5, position: [13.0, -2.8, 2.2], rotationY: -0.5, castShadow: false });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass-trees.glb`, buildFallbackMtn, { targetHeight: 23.0, position: [0, -2.4, 0], skipGroundSnap: true });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-B-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 17.5, position: [-13.5, -2.8, 2.5], rotationY: 0.45, castShadow: false, skipGroundSnap: true });
+    this.attachGlbToGroup(mtn, `${kay}/mountain-C-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 16.5, position: [13.0, -2.8, 2.2], rotationY: -0.5, castShadow: false, skipGroundSnap: true });
     group.add(mtn);
     this.interactiveMeshes.push(mtn);
 
@@ -2798,20 +2907,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(dream);
     this.interactiveMeshes.push(dream);
 
-    // 6. Adventure Harbor (Dock: width 2.5u x length 7.0u; Ship: length 8.0u, mast height 5.6u — clearly larger than dock!)
+    // 6. Adventure Harbor (Dock base solidly on beach sand at z=47.6, jutting into water; Ship parallel with 1.4u channel)
     const kenneyPirate = '/assets/world/models/kenney-pirate';
     const harbor = new THREE.Group();
-    harbor.position.set(-2.5, -0.45, 50.5);
-    harbor.rotation.y = -0.15;
+    harbor.position.set(-2.5, -0.45, 47.6);
+    harbor.rotation.y = -0.12;
     harbor.userData['regionCode'] = 'adventure-harbor';
     const buildFallbackPier = () => new THREE.Group();
     const buildFallbackBoat = () => new THREE.Group();
     this.attachGlbToGroup(harbor, `${kenneyPirate}/structure-platform-dock.glb`, buildFallbackPier, {
       targetHeight: 1.9,
       maxSpan: WORLD_HEIGHTS.dockLength,
-      position: [0, -0.35, 1.2],
+      position: [0, -0.35, 1.4],
       rotationY: 0,
       castShadow: true,
+      skipGroundSnap: true,
       onGlbLoaded: (model) => {
         const box = new THREE.Box3().setFromObject(model);
         const sz = box.getSize(new THREE.Vector3());
@@ -2822,8 +2932,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.harborBoat = this.attachGlbToGroup(harbor, `${kenneyPirate}/ship-small.glb`, buildFallbackBoat, {
       targetHeight: WORLD_HEIGHTS.shipMastHeight,
       maxSpan: WORLD_HEIGHTS.shipLength,
-      position: [6.8, -0.35, 4.4],
-      rotationY: 0.42,
+      position: [5.4, -0.26, 4.8],
+      rotationY: 0, // Bow points +Z, strictly parallel to dock (+Z) with crisp 1.4u turquoise water channel between dock and ship
+      skipGroundSnap: true,
       onGlbLoaded: (model) => {
         const box = new THREE.Box3().setFromObject(model);
         const sz = box.getSize(new THREE.Vector3());
@@ -2833,12 +2944,22 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           model.scale.x *= factor;
           model.scale.z *= factor;
         }
+        // Subtle hull waterline foam ring aligned with hull length (local Z) sitting right on ocean surface
+        const hullFoam = new THREE.Mesh(
+          new THREE.RingGeometry(1.45, 1.78, 28),
+          new THREE.MeshBasicMaterial({ color: 0xf0fdfa, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+        );
+        hullFoam.rotation.x = -Math.PI / 2;
+        hullFoam.scale.set(0.82, 2.0, 1);
+        hullFoam.position.set(0, 0.22, -0.2);
+        hullFoam.renderOrder = 3;
+        model.parent?.add(hullFoam);
       }
     });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.75, 0.65, -0.4], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [0.75, 0.65, -0.2], castShadow: false });
-    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.65, 0.65, 1.4], rotationY: 0.4, castShadow: false });
-    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.3, position: [0.95, 0.65, 2.8], castShadow: false });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.75, 0.65, -0.4], castShadow: false, skipGroundSnap: true });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [0.75, 0.65, -0.2], castShadow: false, skipGroundSnap: true });
+    this.attachGlbToGroup(harbor, `${kenneyPirate}/chest.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-0.65, 0.65, 1.4], rotationY: 0.4, castShadow: false, skipGroundSnap: true });
+    this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.3, position: [0.95, 0.65, 2.8], castShadow: false, skipGroundSnap: true });
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 
@@ -2900,15 +3021,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(sat);
     this.interactiveMeshes.push(sat);
 
-    // Story Diorama a: West Animal Paddock Props (-24, 9: cart 0.8x2.0, crates 0.6, barrels 0.7, haystack 1.0)
+    // Story Diorama a: West Animal Paddock Props tucked neatly into corners/fence edges (leaving center open for animals!)
     const paddock = new THREE.Group();
     paddock.position.set(-24.0, 0.35, 9.0);
     paddock.userData['regionCode'] = 'collectors-garden';
-    this.attachGlbToGroup(paddock, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.cartHeight, maxSpan: WORLD_HEIGHTS.cartLength, position: [-3.4, 0, -2.0], rotationY: 0.6, castShadow: true });
-    this.attachGlbToGroup(paddock, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [3.4, 0, -2.2], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [4.2, 0, -1.2], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-3.2, 0, 2.5], castShadow: false });
-    this.attachGlbToGroup(paddock, `${kay}/flag.glb`, () => new THREE.Group(), { targetHeight: 2.5, position: [4.4, 0, -3.5], castShadow: false });
+    this.attachGlbToGroup(paddock, '/assets/world/models/kenney-fantasy/cart.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.cartHeight, maxSpan: WORLD_HEIGHTS.cartLength, position: [-3.4, 0, -2.0], rotationY: 0.25, castShadow: true });
+    this.attachGlbToGroup(paddock, `${kay}/crate-A-big.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [3.9, 0, -2.8], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [4.2, 0, -1.8], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/crate-B-small.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-4.0, 0, 2.8], castShadow: false });
+    this.attachGlbToGroup(paddock, `${kay}/flag.glb`, () => new THREE.Group(), { targetHeight: 2.4, position: [4.4, 0, -3.5], castShadow: false });
     group.add(paddock);
 
     // Story Diorama b: West-Back Explorer Camp (-31, -4: 3 tents, flags, campfire, logs/stumps, barrels)
@@ -2928,15 +3049,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     westCamp.add(wCampLight);
     group.add(westCamp);
 
-    // Story Diorama e: Ancient Mountain Foothill Ruins (6, -24: 2 destroyed.glb, boulders, red banner)
+    // Mountain Foothill Natural Boulders (removed out-of-place destroyed.glb & flat gray rock-single-A/B; replaced with nature-quaternius rock-a/b/c <= 1.4u)
     const ruins = new THREE.Group();
     ruins.position.set(6.0, 0.95, -24.0);
     ruins.userData['regionCode'] = 'achievement-mountain';
-    this.attachGlbToGroup(ruins, '/assets/world/models/medieval-kaykit-extra/destroyed.glb', () => new THREE.Group(), { targetHeight: 2.6, position: [-1.4, 0, -0.8], rotationY: 0.4, castShadow: true });
-    this.attachGlbToGroup(ruins, '/assets/world/models/medieval-kaykit-extra/destroyed.glb', () => new THREE.Group(), { targetHeight: 2.1, position: [2.2, 0, 0.9], rotationY: -1.1, castShadow: true });
-    this.attachGlbToGroup(ruins, `${kay}/rock-single-A.glb`, () => new THREE.Group(), { targetHeight: 1.6, position: [-3.0, 0, 1.2], castShadow: false });
-    this.attachGlbToGroup(ruins, `${kay}/rock-single-B.glb`, () => new THREE.Group(), { targetHeight: 1.4, position: [3.2, 0, -1.4], castShadow: false });
-    this.attachGlbToGroup(ruins, '/assets/world/models/kenney-fantasy/banner-red.glb', () => new THREE.Group(), { targetHeight: 2.3, position: [0.4, 0, 2.2], rotationY: 0.2, castShadow: false });
+    this.attachGlbToGroup(ruins, '/assets/world/models/nature-quaternius/rock-a.glb', () => new THREE.Group(), { targetHeight: 1.35, maxSpan: 1.5, position: [-2.4, 0, 0.8], rotationY: 0.4, castShadow: false });
+    this.attachGlbToGroup(ruins, '/assets/world/models/nature-quaternius/rock-b.glb', () => new THREE.Group(), { targetHeight: 1.15, maxSpan: 1.4, position: [2.2, 0, -1.0], rotationY: -0.6, castShadow: false });
+    this.attachGlbToGroup(ruins, '/assets/world/models/nature-quaternius/rock-c.glb', () => new THREE.Group(), { targetHeight: 1.05, maxSpan: 1.3, position: [-0.4, 0, -1.6], rotationY: 1.2, castShadow: false });
     group.add(ruins);
 
     // Story Diorama d & h: Orchard Fruit Crates (0.6) / Barrels (0.7) + Roadside Cart (0.8x2.0) flush on terrain beside 3x5 orchard
@@ -2990,7 +3109,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private async buildLivingAnimals(group: THREE.Group): Promise<void> {
     const base = '/assets/world/models/animals';
     // 25 Living Animated Animals (<= 30 cap): 4 chickens, 2 pigs (paddock & farm), 2 deer, 7 butterflies (flower meadow), 3 crabs (beach), 5 fish + 2 dolphins (ocean)
-    const paddockBounds = { minX: -28.4, maxX: -19.6, minZ: 5.8, maxZ: 12.4 };
+    const paddockBounds = { minX: -28.0, maxX: -20.0, minZ: 6.2, maxZ: 12.0 };
     const farmBounds = { minX: 20.0, maxX: 33.2, minZ: 17.0, maxZ: 26.6 };
     const lakeShoreBounds = { minX: 6.5, maxX: 19.5, minZ: -1.5, maxZ: 11.0 };
     const specs: Array<{
@@ -3065,23 +3184,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = false;
           if (isWaterCreature) obj.renderOrder = 1;
-          if ((isChicken || isCrab || isPig) && obj.material) {
+          if (isPig && obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
             for (const m of mats) {
               if (m instanceof THREE.MeshStandardMaterial) {
                 m.metalness = 0.0;
                 m.roughness = 0.72;
-                if (isChicken) {
-                  m.emissive.setHex(0x6b5a3e);
-                  m.emissiveIntensity = 0.35;
-                } else if (isCrab) {
-                  m.emissive.setHex(0x9a3412);
-                  m.emissiveIntensity = 0.35;
-                } else if (isPig) {
-                  m.color.setHex(0xfbcfe8); // Soft pastel pink pig
-                  m.emissive.setHex(0xf472b6);
-                  m.emissiveIntensity = 0.12;
-                }
+                m.color.setHex(0xfbcfe8); // Soft pastel pink pig
+                m.emissive.setHex(0xf472b6);
+                m.emissiveIntensity = 0.12;
                 m.needsUpdate = true;
               }
             }

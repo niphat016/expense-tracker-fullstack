@@ -365,6 +365,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private celestialMat: THREE.MeshBasicMaterial | null = null;
   private weatherPoints: THREE.Points | null = null;
   private weatherMat: THREE.PointsMaterial | null = null;
+  private rainLines: THREE.LineSegments | null = null;
   private explorerNpc: THREE.Group | null = null;
   private satRing: THREE.Object3D | null = null;
   private campfireLight: THREE.PointLight | null = null;
@@ -1489,29 +1490,52 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     g2.dispose();
     g3.dispose();
 
-    const spots: [number, number, number][] = [
-      [-30, 22.5, -18],
-      [-14, 24.0, -5],
-      [6, 22.8, -22],
-      [22, 23.4, -10],
-      [-20, 22.0, 14],
-      [8, 23.2, 12],
-      [28, 22.4, 18]
+    const sunnySpots: [number, number, number, number][] = [
+      [-30, 22.5, -18, 1.0],
+      [-14, 24.0, -5, 1.05],
+      [6, 22.8, -22, 1.0],
+      [22, 23.4, -10, 1.05],
+      [-20, 22.0, 14, 1.0],
+      [8, 23.2, 12, 1.0],
+      [28, 22.4, 18, 1.0]
     ];
-    for (const [cx, cy, cz] of spots) {
+    // Extra thick billowing clouds that roll in during cloudy / rainy / snowy weather!
+    const stormSpots: [number, number, number, number][] = [
+      [-34, 19.5, 4, 1.65],
+      [-22, 20.2, -14, 1.75],
+      [-8, 19.8, -16, 1.8],
+      [4, 20.5, -6, 1.7],
+      [18, 19.6, -20, 1.85],
+      [30, 20.0, -4, 1.65],
+      [-12, 19.4, 8, 1.75],
+      [2, 20.0, 22, 1.7],
+      [16, 19.5, 6, 1.8],
+      [-26, 20.4, 24, 1.6],
+      [22, 19.8, 26, 1.75]
+    ];
+
+    const addCloud = (cx: number, cy: number, cz: number, sc: number, isStormOnly: boolean) => {
       const cloudMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.92,
+        roughness: 0.94,
         transparent: true,
         opacity: 0.88
       });
       const cg = new THREE.Group();
+      cg.name = isStormOnly ? 'stormCloud' : 'sunnyCloud';
       cg.position.set(cx, cy, cz);
+      cg.scale.setScalar(sc);
+      cg.visible = !isStormOnly;
       cg.userData['cloudMat'] = cloudMat;
+      cg.userData['isStormOnly'] = isStormOnly;
+      cg.userData['baseOpacity'] = 0.88;
       cg.add(new THREE.Mesh(mergedCloudGeo, cloudMat));
       scene.add(cg);
       this.cloudGroups.push(cg);
-    }
+    };
+
+    for (const [cx, cy, cz, sc] of sunnySpots) addCloud(cx, cy, cz, sc, false);
+    for (const [cx, cy, cz, sc] of stormSpots) addCloud(cx, cy, cz, sc, true);
   }
 
   private buildIsland(scene: THREE.Scene): void {
@@ -3734,35 +3758,76 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildWeather(scene: THREE.Scene): void {
-    const count = 120;
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = ((i * 19) % 44) - 22;
-      pos[i * 3 + 1] = ((i * 13) % 18) + 1;
-      pos[i * 3 + 2] = ((i * 23) % 44) - 22;
+    // 1. Snowflakes (320 soft drifting white particles across whole island)
+    const snowCount = 320;
+    const snowPos = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = ((i * 37.3) % 84) - 42;
+      snowPos[i * 3 + 1] = ((i * 17.1) % 22) + 1;
+      snowPos[i * 3 + 2] = ((i * 53.7) % 84) - 42;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.24, transparent: true, opacity: 0.78 });
-    const pts = new THREE.Points(geo, mat);
-    pts.visible = false;
-    scene.add(pts);
-    this.weatherPoints = pts;
-    this.weatherMat = mat;
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.36, transparent: true, opacity: 0.88 });
+    const snowPts = new THREE.Points(snowGeo, snowMat);
+    snowPts.name = 'snowParticles';
+    snowPts.visible = false;
+    scene.add(snowPts);
+    this.weatherPoints = snowPts;
+    this.weatherMat = snowMat;
+
+    // 2. Realistic 3D Slanted Rain Streaks (650 falling raindrops across 88x88 island)
+    const rainCount = 650;
+    const rainPos = new Float32Array(rainCount * 6);
+    for (let i = 0; i < rainCount; i++) {
+      const rx = ((i * 41.7) % 88) - 44;
+      const ry = ((i * 19.3) % 24) + 0.5;
+      const rz = ((i * 61.1) % 88) - 44;
+      const base = i * 6;
+      rainPos[base] = rx;
+      rainPos[base + 1] = ry;
+      rainPos[base + 2] = rz;
+      rainPos[base + 3] = rx - 0.22;
+      rainPos[base + 4] = ry - 1.45;
+      rainPos[base + 5] = rz;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.LineBasicMaterial({ color: 0xcbe8ff, transparent: true, opacity: 0.58 });
+    const rainObj = new THREE.LineSegments(rainGeo, rainMat);
+    rainObj.name = 'rainStreaks3D';
+    rainObj.visible = false;
+    scene.add(rainObj);
+    this.rainLines = rainObj;
   }
 
   private applyWeather(): void {
-    if (!this.weatherPoints || !this.weatherMat) return;
-    if (this.weather === 'rain') {
-      this.weatherMat.color.setHex(0xbae6fd);
-      this.weatherMat.size = 0.24;
-      this.weatherPoints.visible = this.quality !== 'low';
-    } else if (this.weather === 'snow') {
+    const allowParticles = this.quality !== 'low';
+    if (this.rainLines) {
+      this.rainLines.visible = this.weather === 'rain' && allowParticles;
+    }
+    if (this.weatherPoints && this.weatherMat) {
       this.weatherMat.color.setHex(0xffffff);
-      this.weatherMat.size = 0.34;
-      this.weatherPoints.visible = this.quality !== 'low';
-    } else {
-      this.weatherPoints.visible = false;
+      this.weatherMat.size = 0.36;
+      this.weatherPoints.visible = this.weather === 'snow' && allowParticles;
+    }
+
+    // Dynamically adjust cloud density & storm cloud shading by weather!
+    const isRain = this.weather === 'rain';
+    const isCloudy = this.weather === 'wind';
+    const isSnow = this.weather === 'snow';
+    const cloudColor = isRain ? 0x5b6b7f : isCloudy ? 0xcbd5e1 : isSnow ? 0xe2e8f0 : 0xffffff;
+    const baseOp = isRain ? 0.96 : isCloudy ? 0.91 : isSnow ? 0.92 : 0.88;
+    const maxVisible = isRain ? this.cloudGroups.length : isSnow ? 14 : isCloudy ? 13 : 7;
+
+    for (let i = 0; i < this.cloudGroups.length; i++) {
+      const cg = this.cloudGroups[i];
+      cg.visible = i < maxVisible;
+      cg.userData['baseOpacity'] = baseOp;
+      const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
+      if (cMat) {
+        cMat.color.setHex(cloudColor);
+      }
     }
     this.applyTimeOfDayLighting();
   }
@@ -4352,8 +4417,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const camDist = this.camera ? this.camera.position.length() : 58;
     const baseNear = Math.max(145, camDist * 2.15);
     const baseFar = Math.max(390, camDist * 5.2);
-    const fogNear = isRain ? baseNear * 0.72 : baseNear;
-    const fogFar = isRain ? baseFar * 0.78 : baseFar;
+    const fogNear = isRain ? baseNear * 0.55 : isSnow ? baseNear * 0.72 : baseNear;
+    const fogFar = isRain ? baseFar * 0.65 : isSnow ? baseFar * 0.8 : baseFar;
+    if (this.celestialBody) this.celestialBody.visible = !isRain;
+    if (this.sunHalo) this.sunHalo.visible = !isRain;
 
     if (this.timeOfDay === 'sunset') {
       this.sunLight.color.setHex(0xfb923c);
@@ -4404,28 +4471,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.oceanUniforms['uFogFar'].value = fogFar;
       }
     } else if (this.useNewLighting()) {
-      this.sunLight.color.setHex(0xffe8c2);
-      this.sunLight.intensity = isRain ? 1.2 : isSnow ? 1.55 : 1.75;
+      this.sunLight.color.setHex(isRain ? 0x94a3b8 : isSnow ? 0xdbeafe : 0xffe8c2);
+      this.sunLight.intensity = isRain ? 0.72 : isSnow ? 1.45 : 1.75;
       this.sunLight.position.set(-22, 30, -18);
       this.sunLight.shadow.bias = -0.0012;
       this.sunLight.shadow.normalBias = 0.05;
-      this.hemiLight.color.setHex(0xc7d8ff);
-      this.hemiLight.groundColor.setHex(0x89c482);
-      this.hemiLight.intensity = isRain ? 0.95 : 1.25;
-      if (this.renderer) this.renderer.toneMappingExposure = 1.1;
-      if (this.windowMat) this.windowMat.emissiveIntensity = 0.35;
-      if (this.villageLight) this.villageLight.intensity = 0;
-      if (this.crystalLight) this.crystalLight.intensity = 0.35;
+      this.hemiLight.color.setHex(isRain ? 0x94a3b8 : 0xc7d8ff);
+      this.hemiLight.groundColor.setHex(isRain ? 0x475569 : 0x89c482);
+      this.hemiLight.intensity = isRain ? 0.85 : 1.25;
+      if (this.renderer) this.renderer.toneMappingExposure = isRain ? 0.94 : 1.1;
+      if (this.windowMat) this.windowMat.emissiveIntensity = isRain ? 1.25 : 0.35;
+      if (this.villageLight) this.villageLight.intensity = isRain ? 0.85 : 0;
+      if (this.crystalLight) this.crystalLight.intensity = isRain ? 0.85 : 0.35;
       if (this.fireflyPoints) this.fireflyPoints.visible = false;
       if (this.starPoints) this.starPoints.visible = false;
       if (this.celestialMat) this.celestialMat.color.setHex(0xfff3c4);
       if (this.celestialBody) this.celestialBody.position.set(-58, 79, -47);
       if (this.sunHalo && this.celestialBody) this.sunHalo.position.copy(this.celestialBody.position);
-      for (const bf of this.butterflies) bf.visible = !isRain;
-      const fCol = isRain ? 0x94a3b8 : isSnow ? 0xe2e8f0 : 0xcfefff;
+      for (const bf of this.butterflies) bf.visible = !isRain && !isSnow;
+      const fCol = isRain ? 0x64748b : isSnow ? 0xe2e8f0 : 0xcfefff;
       if (this.skyFog) { this.skyFog.color.setHex(fCol); this.skyFog.near = fogNear; this.skyFog.far = fogFar; }
       if (this.skyUniforms) {
-        (this.skyUniforms['uTopColor'].value as THREE.Color).setHex(isRain ? 0x64748b : 0x5aa9f0);
+        (this.skyUniforms['uTopColor'].value as THREE.Color).setHex(isRain ? 0x334155 : isSnow ? 0x94a3b8 : 0x5aa9f0);
         (this.skyUniforms['uHorizonColor'].value as THREE.Color).setHex(fCol);
       }
       if (this.oceanUniforms) {
@@ -4651,27 +4718,49 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
-    const cloudSpeed = this.weather === 'wind' ? 1.45 : 0.75;
+    const cloudSpeed = this.weather === 'rain' ? 1.85 : this.weather === 'wind' ? 1.45 : 0.75;
     for (let i = 0; i < this.cloudGroups.length; i++) {
       const cg = this.cloudGroups[i];
+      if (!cg.visible) continue;
       cg.position.x += cloudSpeed * dt;
-      if (cg.position.x > 42) cg.position.x = -42;
+      if (cg.position.x > 44) cg.position.x = -44;
       const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
       if (cMat && this.camera) {
+        const baseOp = (cg.userData['baseOpacity'] as number) ?? 0.88;
         const dist = this.camera.position.distanceTo(cg.position);
         const distFade = THREE.MathUtils.clamp((dist - 10) / 14, 0, 1);
         const proj = cg.position.clone().project(this.camera);
-        const topFade = THREE.MathUtils.clamp((0.64 - proj.y) / 0.24, 0, 1);
-        cMat.opacity = Math.min(distFade, topFade) * 0.88;
+        const topFade = THREE.MathUtils.clamp((0.72 - proj.y) / 0.24, 0, 1);
+        cMat.opacity = Math.min(distFade, topFade) * baseOp;
       }
+    }
+    if (this.rainLines && this.rainLines.visible) {
+      const rAttr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const dropY = 32 * dt;
+      const driftX = -4.2 * dt;
+      for (let i = 0; i < rAttr.count; i += 2) {
+        let x1 = rAttr.getX(i) + driftX;
+        let y1 = rAttr.getY(i) - dropY;
+        const z1 = rAttr.getZ(i);
+        if (y1 < 0.2) {
+          y1 = 24.5;
+          x1 = ((i * 29.3 + sec * 7) % 88) - 44;
+        }
+        rAttr.setXYZ(i, x1, y1, z1);
+        rAttr.setXYZ(i + 1, x1 - 0.22, y1 - 1.45, z1);
+      }
+      rAttr.needsUpdate = true;
     }
     if (this.weatherPoints && this.weatherPoints.visible) {
       const attr = this.weatherPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const fallSpeed = this.weather === 'rain' ? 0.28 : 0.06;
+      const fallSpeed = 2.6 * dt;
       for (let i = 0; i < attr.count; i++) {
+        let px = attr.getX(i) + Math.sin(sec * 1.4 + i) * 0.8 * dt;
         let py = attr.getY(i) - fallSpeed;
-        if (py < 0.2) py = 18;
-        attr.setY(i, py);
+        if (py < 0.2) py = 23;
+        if (px > 42) px = -42;
+        if (px < -42) px = 42;
+        attr.setXY(i, px, py);
       }
       attr.needsUpdate = true;
     }
@@ -5016,6 +5105,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.celestialBody = null;
     this.celestialMat = null;
     this.weatherPoints = null;
+    this.rainLines = null;
     this.weatherMat = null;
     this.fallbackTreeGroup = null;
     this.glbTreeGroup = null;

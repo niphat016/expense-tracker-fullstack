@@ -13,22 +13,26 @@ export interface WeatherForecastSlot {
   icon: string;
 }
 
-interface CachedRealWeather {
-  fetchedAtMs: number;
-  currentCode: number;
-  tempC: number | null;
-  hourlyCodes: number[];
+export interface SeasonProfile {
+  id: 'summer' | 'rainy' | 'winter';
+  labelTh: string;
+  /** Cumulative thresholds [clear, cloudy/wind, rain, snow] summing to 1.0 */
+  clearMax: number;
+  cloudyMax: number;
+  rainMax: number;
 }
 
-const CACHE_KEY = 'spendly_world_real_weather_v1';
-const CACHE_TTL_MS = 30 * 60 * 1000;
-
-function mapWmoToScene(code: number): SceneWeatherKind {
-  // WMO Weather interpretation codes (Open-Meteo)
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return 'rain';
-  if (code >= 2 && code <= 48) return 'wind'; // cloudy / overcast / fog
-  return 'clear';
+export function getSeasonForMonth(month1To12: number): SeasonProfile {
+  if (month1To12 >= 3 && month1To12 <= 5) {
+    // ฤดูร้อน (มี.ค.–พ.ค.): แดดออก 65%, เมฆครึ้ม 22%, พายุฝนฤดูร้อน 13%, หิมะ 0%
+    return { id: 'summer', labelTh: 'ฤดูร้อน', clearMax: 0.65, cloudyMax: 0.87, rainMax: 1.0 };
+  }
+  if (month1To12 >= 6 && month1To12 <= 10) {
+    // ฤดูฝน (มิ.ย.–ต.ค.): ฟ้าใส 18%, เมฆครึ้ม 30%, ฝนตก 52%, หิมะ 0%
+    return { id: 'rainy', labelTh: 'ฤดูฝน', clearMax: 0.18, cloudyMax: 0.48, rainMax: 1.0 };
+  }
+  // ฤดูหนาว (พ.ย.–ก.พ.): ฟ้าใส 42%, เมฆครึ้ม 26%, ฝนปรอย 10%, หิมะตก 22%
+  return { id: 'winter', labelTh: 'ฤดูหนาว', clearMax: 0.42, cloudyMax: 0.68, rainMax: 0.78 };
 }
 
 function mapSceneToFishWeather(scene: SceneWeatherKind): WorldWeatherKind {
@@ -46,33 +50,43 @@ export class WeatherService {
         window.location.hostname === '127.0.0.1' ||
         window.location.search.includes('dev=1')));
 
-  /** Dev-only forced weather override; null = live real-world weather (with deterministic fallback) */
+  /** Dev-only forced weather override; null = seasonal random weather */
   readonly devWeatherOverride = signal<WorldWeatherKind | null>(null);
   /** Optional user visual override via top HUD weather button */
   readonly visualWeatherOverride = signal<SceneWeatherKind | null>(null);
 
-  /** Live real-world weather from Open-Meteo (null until fetched or when offline) */
-  readonly liveRealSceneWeather = signal<SceneWeatherKind | null>(null);
-  readonly liveTempC = signal<number | null>(null);
-  readonly liveHourlyCodes = signal<number[]>([]);
-
   private readonly nowMs = signal<number>(Date.now());
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  /** Deterministic fallback weather (2-hour blocks) when offline */
-  getWeatherForTimestamp(ms: number): WorldWeatherKind {
+  readonly currentSeason = computed<SeasonProfile>(() => {
+    const d = new Date(this.nowMs());
+    return getSeasonForMonth(d.getMonth() + 1);
+  });
+
+  /**
+   * Seasonal deterministic-random weather for any timestamp (2-hour blocks).
+   * Rolls clear / cloudy / rain / snow weighted by the real calendar month's season!
+   */
+  getSceneWeatherForTimestamp(ms: number): SceneWeatherKind {
+    const d = new Date(ms);
+    const season = getSeasonForMonth(d.getMonth() + 1);
     const blockIdx = Math.floor(ms / (2 * 60 * 60 * 1000));
-    const h = Math.abs(Math.sin(blockIdx * 12.9898 + 78.233) * 43758.5453) % 1;
-    if (h < 0.50) return 'clear';
-    if (h < 0.80) return 'cloudy';
-    return 'rain';
+    const daySeed = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate();
+    const h = Math.abs(Math.sin(blockIdx * 12.9898 + daySeed * 78.233) * 43758.5453) % 1;
+    if (h < season.clearMax) return 'clear';
+    if (h < season.cloudyMax) return 'wind';
+    if (h < season.rainMax) return 'rain';
+    return 'snow';
   }
 
-  /** 24-hour forecast in 2-hour blocks (12 slots), preferring real hourly Open-Meteo data when available */
+  getWeatherForTimestamp(ms: number): WorldWeatherKind {
+    return mapSceneToFishWeather(this.getSceneWeatherForTimestamp(ms));
+  }
+
+  /** 24-hour forecast in 2-hour blocks (12 slots) matching the seasonal random weather 100% */
   getForecast24h(fromMs = this.nowMs()): WeatherForecastSlot[] {
     const twoHours = 2 * 60 * 60 * 1000;
     const baseBlockStart = Math.floor(fromMs / twoHours) * twoHours;
-    const hourly = this.liveHourlyCodes();
     const slots: WeatherForecastSlot[] = [];
     for (let i = 0; i < 12; i++) {
       const startMs = baseBlockStart + i * twoHours;
@@ -84,12 +98,9 @@ export class WeatherService {
       if (i === 0 && this.devWeatherOverride() !== null) {
         fishW = this.devWeatherOverride()!;
         sceneW = fishW === 'rain' ? 'rain' : fishW === 'cloudy' ? 'wind' : 'clear';
-      } else if (hourly.length > hour) {
-        sceneW = mapWmoToScene(hourly[hour]);
-        fishW = mapSceneToFishWeather(sceneW);
       } else {
-        fishW = this.getWeatherForTimestamp(startMs);
-        sceneW = fishW === 'rain' ? 'rain' : fishW === 'cloudy' ? 'wind' : 'clear';
+        sceneW = this.getSceneWeatherForTimestamp(startMs);
+        fishW = mapSceneToFishWeather(sceneW);
       }
 
       slots.push({
@@ -108,16 +119,13 @@ export class WeatherService {
   readonly activeWeather = computed<WorldWeatherKind>(() => {
     const ov = this.devWeatherOverride();
     if (ov !== null) return ov;
-    const live = this.liveRealSceneWeather();
-    if (live !== null) return mapSceneToFishWeather(live);
     return this.getWeatherForTimestamp(this.nowMs());
   });
 
   readonly weatherLabel = computed<string>(() => {
     const sw = this.sceneWeather();
-    const temp = this.liveTempC();
     const base = sw === 'snow' ? 'หิมะตก' : WEATHER_LABELS[this.activeWeather()];
-    return temp !== null ? `${base} ${Math.round(temp)}°C` : base;
+    return `${this.currentSeason().labelTh} • ${base}`;
   });
 
   /** Scene weather prop fed into WorldIslandComponent (supports clear, wind/cloudy, rain, snow!) */
@@ -126,71 +134,12 @@ export class WeatherService {
     if (vis) return vis;
     const ov = this.devWeatherOverride();
     if (ov !== null) return ov === 'rain' ? 'rain' : ov === 'cloudy' ? 'wind' : 'clear';
-    const live = this.liveRealSceneWeather();
-    if (live !== null) return live;
-    const w = this.activeWeather();
-    if (w === 'rain') return 'rain';
-    if (w === 'cloudy') return 'wind';
-    return 'clear';
+    return this.getSceneWeatherForTimestamp(this.nowMs());
   });
 
   constructor() {
     if (typeof window !== 'undefined') {
-      this.loadCachedAndFetchRealWeather();
-      this.timer = setInterval(() => {
-        this.nowMs.set(Date.now());
-        this.loadCachedAndFetchRealWeather();
-      }, 60_000);
-    }
-  }
-
-  private loadCachedAndFetchRealWeather(): void {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (raw) {
-        const cached = JSON.parse(raw) as CachedRealWeather;
-        if (Date.now() - cached.fetchedAtMs < CACHE_TTL_MS) {
-          this.liveRealSceneWeather.set(mapWmoToScene(cached.currentCode));
-          this.liveTempC.set(cached.tempC);
-          this.liveHourlyCodes.set(Array.isArray(cached.hourlyCodes) ? cached.hourlyCodes : []);
-          return;
-        }
-      }
-    } catch {}
-
-    // Fetch live real-world weather from Open-Meteo (free, no API key); defaults to Bangkok if geolocation unavailable
-    const fetchForCoords = (lat: number, lon: number) => {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=weather_code,temperature_2m&hourly=weather_code&forecast_days=1&timezone=auto`;
-      fetch(url)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (!data?.current) return;
-          const code = Number(data.current.weather_code ?? 0);
-          const tempC = typeof data.current.temperature_2m === 'number' ? data.current.temperature_2m : null;
-          const hourlyCodes: number[] = Array.isArray(data.hourly?.weather_code) ? data.hourly.weather_code : [];
-          this.liveRealSceneWeather.set(mapWmoToScene(code));
-          this.liveTempC.set(tempC);
-          this.liveHourlyCodes.set(hourlyCodes);
-          try {
-            localStorage.setItem(
-              CACHE_KEY,
-              JSON.stringify({ fetchedAtMs: Date.now(), currentCode: code, tempC, hourlyCodes } as CachedRealWeather)
-            );
-          } catch {}
-        })
-        .catch(() => {
-          // Offline or blocked: seamlessly use deterministic fallback
-        });
-    };
-
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => fetchForCoords(pos.coords.latitude, pos.coords.longitude),
-        () => fetchForCoords(13.7563, 100.5018),
-        { timeout: 3500, maximumAge: 1800_000 }
-      );
-    } else {
-      fetchForCoords(13.7563, 100.5018);
+      this.timer = setInterval(() => this.nowMs.set(Date.now()), 60_000);
     }
   }
 

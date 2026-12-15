@@ -32,6 +32,7 @@ import { WorldSfxService } from '../services/world-sfx.service';
 import { CharacterAnimController, GlbLoaderService } from '../services/glb-loader.service';
 import { WORLD_SCALE as WORLD_HEIGHTS } from '../config/world-scale.config';
 import { ExclusionCircle, LivingMovementSystem } from '../services/living-movement.controller';
+import { FishingSpotConfig } from '../fishing/fishing.config';
 
 interface Zone3D {
   code: string;
@@ -76,6 +77,11 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
               [attr.aria-label]="'เปิดภารกิจโซน ' + z.code"
               (pointerdown)="$event.stopPropagation()"
               (click)="onQuestMarkerClick(z.code)">!</button>
+          }
+          @for (ls of lockedFishingSpots; track ls.id) {
+            <div class="spot-lock-sign" [attr.data-lock-spot]="ls.id" style="display:none;">
+              🔒 Rank {{ ls.requiredRank }} • {{ ls.nameTh }}
+            </div>
           }
         </div>
       }
@@ -257,6 +263,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .zq-done{font-size:10px;font-weight:700;color:#6EE7B7;flex-shrink:0}.zq-prog{font-size:10px;color:#94A3B8;flex-shrink:0}
     .mini-action-btn{flex:1;min-width:115px;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.16);color:#6EE7B7;font-size:11px;font-weight:800;cursor:pointer}
     .mini-action-btn.gold{border-color:#FDE68A;background:linear-gradient(90deg,#F4C76A,#F59E0B);color:#062825}
+    .spot-lock-sign{position:absolute;transform:translate(-50%,-100%);padding:3px 9px;border-radius:999px;background:rgba(15,23,42,.88);border:1px solid rgba(251,191,36,.65);color:#FDE68A;font-size:10.5px;font-weight:800;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.45)}
   `]
 })
 export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy {
@@ -283,6 +290,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() photoMode = false;
   @Input() embedded = false;
   @Input() burstTrigger = 0;
+  @Input() lockedFishingSpots: FishingSpotConfig[] = [];
   @Output() selectRegion = new EventEmitter<string>();
   @Output() claimQuest = new EventEmitter<string>();
   @Output() discoverCollectible = new EventEmitter<string>();
@@ -475,6 +483,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (changes['quests'] || changes['regions'] || changes['photoMode'] || changes['selectedCode']) {
       this.updateOverlays();
     }
+    if (changes['lockedFishingSpots']) {
+      this.syncLockedSpotFogs();
+      this.updateOverlays();
+    }
     if (changes['selectedCode'] && !changes['selectedCode'].firstChange && !this.inHouse()) {
       this.focusZone(this.selectedCode, false);
     }
@@ -665,6 +677,210 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.isWalking = true;
       this.arrivalMsg = 'ดอกไม้บานสะพรั่งหอมฟุ้งเลย! 🌸';
       this.showSpeech('กำลังรดน้ำต้นไม้ในสวนสะสม... 🌱');
+    }
+  }
+
+  private fishingWaypoints: Array<[number, number]> = [];
+  private fishingArriveCb: (() => void) | null = null;
+  private fishingActiveSpot: FishingSpotConfig | null = null;
+  private savedCamBeforeFishing: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private fishingPropGroup: THREE.Group | null = null;
+  private fishingBobber: THREE.Mesh | null = null;
+
+  startFishingTravel(spot: FishingSpotConfig, onArrived: () => void): void {
+    this.showInfoCard.set(false);
+    if (!this.savedCamBeforeFishing && this.camera && this.controls) {
+      this.savedCamBeforeFishing = {
+        pos: this.camera.position.clone(),
+        target: this.controls.target.clone()
+      };
+    }
+    this.fishingActiveSpot = spot;
+    this.fishingArriveCb = onArrived;
+    this.fishingWaypoints = [...spot.pathWaypoints];
+    const first = this.fishingWaypoints.shift();
+    if (first) {
+      this.walkTarget.set(first[0], this.getTerrainHeightFn(first[0], first[1]), first[1]);
+      this.isWalking = true;
+    } else {
+      this.teleportToFishingSpot(spot);
+      onArrived();
+    }
+  }
+
+  teleportToFishingSpot(spot: FishingSpotConfig): void {
+    this.fishingWaypoints = [];
+    this.fishingArriveCb = null;
+    this.fishingActiveSpot = spot;
+    this.isWalking = false;
+    this.walkPos.set(spot.standPos[0], spot.standPos[1], spot.standPos[2]);
+    this.walkTarget.copy(this.walkPos);
+    if (this.companionGroup) {
+      this.companionGroup.position.copy(this.walkPos);
+      this.companionGroup.rotation.y = spot.facingYaw;
+    }
+    this.playerAnimCtrl?.play('idle', 1);
+    if (this.camera && this.controls) {
+      if (!this.savedCamBeforeFishing) {
+        this.savedCamBeforeFishing = { pos: this.camera.position.clone(), target: this.controls.target.clone() };
+      }
+      this.camera.position.set(...spot.camPos);
+      this.controls.target.set(...spot.camTarget);
+      this.controls.update();
+    }
+  }
+
+  handleFishingAction(action: 'cast' | 'bite' | 'reel' | 'reset', spot: FishingSpotConfig): void {
+    if (!this.scene) return;
+    if (action === 'reset') {
+      if (this.fishingPropGroup) this.fishingPropGroup.visible = false;
+      this.playerAnimCtrl?.play('idle', 1);
+      return;
+    }
+    if (!this.fishingPropGroup) {
+      const g = new THREE.Group();
+      const rod = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.04, 1.8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 })
+      );
+      rod.rotation.x = 0.65;
+      rod.position.set(0.28, 0.95, 0.55);
+      const bobber = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.25 })
+      );
+      g.add(rod, bobber);
+      this.scene.add(g);
+      this.fishingPropGroup = g;
+      this.fishingBobber = bobber;
+    }
+    this.fishingPropGroup.visible = true;
+    this.fishingPropGroup.position.set(spot.standPos[0], spot.standPos[1], spot.standPos[2]);
+    this.fishingPropGroup.rotation.y = spot.facingYaw;
+    if (this.fishingBobber) {
+      const localWater = new THREE.Vector3(...spot.waterPos).sub(this.fishingPropGroup.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -spot.facingYaw);
+      this.fishingBobber.position.copy(localWater);
+      if (action === 'bite') this.fishingBobber.position.y -= 0.14;
+    }
+    if (action === 'cast') this.playerAnimCtrl?.play('wave', 1.35);
+    else if (action === 'reel') this.playerAnimCtrl?.play('thumbsUp', 1.2);
+  }
+
+  exitFishingView(): void {
+    this.fishingWaypoints = [];
+    this.fishingArriveCb = null;
+    this.fishingActiveSpot = null;
+    if (this.fishingPropGroup) this.fishingPropGroup.visible = false;
+    if (this.savedCamBeforeFishing && this.camera && this.controls) {
+      this.camera.position.copy(this.savedCamBeforeFishing.pos);
+      this.controls.target.copy(this.savedCamBeforeFishing.target);
+      this.controls.update();
+      this.savedCamBeforeFishing = null;
+    }
+  }
+
+  private lockedSpotFogGroups = new Map<string, THREE.Group>();
+  private unlockAnimState: {
+    spotId: string;
+    fogGroup: THREE.Group | null;
+    startPos: THREE.Vector3;
+    startTarget: THREE.Vector3;
+    endPos: THREE.Vector3;
+    endTarget: THREE.Vector3;
+    startMs: number;
+    durationMs: number;
+  } | null = null;
+
+  private syncLockedSpotFogs(): void {
+    if (!this.scene) return;
+    const lockedIds = new Set(this.lockedFishingSpots.map((s) => s.id));
+    for (const [id, grp] of Array.from(this.lockedSpotFogGroups.entries())) {
+      if (!lockedIds.has(id as FishingSpotConfig['id']) && this.unlockAnimState?.spotId !== id) {
+        this.disposeGroupObjects(grp);
+        this.lockedSpotFogGroups.delete(id);
+      }
+    }
+    const puffOffsets: Array<[number, number, number, number]> = [
+      [0, 1.4, 0, 2.3],
+      [-1.8, 1.1, 0.8, 1.75],
+      [1.7, 1.2, -0.7, 1.85],
+      [0.4, 2.1, 1.2, 1.55],
+      [-0.9, 1.8, -1.3, 1.65]
+    ];
+    for (const spot of this.lockedFishingSpots) {
+      if (this.lockedSpotFogGroups.has(spot.id)) continue;
+      const grp = new THREE.Group();
+      const cx = (spot.standPos[0] + spot.waterPos[0]) * 0.5;
+      const cz = (spot.standPos[2] + spot.waterPos[2]) * 0.5;
+      const cy = Math.max(spot.standPos[1], spot.waterPos[1]) + 0.5;
+      grp.position.set(cx, cy, cz);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        emissive: 0x94a3b8,
+        emissiveIntensity: 0.25,
+        roughness: 0.92,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false
+      });
+      for (const [ox, oy, oz, rad] of puffOffsets) {
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mat);
+        puff.position.set(ox, oy, oz);
+        puff.scale.set(1.25, 0.72, 1.15);
+        grp.add(puff);
+      }
+      this.scene.add(grp);
+      this.lockedSpotFogGroups.set(spot.id, grp);
+    }
+  }
+
+  playSpotUnlockAnimation(spot: FishingSpotConfig): void {
+    if (!this.camera || !this.controls) return;
+    const fogGroup = this.lockedSpotFogGroups.get(spot.id) ?? null;
+    this.unlockAnimState = {
+      spotId: spot.id,
+      fogGroup,
+      startPos: this.camera.position.clone(),
+      startTarget: this.controls.target.clone(),
+      endPos: new THREE.Vector3(spot.camPos[0] + 6, spot.camPos[1] + 7, spot.camPos[2] + 8),
+      endTarget: new THREE.Vector3(spot.standPos[0], spot.standPos[1] + 1.0, spot.standPos[2]),
+      startMs: performance.now(),
+      durationMs: 1800
+    };
+    this.triggerBurst();
+  }
+
+  private updateLockedSpotFogsAndUnlock(sec: number): void {
+    let idx = 0;
+    for (const [id, grp] of this.lockedSpotFogGroups.entries()) {
+      if (this.unlockAnimState?.spotId === id) continue;
+      grp.rotation.y = sec * 0.14 + idx;
+      grp.position.y += Math.sin(sec * 1.4 + idx) * 0.0025;
+      idx++;
+    }
+    const anim = this.unlockAnimState;
+    if (!anim || !this.camera || !this.controls) return;
+    const rawT = Math.min(1, (performance.now() - anim.startMs) / anim.durationMs);
+    const ease = rawT * rawT * (3 - 2 * rawT);
+    this.camera.position.lerpVectors(anim.startPos, anim.endPos, ease);
+    this.controls.target.lerpVectors(anim.startTarget, anim.endTarget, ease);
+    this.controls.update();
+    if (anim.fogGroup) {
+      const sc = 1 + ease * 0.95;
+      anim.fogGroup.scale.setScalar(sc);
+      anim.fogGroup.position.y += 0.025;
+      anim.fogGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+          obj.material.opacity = Math.max(0, 0.78 * (1 - ease));
+        }
+      });
+    }
+    if (rawT >= 1) {
+      if (anim.fogGroup) {
+        this.disposeGroupObjects(anim.fogGroup);
+        this.lockedSpotFogGroups.delete(anim.spotId);
+      }
+      this.unlockAnimState = null;
     }
   }
 
@@ -1016,6 +1232,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }, 300);
 
       if (this.reducedMotion) {
+        this.syncLockedSpotFogs();
         controls.addEventListener('change', () => {
           if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
@@ -1025,6 +1242,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         renderer.render(scene, camera);
         this.updateOverlays();
       } else {
+        this.syncLockedSpotFogs();
         this.startLoop();
         this.updateOverlays();
       }
@@ -4199,6 +4417,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const dt = this.lastSec > 0 ? Math.min(0.05, Math.max(0.001, sec - this.lastSec)) : 0.016;
     this.lastSec = sec;
     this.windUniform.value = sec;
+    this.updateLockedSpotFogsAndUnlock(sec);
     if (this.oceanUniforms) this.oceanUniforms['uTime'].value = sec;
     if (this.fountainSparkles && this.fountainSparkles.visible) {
       const spAttr = this.fountainSparkles.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -4338,11 +4557,24 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     if (this.isWalking) {
       const dist = this.walkPos.distanceTo(this.walkTarget);
-      if (dist < 0.08) {
+      if (dist < 0.18) {
         this.walkPos.copy(this.walkTarget);
-        this.isWalking = false;
-        this.compJump = 1;
-        this.playerAnimCtrl?.play('idle', 1);
+        if (this.fishingWaypoints.length > 0) {
+          const nextPt = this.fishingWaypoints.shift()!;
+          this.walkTarget.set(nextPt[0], this.getTerrainHeightFn(nextPt[0], nextPt[1]), nextPt[1]);
+        } else {
+          this.isWalking = false;
+          if (this.fishingActiveSpot && this.fishingArriveCb) {
+            const cb = this.fishingArriveCb;
+            const spot = this.fishingActiveSpot;
+            this.fishingArriveCb = null;
+            this.teleportToFishingSpot(spot);
+            cb();
+          } else {
+            this.compJump = 1;
+            this.playerAnimCtrl?.play('idle', 1);
+          }
+        }
         if (this.pendingGemIdx !== null) {
           const gIdx = this.pendingGemIdx;
           this.pendingGemIdx = null;
@@ -4517,6 +4749,34 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       shownMarkers++;
       el.style.display = 'flex';
+      el.style.left = `${sx}px`;
+      el.style.top = `${sy}px`;
+    }
+
+    // Project 3D locked fishing spot signboards above each spot's fog cloud
+    const lockEls = Array.from(stage.querySelectorAll<HTMLDivElement>('.spot-lock-sign'));
+    for (const el of lockEls) {
+      const sid = el.getAttribute('data-lock-spot') ?? '';
+      const spot = this.lockedFishingSpots.find((s) => s.id === sid);
+      if (!spot || this.inHouse() || this.photoMode) {
+        el.style.display = 'none';
+        continue;
+      }
+      const cx = (spot.standPos[0] + spot.waterPos[0]) * 0.5;
+      const cz = (spot.standPos[2] + spot.waterPos[2]) * 0.5;
+      const cy = Math.max(spot.standPos[1], spot.waterPos[1]) + 3.4;
+      const v = new THREE.Vector3(cx, cy, cz).project(this.camera);
+      if (v.z > 1) {
+        el.style.display = 'none';
+        continue;
+      }
+      const sx = Math.round((v.x * 0.5 + 0.5) * w);
+      const sy = Math.round((-v.y * 0.5 + 0.5) * h);
+      if (sx < 40 || sx > w - 40 || sy < 72 || sy > h - 90) {
+        el.style.display = 'none';
+        continue;
+      }
+      el.style.display = 'block';
       el.style.left = `${sx}px`;
       el.style.top = `${sy}px`;
     }

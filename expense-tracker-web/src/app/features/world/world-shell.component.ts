@@ -4,6 +4,14 @@ import { RouterLink } from '@angular/router';
 import { LucideAngularModule } from 'lucide-angular';
 import { WorldStateService } from './services/world-state.service';
 import { WorldSfxService } from './services/world-sfx.service';
+import { WorldClockService } from './services/world-clock.service';
+import { WeatherService } from './services/weather.service';
+import { FishingService } from './fishing/fishing.service';
+import { FishingUiComponent } from './fishing/fishing-ui.component';
+import { FishingShopComponent } from './fishing/fishing-shop.component';
+import { AnglerRankModalComponent } from './fishing/angler-rank-modal.component';
+import { EventCalendarService } from './events/event-calendar.service';
+import { EventUiComponent } from './events/event-ui.component';
 import { WorldIslandComponent } from './components/world-island.component';
 import { WorldQuestsComponent } from './components/world-quests.component';
 import { WorldCollectionsComponent } from './components/world-collections.component';
@@ -25,7 +33,11 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     WorldCollectionsComponent,
     WorldAchievementsComponent,
     WorldCompanionComponent,
-    WorldEventsComponent
+    WorldEventsComponent,
+    FishingUiComponent,
+    FishingShopComponent,
+    AnglerRankModalComponent,
+    EventUiComponent
   ],
   template: `
     <div class="world-viewport" [class.embedded]="embedded">
@@ -37,8 +49,9 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           [selectedCode]="world.selectedRegionCode()"
           [selectedRegion]="world.selectedRegion()"
           [companion]="s.companion"
-          [timeOfDay]="world.timeOfDay()"
-          [weather]="world.weather()"
+          [timeOfDay]="clock.visualTimeOfDay()"
+          [weather]="weatherSvc.sceneWeather()"
+          [lockedFishingSpots]="fishing.anglerRank.lockedActiveSpots()"
           [quality]="world.quality()"
           [photoMode]="world.photoMode()"
           [embedded]="embedded"
@@ -104,6 +117,10 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
 
         <div class="hud-top-actions">
+          <button type="button" (click)="fishing.anglerRank.openModal()" aria-label="เปิดหน้า Angler Rank" class="hud-btn">
+            <span>🏅</span>
+            <span class="hud-btn-text">Rank {{ fishing.anglerRank.rank() }}</span>
+          </button>
           <button
             type="button"
             (click)="sfx.toggleMute()"
@@ -112,11 +129,11 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
             [class.active]="!sfx.muted()">
             <span>{{ sfx.muted() ? '🔇' : '🔊' }}</span>
           </button>
-          <button type="button" (click)="sfx.playTap(); world.cycleTimeOfDay()" [attr.aria-label]="'สลับเวลาฉาก: ' + timeLabel()" class="hud-btn">
+          <button type="button" (click)="sfx.playTap(); clock.cycleVisualPreview()" [attr.aria-label]="'โหมดดูภาพเวลาฉาก: ' + timeLabel()" class="hud-btn">
             <span>{{ timeIcon() }}</span>
             <span class="hud-btn-text">{{ timeLabel() }}</span>
           </button>
-          <button type="button" (click)="sfx.playTap(); world.cycleWeather()" [attr.aria-label]="'สลับสภาพอากาศ: ' + weatherLabel()" class="hud-btn">
+          <button type="button" (click)="sfx.playTap(); weatherSvc.cycleVisualWeather()" [attr.aria-label]="'สลับสภาพอากาศ: ' + weatherLabel()" class="hud-btn">
             <span>{{ weatherIcon() }}</span>
             <span class="hud-btn-text">{{ weatherLabel() }}</span>
           </button>
@@ -178,6 +195,17 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       <!-- FLOATING GAME DOCK -->
       @if (!world.photoMode()) {
       <nav class="world-dock" [class.embedded]="embedded" aria-label="เมนูด็อกเกม Spendly World">
+        <button
+          type="button"
+          (click)="openFishing()"
+          class="dock-btn"
+          [class.active]="fishing.phase() !== 'closed'">
+          <span class="dock-emoji">🎣</span>
+          <span class="dock-label">ตกปลา</span>
+          @if (fishing.totalBaits() > 0) {
+            <span class="dock-badge">{{ fishing.totalBaits() }}</span>
+          }
+        </button>
         @for (item of dockItems; track item.key) {
           <button
             type="button"
@@ -232,6 +260,11 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
           </div>
         }
       }
+      <!-- FISHING MINIGAME & SPOT SELECTOR OVERLAY -->
+      <app-fishing-ui [playerLevel]="world.state()?.profile?.level ?? 1" />
+      <app-fishing-shop />
+      <app-angler-rank-modal />
+      <app-event-ui />
     </div>
   `,
   styles: [`
@@ -297,6 +330,10 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   @Output() exitWorld = new EventEmitter<void>();
   readonly world = inject(WorldStateService);
   readonly sfx = inject(WorldSfxService);
+  readonly clock = inject(WorldClockService);
+  readonly weatherSvc = inject(WeatherService);
+  readonly fishing = inject(FishingService);
+  readonly eventCal = inject(EventCalendarService);
   dailyGemsCount = 0;
 
   readonly dockItems: { key: DockModalKey; label: string; emoji: string; title: string }[] = [
@@ -318,7 +355,34 @@ export class WorldShellComponent implements OnInit, OnDestroy {
       const raw = localStorage.getItem(key);
       this.dailyGemsCount = raw ? (JSON.parse(raw) as number[]).length : 0;
     } catch {}
-    void this.world.load();
+    void this.world.load().then(() => {
+      const s = this.world.state();
+      if (s) {
+        this.fishing.initForUser(s.profile.userId, s.signals, s.profile.currentStreak);
+        this.eventCal.initForUser(s.profile.userId);
+      }
+    });
+    this.fishing.onTravelRequest = (spot) => {
+      this.islandRef?.startFishingTravel(spot, () => this.fishing.onArrivedAtSpot(spot.id));
+    };
+    this.fishing.onSkipTravelRequest = (spot) => {
+      this.islandRef?.teleportToFishingSpot(spot);
+    };
+    this.fishing.onFishingAction = (action, spot) => {
+      this.islandRef?.handleFishingAction(action, spot);
+    };
+    this.fishing.onExitFishing = () => {
+      this.islandRef?.exitFishingView();
+    };
+    this.fishing.anglerRank.onSpotUnlocked = (spot) => {
+      this.islandRef?.playSpotUnlockAnimation(spot);
+    };
+  }
+
+  openFishing(): void {
+    this.world.activeModal.set(null);
+    this.world.showMiniMap.set(false);
+    this.fishing.openSpotSelector();
   }
 
   ngOnDestroy(): void {
@@ -350,7 +414,7 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   }
 
   timeIcon(): string {
-    switch (this.world.timeOfDay()) {
+    switch (this.clock.visualTimeOfDay()) {
       case 'sunset': return '🌅';
       case 'night': return '🌙';
       default: return '☀️';
@@ -358,7 +422,7 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   }
 
   timeLabel(): string {
-    switch (this.world.timeOfDay()) {
+    switch (this.clock.visualTimeOfDay()) {
       case 'sunset': return 'ยามเย็น';
       case 'night': return 'กลางคืน';
       default: return 'กลางวัน';
@@ -366,7 +430,7 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   }
 
   weatherIcon(): string {
-    switch (this.world.weather()) {
+    switch (this.weatherSvc.sceneWeather()) {
       case 'rain': return '🌧️';
       case 'wind': return '🍃';
       case 'snow': return '❄️';
@@ -375,11 +439,11 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   }
 
   weatherLabel(): string {
-    switch (this.world.weather()) {
-      case 'rain': return 'ฝนปรอย';
-      case 'wind': return 'ลมโชย';
+    switch (this.weatherSvc.sceneWeather()) {
+      case 'rain': return 'ฝนตก';
+      case 'wind': return 'เมฆครึ้ม';
       case 'snow': return 'หิมะตก';
-      default: return 'แจ่มใส';
+      default: return 'ฟ้าใส';
     }
   }
 

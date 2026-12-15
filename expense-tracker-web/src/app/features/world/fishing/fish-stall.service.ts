@@ -87,7 +87,7 @@ function emptyPnl(dateIso: string): StallDailyPnl {
 function defaultStallState(): PersistedStallState {
   const today = new Date().toISOString().slice(0, 10);
   return {
-    unlocked: false,
+    unlocked: true,
     maxSlots: 8,
     isOpen: false,
     hasIceToday: false,
@@ -138,12 +138,13 @@ export class FishStallService {
     const h = this.effectiveHour();
     const cfg = FISH_STALL_CONFIG;
     if (h >= cfg.peakStartHour && h < cfg.peakEndHour) {
-      return { canOpen: true, labelTh: 'ช่วงเย็นยอดนิยม (17–21 น. • ลูกค้า ×1.5)', customerMult: cfg.peakCustomerMult };
+      return { canOpen: true, labelTh: 'ช่วงเย็นตลาดนัด (17:00–21:00 น. • ลูกค้า ×1.5)', customerMult: cfg.peakCustomerMult };
     }
-    if (h >= cfg.dayStartHour && h < cfg.dayEndHour) {
-      return { canOpen: true, labelTh: 'ช่วงกลางวัน (08–17 น. • ลูกค้า ×0.4)', customerMult: cfg.dayCustomerMult };
-    }
-    return { canOpen: false, labelTh: 'นอกเวลาเปิดแผง (เปิดได้ 08:00–21:00 น.)', customerMult: 0 };
+    return {
+      canOpen: false,
+      labelTh: 'เปิดแผงได้เฉพาะช่วงเย็น 17:00–21:00 น. ตามเวลาในเกม (จัดปลาลงตู้โชว์รอไว้ได้เลย)',
+      customerMult: 0
+    };
   });
 
   readonly weatherCustomerMult = computed<number>(() =>
@@ -197,6 +198,7 @@ export class FishStallService {
         this.state.set({
           ...def,
           ...p,
+          unlocked: true,
           displayItems: Array.isArray(p.displayItems) ? p.displayItems : [],
           orders: Array.isArray(p.orders) ? p.orders : [],
           dailyPnl: p.dailyPnl ?? def.dailyPnl

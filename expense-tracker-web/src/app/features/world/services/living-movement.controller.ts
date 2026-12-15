@@ -298,7 +298,10 @@ export class LivingMovementSystem {
 
         const nx = a.x + Math.sin(a.heading) * a.speed * dt;
         const nz = a.z + Math.cos(a.heading) * a.speed * dt;
-        if (!this.isBlocked(nx, nz, a.bounds)) {
+        const nextBlocked = this.isBlocked(nx, nz, a.bounds);
+        const curBlocked = this.isBlocked(a.x, a.z, a.bounds);
+        if (!nextBlocked || curBlocked) {
+          // If somehow spawned inside an exclusion zone, allow escaping outward rather than walking in place forever!
           a.x = nx;
           a.z = nz;
         } else {

@@ -126,11 +126,11 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         <div class="hud-top-actions">
           <button type="button" (click)="fishing.openBag()" aria-label="เปิดกระเป๋าปลาและตลาดขายปลา" class="hud-btn">
             <span>🎒</span>
-            <span class="hud-btn-text">ขายปลา ({{ fishInv.items().length }})</span>
+            <span class="hud-btn-text">กระเป๋าปลา ({{ fishInv.items().length }})</span>
           </button>
-          <button type="button" (click)="fishStall.openModal()" aria-label="เปิดแผงขายปลาท่าเรือ" class="hud-btn">
+          <button type="button" (click)="fishStall.openModal()" aria-label="เปิดร้านขายปลาในหมู่บ้าน" class="hud-btn">
             <span>🏪</span>
-            <span class="hud-btn-text">แผงปลา</span>
+            <span class="hud-btn-text">ร้านปลาของฉัน</span>
           </button>
           <button type="button" (click)="fishing.anglerRank.openModal()" aria-label="เปิดหน้า Angler Rank" class="hud-btn">
             <span>🏅</span>

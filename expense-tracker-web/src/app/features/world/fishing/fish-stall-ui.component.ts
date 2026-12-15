@@ -32,7 +32,7 @@ import { FISH_STALL_CONFIG } from './fishing.config';
         <div class="st-modal" (click)="$event.stopPropagation()">
           <header class="st-head">
             <div>
-              <h3>🏪 แผงขายปลาท่าเรือ (★ {{ stall.reputationStars() }}/5)</h3>
+              <h3>🏪 ร้านขายปลาของฉัน • หมู่บ้านมรกต (★ {{ stall.reputationStars() }}/5)</h3>
               <p class="st-sub">
                 🕒 {{ stall.effectiveHour() }}:00 น. • {{ slotInfo.labelTh }}
                 @if (stall.weatherCustomerMult() < 1) {

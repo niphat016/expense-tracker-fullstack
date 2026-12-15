@@ -24,6 +24,14 @@ export class WorldClockService {
     return new Date(this.tickMs()).getHours();
   });
 
+  /** Continuous fractional hour (0.0 - 23.99) for smooth real-time East->West sun/moon arc */
+  readonly fractionalHour = computed<number>(() => {
+    const ov = this.devHourOverride();
+    if (ov !== null) return ((ov % 24) + 24) % 24;
+    const d = new Date(this.tickMs());
+    return d.getHours() + d.getMinutes() / 60;
+  });
+
   readonly formattedTime = computed<string>(() => {
     const ov = this.devHourOverride();
     if (ov !== null) return `${String(ov).padStart(2, '0')}:00 (Dev)`;

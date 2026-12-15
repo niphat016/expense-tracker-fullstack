@@ -29,11 +29,13 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { WorldCollectible, WorldCompanion, WorldQuest, WorldRegion } from '../models/world.models';
 import { WorldSfxService } from '../services/world-sfx.service';
+import { WorldClockService } from '../services/world-clock.service';
 import { CharacterAnimController, GlbLoaderService } from '../services/glb-loader.service';
 import { WORLD_SCALE as WORLD_HEIGHTS } from '../config/world-scale.config';
 import { ExclusionCircle, LivingMovementSystem } from '../services/living-movement.controller';
 import { FishingSpotConfig } from '../fishing/fishing.config';
 import { FishingService } from '../fishing/fishing.service';
+import { FishStallService } from '../fishing/fish-stall.service';
 import { FishingSceneService, isPointInFishingExclusionZone } from '../fishing/fishing-scene.service';
 
 interface Zone3D {
@@ -278,8 +280,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly ngZone = inject(NgZone);
   private readonly injector = inject(Injector);
   private readonly sfx = inject(WorldSfxService);
+  private readonly clockSvc = inject(WorldClockService);
   private readonly glbLoader = inject(GlbLoaderService);
   private readonly fishingSvc = inject(FishingService);
+  private readonly fishStallSvc = inject(FishStallService);
   private readonly fishingScene = inject(FishingSceneService);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
@@ -832,8 +836,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   focusHarborStall(): void {
     if (!this.camera || !this.controls) return;
-    this.camera.position.set(-3.2, 4.2, 51.2);
-    this.controls.target.set(-7.6, 1.0, 44.8);
+    this.camera.position.set(-0.5, 4.8, 13.8);
+    this.controls.target.set(-4.8, 1.0, 7.8);
     this.controls.update();
   }
 
@@ -1038,6 +1042,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (obj.userData['roomAction']) {
         const action = String(obj.userData['roomAction']);
         this.ngZone.run(() => this.handleRoomAction(action));
+        return;
+      }
+      if (obj.userData['openFishStall']) {
+        this.ngZone.run(() => this.fishStallSvc.openModal());
         return;
       }
       if (obj.userData['collectibleCode']) {
@@ -3288,16 +3296,48 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
 
-    // 6a-stall. Harbor Fish Stall (uses existing market.glb, crate.glb, barrel.glb — NO procedural geometry!)
+    // 6a-stall. Player's Own Fish Stall right in Emerald Village Town Plaza!
+    // Uses existing market.glb, crate.glb, barrel.glb + clickable floating sign
     const fishStallGrp = new THREE.Group();
-    fishStallGrp.position.set(-7.8, 0.35, 44.5);
-    fishStallGrp.rotation.y = 0.42;
-    fishStallGrp.userData['regionCode'] = 'adventure-harbor';
+    fishStallGrp.name = 'villageFishStall';
+    fishStallGrp.position.set(-4.8, 0.35, 7.8);
+    fishStallGrp.rotation.y = -0.55;
+    fishStallGrp.userData['openFishStall'] = true;
     this.attachGlbToGroup(fishStallGrp, `${kay}/market.glb`, () => new THREE.Group(), { targetHeight: 2.8, position: [0, 0, 0] });
     this.attachGlbToGroup(fishStallGrp, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-1.45, 0, 0.6], castShadow: false });
     this.attachGlbToGroup(fishStallGrp, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [1.45, 0, 0.4], castShadow: false });
-    this.attachGlbToGroup(fishStallGrp, '/assets/world/models/characters/mage.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.villager, position: [0.2, 0, 2.1], rotationY: Math.PI });
+
+    // Floating readable sign sprite above the player's village fish shop
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 320;
+    signCanvas.height = 84;
+    const sCtx = signCanvas.getContext('2d');
+    if (sCtx) {
+      sCtx.fillStyle = 'rgba(11, 25, 41, 0.88)';
+      sCtx.beginPath();
+      sCtx.roundRect(6, 10, 308, 64, 22);
+      sCtx.fill();
+      sCtx.lineWidth = 4;
+      sCtx.strokeStyle = '#34D399';
+      sCtx.stroke();
+      sCtx.fillStyle = '#FEF08A';
+      sCtx.font = 'bold 30px sans-serif';
+      sCtx.textAlign = 'center';
+      sCtx.textBaseline = 'middle';
+      sCtx.fillText('🏪 ร้านปลาของฉัน', 160, 44);
+    }
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    this.textures.push(signTex);
+    const signSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
+    signSpr.name = 'villageFishStallSign';
+    signSpr.position.set(0, 3.65, 0);
+    signSpr.scale.set(3.2, 0.84, 1);
+    signSpr.userData['openFishStall'] = true;
+    fishStallGrp.add(signSpr);
+
     group.add(fishStallGrp);
+    this.interactiveMeshes.push(fishStallGrp);
 
     // 6b. East Golden Farmstead (Farmhouse height 3.0 with >=3.0u open front yard before North fence z=16.2, Watermill, Haystack 1.0, Crates 0.6, Barrels 0.7)
     const farm = new THREE.Group();
@@ -4182,6 +4222,23 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       })
       .catch((err) => console.warn('[World] Failed to load companion fox.glb:', err));
 
+    const VILLAGER_HIDDEN_WEAPON_NODES = new Set([
+      'Knife_Offhand',
+      'Knife',
+      '1H_Crossbow',
+      '2H_Crossbow',
+      'Throwable',
+      'Spellbook',
+      'Spellbook_open',
+      '1H_Wand',
+      '2H_Staff'
+    ]);
+    const villagerHomes: Array<[number, number]> = [
+      [-7.6, 5.2],
+      [-12.6, 5.8],
+      [-7.4, 1.4]
+    ];
+
     const villagerTasks = this.villagerPatrols.map((vp, idx) =>
       this.glbLoader
         .loadAnimatedGlbModel(vp.url, WORLD_HEIGHTS.villager)
@@ -4193,6 +4250,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
             walk: 'Walking_A'
           });
           res.scene.traverse((o) => {
+            if (VILLAGER_HIDDEN_WEAPON_NODES.has(o.name)) {
+              o.visible = false;
+            }
             if (o instanceof THREE.Mesh) {
               o.castShadow = false;
               o.receiveShadow = false;
@@ -4204,16 +4264,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
           res.scene.visible = useNew;
           vp.fallback.visible = !useNew;
           vp.group.add(res.scene);
-          // Route villagers through the shared steering LivingMovementSystem (smooth accel/decel, damped turns, 2-8s pauses)
+          const [hx, hz] = villagerHomes[idx] ?? [-7.6, 5.2];
+          // Route villagers through the shared steering LivingMovementSystem (each with a clear unblocked home outside the well!)
           this.livingMovement.addAgent({
             group: vp.group,
             model: res.scene,
             mode: 'ground',
             anim: ctrl,
-            homeX: -9.8,
-            homeZ: 3.8,
-            roamRadius: 4.0,
-            bounds: { minX: -14.2, maxX: -5.2, minZ: -0.2, maxZ: 8.2 },
+            homeX: hx,
+            homeZ: hz,
+            roamRadius: 4.5,
+            bounds: { minX: -14.5, maxX: -5.4, minZ: -0.2, maxZ: 8.6 },
             maxSpeed: vp.speed,
             refWalkSpeed: 0.9,
             phase: idx * 2.1 + 0.5
@@ -4390,6 +4451,36 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.celestialBody) this.celestialBody.position.set(-28, 32, -45);
       for (const bf of this.butterflies) bf.visible = true;
       if (this.skyFog) this.skyFog.color.setHex(0x7dd3fc);
+    }
+    this.updateRealSunArc();
+  }
+
+  /** Positions the 3D sun/moon and directional sunlight along the real East->Noon->West arc */
+  private updateRealSunArc(): void {
+    if (!this.sunLight || !this.celestialBody) return;
+    if (this.clockSvc.visualPreviewTimeOfDay() !== null) return;
+    const h = this.clockSvc.fractionalHour();
+    const isDayArc = h >= 5.5 && h <= 18.5;
+    if (isDayArc) {
+      // 05:30 = East (+X, low), 12:00 = high overhead, 18:30 = West (-X, low)
+      const t = (h - 5.5) / 13.0; // 0..1
+      const angle = t * Math.PI;
+      const sx = Math.cos(angle) * 68;
+      const sy = Math.max(14, Math.sin(angle) * 82);
+      const sz = -46;
+      this.celestialBody.position.set(sx, sy, sz);
+      if (this.sunHalo) this.sunHalo.position.copy(this.celestialBody.position);
+      this.sunLight.position.set(sx * 0.42, Math.max(16, sy * 0.48), -18);
+    } else {
+      // Night moonlight arc (18:30 -> 05:30)
+      const nightH = h > 18.5 ? h - 18.5 : h + 5.5;
+      const t = Math.max(0, Math.min(1, nightH / 11.0));
+      const angle = t * Math.PI;
+      const mx = Math.cos(angle) * 60;
+      const my = Math.max(22, Math.sin(angle) * 72);
+      this.celestialBody.position.set(mx, my, -46);
+      if (this.sunHalo) this.sunHalo.position.copy(this.celestialBody.position);
+      this.sunLight.position.set(mx * 0.35, Math.max(18, my * 0.42), -16);
     }
   }
 

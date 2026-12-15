@@ -1286,8 +1286,8 @@ export function computeFreshnessMultiplier(freshnessPct: number): number {
 }
 
 export const FISH_STALL_CONFIG = {
-  requiredRank: 3 as AnglerRank,
-  unlockPrice: 500,
+  requiredRank: 1 as AnglerRank,
+  unlockPrice: 0,
   slotUpgrades: [
     { slots: 8, price: 0, labelTh: 'ตู้โชว์ 8 ช่อง (เริ่มต้น)' },
     { slots: 12, price: 650, labelTh: 'ตู้โชว์ 12 ช่อง' },
@@ -1302,13 +1302,13 @@ export const FISH_STALL_CONFIG = {
   peakCustomerMult: 1.5,
   dayStartHour: 8,
   dayEndHour: 17,
-  dayCustomerMult: 0.4,
+  dayCustomerMult: 0.85,
   rainCustomerMult: 0.6,
   /** Base customer arrival interval (20-40s) */
-  baseCustomerMinSec: 20,
-  baseCustomerMaxSec: 40,
+  baseCustomerMinSec: 18,
+  baseCustomerMaxSec: 34,
   /** Daily operating costs (coins/day) */
-  dailyRentCoins: 30,
+  dailyRentCoins: 0,
   dailyIceCoins: 15,
   /** Display case freshness decay (%/hr) */
   decayWithIcePerHour: 2.7,
@@ -1318,8 +1318,8 @@ export const FISH_STALL_CONFIG = {
   /** Customer willingness-to-pay ratio range relative to today's market price */
   wtpMinMult: 0.85,
   wtpMaxMult: 1.75,
-  /** Harbor 3D placement (clear of pier [-2.5, 50.8] and dirt path) */
-  worldPos: [-7.8, 0.45, 44.5] as [number, number, number],
-  worldRotY: 0.42
+  /** Emerald Village Town Plaza placement (front-right of village along main road to lake) */
+  worldPos: [-4.8, 0.35, 7.8] as [number, number, number],
+  worldRotY: -0.55
 };
 

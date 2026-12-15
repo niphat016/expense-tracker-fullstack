@@ -74,6 +74,11 @@ export interface FishSpeciesConfig {
   spots: ActiveFishingSpotId[];
   timeBands: WorldTimeBand[];
   hourWindow?: [number, number];
+  /** Optional evening alternative window for late-night legendaries (with reduced chance e.g. 0.5x) */
+  altHourWindow?: [number, number];
+  altWindowMult?: number;
+  /** Optional per-species base probability override for balanced legendary pacing */
+  legendaryBaseProb?: number;
   requiredWeather?: WorldWeatherKind;
   weatherMult: Record<WorldWeatherKind, number>;
   rarity: FishRarity;
@@ -307,10 +312,25 @@ export const KNOWLEDGE_LEVEL_META: Record<KnowledgeLevel, { labelTh: string; col
 export const PITY_THRESHOLD = 40;
 export const PITY_STEP_PROBABILITY = 0.005;
 export const LEGENDARY_BASE_PROBABILITY = 0.01;
+/** Golden bait boosts legendary catch chance (3.0x); mandatory ONLY for crystal-goldfish */
+export const GOLDEN_BAIT_LEGENDARY_MULT = 3.0;
 export const TROPHY_CHANCE_NORMAL = 0.02;
 export const TROPHY_CHANCE_LEGENDARY = 0.05;
 export const TROPHY_SIZE_MULTIPLIER = 1.5;
 export const TROPHY_PRICE_MULTIPLIER = 2.0;
+
+/** Anti-farming rules for real financial bait rewards */
+export const BAIT_ANTI_FARM_CONFIG = {
+  minExpenseAmountThb: 20,
+  maxMixedClaimsPerDay: 3,
+  mixedBaitsPerValidExpense: 3,
+  minDistinctCategoriesForSpecialty: 2,
+  goldenStreakDays: 7,
+  goldenRollingWindowDays: 7,
+  goldenRollingMinActiveDays: 5,
+  streakFreezesPerWeek: 1,
+  maxLegendaryAlertsPerDay: 2
+};
 
 export const TIME_BAND_LABELS: Record<WorldTimeBand, string> = {
   dawn: 'รุ่งเช้า (05–08)',
@@ -902,14 +922,15 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
   },
 
   // =========================================================================
-  // 6 LEGENDARY FISH (Strict Spot + Short Hour Window + Weather + Bait + Rod)
+  // 6 LEGENDARY FISH (All windows >= 3h; 5 of 6 playable during 06:00-23:00!)
   // =========================================================================
   {
     id: 'crystal-goldfish',
     nameTh: 'ปลาทองคริสตัล',
     spots: ['lake'],
-    timeBands: ['dawn'],
-    hourWindow: [5, 7],
+    timeBands: ['dawn', 'day'],
+    hourWindow: [6, 9],
+    legendaryBaseProb: 0.085,
     requiredWeather: 'clear',
     weatherMult: { clear: 1.0, cloudy: 0, rain: 0 },
     rarity: 'legendary',
@@ -922,15 +943,18 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     tintHex: '#FBBF24',
     modelScale: 1.62,
     loreTh: 'เห็นเงาทองในทะเลสาบตั้งแต่ R1 แต่ต้องใช้เบ็ด T2+ และเหยื่อทองคำจึงจะดึงขึ้นได้',
-    vagueHintTh: 'ออกช่วงเช้าตรู่ในวันที่ฟ้าโปร่งใส',
-    legendaryHintTh: 'แสงแรก 05:00–07:00 น. ที่ทะเลสาบคริสตัล ฟ้าใส ใช้เหยื่อทองคำ + เบ็ด T2 ขึ้นไป'
+    vagueHintTh: 'ออกช่วงเช้า 06:00–09:00 น. ในวันที่ฟ้าโปร่งใส',
+    legendaryHintTh: 'ช่วง 06:00–09:00 น. ที่ทะเลสาบคริสตัล ฟ้าใส ใช้เหยื่อทองคำ + เบ็ด T2 ขึ้นไป'
   },
   {
     id: 'dragon-eel',
     nameTh: 'ปลาไหลมังกร',
     spots: ['river'],
-    timeBands: ['night'],
-    hourWindow: [20, 22],
+    timeBands: ['dusk', 'night'],
+    hourWindow: [20, 23],
+    altHourWindow: [17, 20],
+    altWindowMult: 0.5,
+    legendaryBaseProb: 0.012,
     requiredWeather: 'rain',
     weatherMult: { clear: 0, cloudy: 0, rain: 1.0 },
     rarity: 'legendary',
@@ -942,16 +966,19 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-a.glb',
     tintHex: '#F59E0B',
     modelScale: 1.7,
-    loreTh: 'ปลาไหลยักษ์เกล็ดทองคำที่เลื้อยออกมาล่าเหยื่อในคุ้งน้ำยามค่ำฝนตก',
-    vagueHintTh: 'ออกช่วงหัวค่ำในคืนที่สายฝนโปรยปราย',
-    legendaryHintTh: 'ช่วง 20:00–22:00 น. ที่คุ้งน้ำสะพานมรกต ขณะฝนตก ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T2+)'
+    loreTh: 'ปลาไหลยักษ์เกล็ดทองคำที่เลื้อยออกมาล่าเหยื่อในคุ้งน้ำยามค่ำฝนตก (พบได้บ้างช่วงเย็นแต่หายากกว่า)',
+    vagueHintTh: 'ออกช่วงค่ำ 20:00–23:00 น. (หรือช่วงเย็นโอกาสลดครึ่งหนึ่ง) ขณะฝนตก',
+    legendaryHintTh: 'ช่วง 20:00–23:00 น. (ทางเลือก 17:00–20:00 โอกาส ×0.5) ที่แม่น้ำ ขณะฝนตก ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T2+)'
   },
   {
     id: 'moonlight-fish',
     nameTh: 'ปลาแสงจันทร์',
     spots: ['waterfall'],
-    timeBands: ['night'],
-    hourWindow: [23, 1],
+    timeBands: ['dusk', 'night'],
+    hourWindow: [22, 1],
+    altHourWindow: [18, 21],
+    altWindowMult: 0.5,
+    legendaryBaseProb: 0.012,
     requiredWeather: 'clear',
     weatherMult: { clear: 1.0, cloudy: 0, rain: 0 },
     rarity: 'legendary',
@@ -963,16 +990,17 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-b.glb',
     tintHex: '#E0E7FF',
     modelScale: 1.65,
-    loreTh: 'ปลาครีบเงินเรืองแสงใต้เงาจันทร์เที่ยงคืน ณ แอ่งน้ำตกยอดเขา',
-    vagueHintTh: 'ออกช่วงเที่ยงคืนในคืนฟ้าใสไร้เมฆ',
-    legendaryHintTh: 'ช่วง 23:00–01:00 น. ที่น้ำตกยอดเขา ในคืนฟ้าใส ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T2+)'
+    loreTh: 'ปลาครีบเงินเรืองแสงใต้เงาจันทร์ ณ แอ่งน้ำตกยอดเขา (มีโอกาสโผล่ช่วงหัวค่ำในอัตราครึ่งหนึ่ง)',
+    vagueHintTh: 'ออกช่วงดึก 22:00–01:00 น. (หรือหัวค่ำโอกาสลดครึ่งหนึ่ง) ในคืนฟ้าใส',
+    legendaryHintTh: 'ช่วง 22:00–01:00 น. (ทางเลือก 18:00–21:00 โอกาส ×0.5) ที่น้ำตก คืนฟ้าใส ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T2+)'
   },
   {
     id: 'tiger-shark',
     nameTh: 'ปลาฉลามเสือ',
     spots: ['harbor'],
-    timeBands: ['dusk'],
-    hourWindow: [17, 19],
+    timeBands: ['day', 'dusk'],
+    hourWindow: [16, 19],
+    legendaryBaseProb: 0.012,
     requiredWeather: 'cloudy',
     weatherMult: { clear: 0, cloudy: 1.0, rain: 0 },
     rarity: 'legendary',
@@ -984,16 +1012,17 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-a.glb',
     tintHex: '#F97316',
     modelScale: 1.82,
-    loreTh: 'นักล่าลายพาดกลอนแห่งท้องทะเลที่ว่ายเข้ามาล่าเหยื่อใกล้ท่าเรือยามฟ้าครึ้มก่อนพลบค่ำ',
-    vagueHintTh: 'มักโผล่แถวท่าเรือช่วงเย็นในวันเมฆครึ้ม',
-    legendaryHintTh: 'ช่วง 17:00–19:00 น. ที่ท่าเรือผจญภัย วันเมฆครึ้ม ใช้กุ้งสด เหยื่อปลอม หรือเหยื่อทองคำ (เบ็ด T3+)'
+    loreTh: 'นักล่าลายพาดกลอนแห่งท้องทะเลที่ว่ายเข้ามาล่าเหยื่อใกล้ท่าเรือยามฟ้าครึ้มช่วงบ่ายแก่ถึงเย็น',
+    vagueHintTh: 'มักโผล่แถวท่าเรือช่วงเย็น 16:00–19:00 น. ในวันเมฆครึ้ม',
+    legendaryHintTh: 'ช่วง 16:00–19:00 น. ที่ท่าเรือผจญภัย วันเมฆครึ้ม ใช้กุ้งสด เหยื่อปลอม หรือเหยื่อทองคำ (เบ็ด T3+)'
   },
   {
     id: 'giant-squid',
     nameTh: 'หมึกยักษ์',
     spots: ['deepsea'],
     timeBands: ['night'],
-    hourWindow: [22, 1],
+    hourWindow: [20, 23],
+    legendaryBaseProb: 0.01,
     requiredWeather: 'rain',
     weatherMult: { clear: 0, cloudy: 0, rain: 1.0 },
     rarity: 'legendary',
@@ -1005,30 +1034,31 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-b.glb',
     tintHex: '#FB7185',
     modelScale: 1.85,
-    loreTh: 'อสูรแห่งท้องทะเลลึกที่โผล่ขึ้นสู่ผิวน้ำเฉพาะพายุฝนกลางดึก',
-    vagueHintTh: 'ปรากฏตัวในทะเลลึกยามดึกที่มีพายุฝน',
-    legendaryHintTh: 'ช่วง 22:00–01:00 น. ที่ทะเลลึกปลายแหลม ขณะฝนตก ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T3+)'
+    loreTh: 'อสูรแห่งท้องทะเลลึกที่โผล่ขึ้นสู่ผิวน้ำเฉพาะพายุฝนช่วงค่ำ',
+    vagueHintTh: 'ปรากฏตัวในทะเลลึกช่วงค่ำ 20:00–23:00 น. ที่มีฝนตก',
+    legendaryHintTh: 'ช่วง 20:00–23:00 น. ที่ทะเลลึกปลายแหลม ขณะฝนตก ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T3+)'
   },
   {
     id: 'coelacanth',
     nameTh: 'ปลาซีลาแคนท์',
     spots: ['deepsea'],
-    timeBands: ['night'],
-    hourWindow: [3, 5],
+    timeBands: ['night', 'dawn'],
+    hourWindow: [3, 6],
+    legendaryBaseProb: 0.015,
     requiredWeather: 'rain',
     weatherMult: { clear: 0, cloudy: 0, rain: 1.0 },
     rarity: 'legendary',
     minSizeCm: 145,
     maxSizeCm: 230,
     basePrice: 820,
-    allowedBaits: ['golden'],
+    allowedBaits: ['lantern', 'golden'],
     minRodTier: 3,
     modelFile: 'fish-b.glb',
     tintHex: '#38BDF8',
     modelScale: 1.78,
     loreTh: 'ฟอสซิลมีชีวิตจากยุคล้านปี ปรากฏตัวเฉพาะก่อนรุ่งสางท่ามกลางสายฝนแห่งทะเลลึก',
-    vagueHintTh: 'ซ่อนตัวในทะเลลึก จะโผล่ก่อนรุ่งสางตอนฝนตกเท่านั้น',
-    legendaryHintTh: 'ช่วง 03:00–05:00 น. ที่ทะเลลึกปลายแหลม ขณะฝนตก ต้องใช้เหยื่อทองคำและเบ็ด T3 ขึ้นไป'
+    vagueHintTh: 'ซ่อนตัวในทะเลลึก จะโผล่ช่วง 03:00–06:00 น. ตอนฝนตกเท่านั้น',
+    legendaryHintTh: 'ช่วง 03:00–06:00 น. ที่ทะเลลึกปลายแหลม ขณะฝนตก ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เหยื่อทองเพิ่มโอกาส ×3, เบ็ด T3+)'
   }
 ];
 
@@ -1086,7 +1116,10 @@ export function getAvailableFish(
   return FISH_CATALOG.filter((f) => {
     if (!f.spots.includes(spot as ActiveFishingSpotId)) return false;
     if (f.hourWindow !== undefined) {
-      if (hour === undefined || !isHourInWindow(hour, f.hourWindow)) return false;
+      if (hour === undefined) return false;
+      const inMain = isHourInWindow(hour, f.hourWindow);
+      const inAlt = f.altHourWindow ? isHourInWindow(hour, f.altHourWindow) : false;
+      if (!inMain && !inAlt) return false;
     } else if (!f.timeBands.includes(time)) {
       return false;
     }
@@ -1129,9 +1162,13 @@ export function rollCatchFish(
 
   const legendaryPool = pool.filter((f) => f.rarity === 'legendary');
   if (legendaryPool.length > 0) {
-    const legChance = Math.min(0.25, LEGENDARY_BASE_PROBABILITY + pityBonusProb);
+    const picked = legendaryPool[Math.floor(Math.random() * legendaryPool.length)];
+    const inMain = picked.hourWindow && hour !== undefined ? isHourInWindow(hour, picked.hourWindow) : true;
+    const altMult = !inMain && picked.altHourWindow ? (picked.altWindowMult ?? 0.5) : 1.0;
+    const goldMult = bait === 'golden' ? GOLDEN_BAIT_LEGENDARY_MULT : 1.0;
+    const baseP = picked.legendaryBaseProb ?? LEGENDARY_BASE_PROBABILITY;
+    const legChance = Math.min(0.45, (baseP * goldMult * altMult) + pityBonusProb);
     if (Math.random() < legChance) {
-      const picked = legendaryPool[Math.floor(Math.random() * legendaryPool.length)];
       return finalizeRoll(picked);
     }
   }
@@ -1179,3 +1216,95 @@ function finalizeRoll(picked: FishSpeciesConfig): RolledCatch {
 
   return { species: picked, sizeCm, price, isTrophy };
 }
+
+// =========================================================================
+// FISH WEIGHT (c * L^3), BAG TIERS, FRESHNESS, MARKET & HARBOR FISH STALL
+// =========================================================================
+
+export type BagTierId = 'cloth' | 'basket' | 'cooler' | 'boat_hold';
+
+export interface BagTierConfig {
+  id: BagTierId;
+  nameTh: string;
+  maxWeightKg: number;
+  maxSlots: number;
+  requiredRank: AnglerRank;
+  price: number;
+  freshnessDecayPerHour: number; // % per real hour
+  icon: string;
+}
+
+export const BAG_TIERS: BagTierConfig[] = [
+  { id: 'cloth', nameTh: 'กระเป๋าผ้า', maxWeightKg: 6, maxSlots: 6, requiredRank: 1, price: 0, freshnessDecayPerHour: 8.0, icon: '🎒' },
+  { id: 'basket', nameTh: 'ตะกร้าสาน', maxWeightKg: 12, maxSlots: 10, requiredRank: 2, price: 300, freshnessDecayPerHour: 7.0, icon: '🧺' },
+  { id: 'cooler', nameTh: 'ลังน้ำแข็ง', maxWeightKg: 25, maxSlots: 16, requiredRank: 4, price: 1200, freshnessDecayPerHour: 2.7, icon: '🧊' },
+  { id: 'boat_hold', nameTh: 'ระวางเรือ', maxWeightKg: 80, maxSlots: 40, requiredRank: 5, price: 3500, freshnessDecayPerHour: 2.2, icon: '⛵' }
+];
+
+/** Wholesale base price per kg by rarity (tuned with demand 0.7-1.3x) */
+export const MARKET_PRICE_PER_KG: Record<FishRarity, number> = {
+  common: 20,
+  uncommon: 45,
+  rare: 110,
+  epic: 280,
+  legendary: 900
+};
+
+/** Shape coefficient c (0.000012 - 0.000020) for Weight(kg) = c * L(cm)^3 */
+export function getSpeciesWeightCoeff(speciesId: string): number {
+  if (/eel|oarfish|barracuda/.test(speciesId)) return 0.000012; // slender
+  if (/crab|flounder|goldfish|koi|barb/.test(speciesId)) return 0.000019; // stout/deep-bodied
+  if (/shark|tuna|grouper|squid/.test(speciesId)) return 0.000016; // muscular
+  return 0.000015; // standard fusiform (40cm carp ~ 1.2kg at 0.0000188)
+}
+
+export function computeFishWeightKg(speciesId: string, sizeCm: number): number {
+  const c = getSpeciesWeightCoeff(speciesId);
+  const kg = c * Math.pow(Math.max(1, sizeCm), 3);
+  return Math.max(0.05, Math.round(kg * 100) / 100);
+}
+
+/** Freshness multiplier: 0.4 + 0.6 * (freshnessPct / 100), floor 40% */
+export function computeFreshnessMultiplier(freshnessPct: number): number {
+  const f = Math.max(0, Math.min(100, freshnessPct)) / 100;
+  return 0.4 + 0.6 * f;
+}
+
+export const FISH_STALL_CONFIG = {
+  requiredRank: 3 as AnglerRank,
+  unlockPrice: 500,
+  slotUpgrades: [
+    { slots: 8, price: 0, labelTh: 'ตู้โชว์ 8 ช่อง (เริ่มต้น)' },
+    { slots: 12, price: 650, labelTh: 'ตู้โชว์ 12 ช่อง' },
+    { slots: 16, price: 1400, labelTh: 'ตู้โชว์ 16 ช่อง' }
+  ],
+  minPriceMult: 0.5,
+  maxPriceMult: 3.0,
+  defaultPriceMult: 1.35,
+  /** Operating hours & customer rate multipliers */
+  peakStartHour: 17,
+  peakEndHour: 21,
+  peakCustomerMult: 1.5,
+  dayStartHour: 8,
+  dayEndHour: 17,
+  dayCustomerMult: 0.4,
+  rainCustomerMult: 0.6,
+  /** Base customer arrival interval (20-40s) */
+  baseCustomerMinSec: 20,
+  baseCustomerMaxSec: 40,
+  /** Daily operating costs (coins/day) */
+  dailyRentCoins: 30,
+  dailyIceCoins: 15,
+  /** Display case freshness decay (%/hr) */
+  decayWithIcePerHour: 2.7,
+  decayWithoutIcePerHour: 8.0,
+  /** Offline simulation cap */
+  maxOfflineHours: 8,
+  /** Customer willingness-to-pay ratio range relative to today's market price */
+  wtpMinMult: 0.85,
+  wtpMaxMult: 1.75,
+  /** Harbor 3D placement (clear of pier [-2.5, 50.8] and dirt path) */
+  worldPos: [-7.8, 0.45, 44.5] as [number, number, number],
+  worldRotY: 0.42
+};
+

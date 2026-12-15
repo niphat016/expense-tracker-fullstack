@@ -1,6 +1,15 @@
 import { Injectable, computed, isDevMode, signal } from '@angular/core';
 import { WEATHER_LABELS, WorldWeatherKind } from '../fishing/fishing.config';
 
+export interface WeatherForecastSlot {
+  startMs: number;
+  hour: number;
+  labelHour: string;
+  weather: WorldWeatherKind;
+  labelTh: string;
+  icon: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WeatherService {
   readonly isDev =
@@ -22,14 +31,43 @@ export class WeatherService {
    * Deterministic weather changing in 2-hour blocks (1-3h cadence) based purely on timestamp (no external API).
    * Distribution: ~50% clear, ~30% cloudy, ~20% rain.
    */
-  readonly activeWeather = computed<WorldWeatherKind>(() => {
-    const ov = this.devWeatherOverride();
-    if (ov !== null) return ov;
-    const blockIdx = Math.floor(this.nowMs() / (2 * 60 * 60 * 1000));
+  /** Pure deterministic weather lookup for any timestamp (2-hour blocks, no external API) */
+  getWeatherForTimestamp(ms: number): WorldWeatherKind {
+    const blockIdx = Math.floor(ms / (2 * 60 * 60 * 1000));
     const h = Math.abs(Math.sin(blockIdx * 12.9898 + 78.233) * 43758.5453) % 1;
     if (h < 0.50) return 'clear';
     if (h < 0.80) return 'cloudy';
     return 'rain';
+  }
+
+  /** 24-hour forecast in 2-hour blocks (12 slots) using the exact same weather function */
+  getForecast24h(fromMs = this.nowMs()): WeatherForecastSlot[] {
+    const twoHours = 2 * 60 * 60 * 1000;
+    const baseBlockStart = Math.floor(fromMs / twoHours) * twoHours;
+    const slots: WeatherForecastSlot[] = [];
+    for (let i = 0; i < 12; i++) {
+      const startMs = baseBlockStart + i * twoHours;
+      const d = new Date(startMs);
+      const hour = d.getHours();
+      const w = i === 0 && this.devWeatherOverride() !== null
+        ? this.devWeatherOverride()!
+        : this.getWeatherForTimestamp(startMs);
+      slots.push({
+        startMs,
+        hour,
+        labelHour: `${String(hour).padStart(2, '0')}:00`,
+        weather: w,
+        labelTh: WEATHER_LABELS[w],
+        icon: w === 'rain' ? '🌧️' : w === 'cloudy' ? '⛅' : '☀️'
+      });
+    }
+    return slots;
+  }
+
+  readonly activeWeather = computed<WorldWeatherKind>(() => {
+    const ov = this.devWeatherOverride();
+    if (ov !== null) return ov;
+    return this.getWeatherForTimestamp(this.nowMs());
   });
 
   readonly weatherLabel = computed<string>(() => WEATHER_LABELS[this.activeWeather()]);

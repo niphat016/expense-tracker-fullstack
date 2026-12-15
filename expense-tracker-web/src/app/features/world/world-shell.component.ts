@@ -10,6 +10,10 @@ import { FishingService } from './fishing/fishing.service';
 import { FishingUiComponent } from './fishing/fishing-ui.component';
 import { FishingShopComponent } from './fishing/fishing-shop.component';
 import { AnglerRankModalComponent } from './fishing/angler-rank-modal.component';
+import { FishStallUiComponent } from './fishing/fish-stall-ui.component';
+import { FishStallService } from './fishing/fish-stall.service';
+import { FishInventoryService } from './fishing/fish-inventory.service';
+import { FishMarketService } from './fishing/fish-market.service';
 import { EventCalendarService } from './events/event-calendar.service';
 import { EventUiComponent } from './events/event-ui.component';
 import { WorldIslandComponent } from './components/world-island.component';
@@ -37,6 +41,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     FishingUiComponent,
     FishingShopComponent,
     AnglerRankModalComponent,
+    FishStallUiComponent,
     EventUiComponent
   ],
   template: `
@@ -117,6 +122,10 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
 
         <div class="hud-top-actions">
+          <button type="button" (click)="fishStall.openModal()" aria-label="เปิดแผงขายปลาท่าเรือ" class="hud-btn">
+            <span>🏪</span>
+            <span class="hud-btn-text">แผงปลา</span>
+          </button>
           <button type="button" (click)="fishing.anglerRank.openModal()" aria-label="เปิดหน้า Angler Rank" class="hud-btn">
             <span>🏅</span>
             <span class="hud-btn-text">Rank {{ fishing.anglerRank.rank() }}</span>
@@ -264,6 +273,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       <app-fishing-ui [playerLevel]="world.state()?.profile?.level ?? 1" />
       <app-fishing-shop />
       <app-angler-rank-modal />
+      <app-fish-stall-ui />
       <app-event-ui />
     </div>
   `,
@@ -333,6 +343,9 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   readonly clock = inject(WorldClockService);
   readonly weatherSvc = inject(WeatherService);
   readonly fishing = inject(FishingService);
+  readonly fishInv = inject(FishInventoryService);
+  readonly fishMarket = inject(FishMarketService);
+  readonly fishStall = inject(FishStallService);
   readonly eventCal = inject(EventCalendarService);
   dailyGemsCount = 0;
 
@@ -359,6 +372,9 @@ export class WorldShellComponent implements OnInit, OnDestroy {
       const s = this.world.state();
       if (s) {
         this.fishing.initForUser(s.profile.userId, s.signals, s.profile.currentStreak);
+        this.fishInv.initForUser(s.profile.userId);
+        this.fishMarket.initForUser(s.profile.userId);
+        this.fishStall.initForUser(s.profile.userId);
         this.eventCal.initForUser(s.profile.userId);
       }
     });
@@ -376,6 +392,9 @@ export class WorldShellComponent implements OnInit, OnDestroy {
     };
     this.fishing.anglerRank.onSpotUnlocked = (spot) => {
       this.islandRef?.playSpotUnlockAnimation(spot);
+    };
+    this.fishStall.onCustomerVisit3D = () => {
+      this.islandRef?.focusHarborStall();
     };
   }
 

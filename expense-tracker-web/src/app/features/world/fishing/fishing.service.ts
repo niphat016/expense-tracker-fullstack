@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
+  BAIT_ANTI_FARM_CONFIG,
   BAIT_CATALOG,
   BaitId,
   FISHING_SPOTS,
@@ -11,8 +12,11 @@ import {
   RARITY_META,
   ROD_TIERS,
   RolledCatch,
+  WEATHER_LABELS,
   computeReactionMs,
   getAvailableFish,
+  getTimeBandForHour,
+  isHourInWindow,
   rollCatchFish,
   shouldTriggerStruggle
 } from './fishing.config';
@@ -52,6 +56,16 @@ export interface PersistedFishingState {
   claimedCategoryBonusDate: string;
   claimedBudgetBonusDate: string;
   claimedStreakMilestone: number;
+  /** Anti-farming & forgiving streak trackers */
+  activeDatesLast7: string[];
+  distinctCategoriesToday: string[];
+  seenExpenseFingerprints: string[];
+  claimedRollingGoldenWeek: string;
+  streakFreezeUsedWeek: string;
+  /** Opt-in legendary condition alerts (max 2/day) */
+  alertsEnabled: boolean;
+  alertsSentDate: string;
+  alertsSentCount: number;
 }
 
 export type FishingPhase =
@@ -84,7 +98,15 @@ function defaultState(): PersistedFishingState {
     claimedTransToday: 0,
     claimedCategoryBonusDate: '',
     claimedBudgetBonusDate: '',
-    claimedStreakMilestone: 0
+    claimedStreakMilestone: 0,
+    activeDatesLast7: [],
+    distinctCategoriesToday: [],
+    seenExpenseFingerprints: [],
+    claimedRollingGoldenWeek: '',
+    streakFreezeUsedWeek: '',
+    alertsEnabled: false,
+    alertsSentDate: '',
+    alertsSentCount: 0
   };
 }
 
@@ -145,7 +167,39 @@ export class FishingService {
     this.data().visitedSpots.includes(this.activeSpotId())
   );
 
-  /** Active spot fish list for Pocket Watch (นาฬิกาพก) */
+  /** Upcoming known legendary windows in the next 24 hours (only for discovered/hinted legendaries!) */
+  readonly upcomingKnownLegendaryForecast = computed<
+    Array<{ species: FishSpeciesConfig; spotName: string; hourLabel: string; weatherLabel: string; isAlt: boolean }>
+  >(() => {
+    const forecast = this.weather.getForecast24h();
+    const hasTome = this.journal.hasMysteryTome();
+    const results: Array<{ species: FishSpeciesConfig; spotName: string; hourLabel: string; weatherLabel: string; isAlt: boolean }> = [];
+    const seen = new Set<string>();
+
+    const legendaries = FISH_CATALOG.filter((f) => f.rarity === 'legendary');
+    for (const slot of forecast) {
+      for (const leg of legendaries) {
+        if (seen.has(leg.id)) continue;
+        const known = this.journal.getKnowledgeLevel(leg) >= 1 || hasTome;
+        if (!known) continue;
+        if (leg.requiredWeather && leg.requiredWeather !== slot.weather) continue;
+        const inMain = leg.hourWindow ? isHourInWindow(slot.hour, leg.hourWindow) : false;
+        const inAlt = !inMain && leg.altHourWindow ? isHourInWindow(slot.hour, leg.altHourWindow) : false;
+        if (!inMain && !inAlt) continue;
+        seen.add(leg.id);
+        const spot = FISHING_SPOTS.find((s) => s.id === leg.spots[0]);
+        results.push({
+          species: leg,
+          spotName: spot?.nameTh ?? leg.spots[0],
+          hourLabel: slot.labelHour,
+          weatherLabel: WEATHER_LABELS[slot.weather],
+          isAlt: inAlt
+        });
+      }
+    }
+    return results;
+  });
+
   readonly activeSpotSpecies = computed<FishSpeciesConfig[]>(() => {
     const spotId = this.activeSpotId();
     return FISH_CATALOG.filter((f) => (f.spots as string[]).includes(spotId) && f.rarity !== 'legendary');
@@ -234,29 +288,49 @@ export class FishingService {
       visitedSpots: [...cur.visitedSpots]
     };
 
+    const weekKey = this.getIsoWeekKey(new Date());
     if (next.lastSyncedDate !== today) {
       next.lastSyncedDate = today;
       next.claimedTransToday = 0;
+      next.distinctCategoriesToday = [];
+      next.seenExpenseFingerprints = [];
     }
+
+    // Track rolling 7-day active dates (for 5-of-7 forgiving golden bait + 1/week streak freeze!)
+    const activeSet = new Set(
+      (next.activeDatesLast7 ?? []).filter((d) => {
+        const diff = (Date.parse(today) - Date.parse(d)) / 86400000;
+        return diff >= 0 && diff < BAIT_ANTI_FARM_CONFIG.goldenRollingWindowDays;
+      })
+    );
+    if (signals.transactionsToday >= 1) {
+      activeSet.add(today);
+    }
+    next.activeDatesLast7 = Array.from(activeSet).sort();
 
     const awards: string[] = [];
 
-    const eligibleClaims = Math.min(3, signals.transactionsToday);
+    const eligibleClaims = Math.min(BAIT_ANTI_FARM_CONFIG.maxMixedClaimsPerDay, signals.transactionsToday);
     if (eligibleClaims > next.claimedTransToday) {
       const delta = eligibleClaims - next.claimedTransToday;
-      next.baits.mixed += delta * 3;
+      next.baits.mixed += delta * BAIT_ANTI_FARM_CONFIG.mixedBaitsPerValidExpense;
       next.claimedTransToday = eligibleClaims;
-      awards.push(`เหยื่อรวม +${delta * 3}`);
+      awards.push(`เหยื่อรวม +${delta * BAIT_ANTI_FARM_CONFIG.mixedBaitsPerValidExpense}`);
     }
 
-    if (signals.activeBudgets >= 2 && next.claimedCategoryBonusDate !== today) {
+    // Specialty bait (Earthworm / Shrimp): requires >= 2 distinct expense categories logged today!
+    const distinctCatsCount = next.distinctCategoriesToday?.length ?? 0;
+    if (
+      distinctCatsCount >= BAIT_ANTI_FARM_CONFIG.minDistinctCategoriesForSpecialty &&
+      next.claimedCategoryBonusDate !== today
+    ) {
       const pickShrimp = new Date().getDate() % 2 === 0;
       if (pickShrimp) {
         next.baits.shrimp += 2;
-        awards.push('กุ้งสด +2');
+        awards.push('กุ้งสด +2 (ครบ 2 หมวดวันนี้)');
       } else {
         next.baits.earthworm += 2;
-        awards.push('ไส้เดือน +2');
+        awards.push('ไส้เดือน +2 (ครบ 2 หมวดวันนี้)');
       }
       next.claimedCategoryBonusDate = today;
     }
@@ -272,21 +346,149 @@ export class FishingService {
       this.rareBonusMultiplier.set(1.0);
     }
 
-    const streakTier = Math.floor(currentStreak / 7);
+    // Golden Bait: 7-day streak OR 5-of-7 active days (with 1 free weekly streak freeze!)
+    const streakTier = Math.floor(currentStreak / BAIT_ANTI_FARM_CONFIG.goldenStreakDays);
     if (streakTier > next.claimedStreakMilestone) {
       const delta = streakTier - next.claimedStreakMilestone;
       next.baits.golden += delta;
       next.claimedStreakMilestone = streakTier;
-      awards.push(`เหยื่อทองคำ +${delta}`);
+      awards.push(`เหยื่อทองคำ +${delta} (สตรีคครบ 7 วัน)`);
+    } else if (
+      next.activeDatesLast7.length >= BAIT_ANTI_FARM_CONFIG.goldenRollingMinActiveDays &&
+      next.claimedRollingGoldenWeek !== weekKey
+    ) {
+      next.baits.golden += 1;
+      next.claimedRollingGoldenWeek = weekKey;
+      awards.push('เหยื่อทองคำ +1 (ครบ 5 จาก 7 วัน)');
     }
 
     this.data.set(next);
     this.saveToStorage();
+    this.maybeTriggerLegendaryAlert();
 
     if (awards.length > 0) {
       this.baitToast.set(`🎁 ได้รับเหยื่อจากการออม/บันทึกจริง: ${awards.join(', ')}`);
       setTimeout(() => this.baitToast.set(null), 4500);
     }
+  }
+
+  /**
+   * Anti-farming expense ingestion hook:
+   * - Rejects empty/trivial amounts (< BAIT_ANTI_FARM_CONFIG.minExpenseAmountThb)
+   * - Deduplicates by (category + amount + minute)
+   * - Tracks distinct categories today for Earthworm/Shrimp award
+   */
+  recordRealExpenseForBaits(tx: { amount: number; category: string; timestampIso: string }): boolean {
+    if (!tx || tx.amount < BAIT_ANTI_FARM_CONFIG.minExpenseAmountThb) return false;
+    const cat = (tx.category || '').trim().toLowerCase();
+    if (!cat) return false;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const minuteKey = (tx.timestampIso || new Date().toISOString()).slice(0, 16);
+    const fp = `${cat}|${Math.round(tx.amount)}|${minuteKey}`;
+
+    const cur = this.data();
+    const next: PersistedFishingState = {
+      ...cur,
+      baits: { ...cur.baits },
+      distinctCategoriesToday: cur.lastSyncedDate === today ? [...(cur.distinctCategoriesToday ?? [])] : [],
+      seenExpenseFingerprints: cur.lastSyncedDate === today ? [...(cur.seenExpenseFingerprints ?? [])] : []
+    };
+    if (next.lastSyncedDate !== today) {
+      next.lastSyncedDate = today;
+      next.claimedTransToday = 0;
+    }
+
+    if (next.seenExpenseFingerprints.includes(fp)) return false;
+    next.seenExpenseFingerprints.push(fp);
+    if (!next.distinctCategoriesToday.includes(cat)) {
+      next.distinctCategoriesToday.push(cat);
+    }
+
+    if (next.claimedTransToday < BAIT_ANTI_FARM_CONFIG.maxMixedClaimsPerDay) {
+      next.baits.mixed += BAIT_ANTI_FARM_CONFIG.mixedBaitsPerValidExpense;
+      next.claimedTransToday += 1;
+    }
+
+    if (
+      next.distinctCategoriesToday.length >= BAIT_ANTI_FARM_CONFIG.minDistinctCategoriesForSpecialty &&
+      next.claimedCategoryBonusDate !== today
+    ) {
+      const pickShrimp = new Date().getDate() % 2 === 0;
+      next.baits[pickShrimp ? 'shrimp' : 'earthworm'] += 2;
+      next.claimedCategoryBonusDate = today;
+    }
+
+    this.data.set(next);
+    this.saveToStorage();
+    return true;
+  }
+
+  /** Weekly Streak Freeze (1 free freeze per ISO week) */
+  useWeeklyStreakFreeze(): boolean {
+    const weekKey = this.getIsoWeekKey(new Date());
+    const cur = this.data();
+    if (cur.streakFreezeUsedWeek === weekKey) return false;
+    this.data.set({ ...cur, streakFreezeUsedWeek: weekKey });
+    this.saveToStorage();
+    this.baitToast.set('🧊 ใช้สิทธิ์ Streak Freeze ประจำสัปดาห์แล้ว (1 ครั้ง/สัปดาห์)');
+    setTimeout(() => this.baitToast.set(null), 3500);
+    return true;
+  }
+
+  hasWeeklyStreakFreezeAvailable(): boolean {
+    return this.data().streakFreezeUsedWeek !== this.getIsoWeekKey(new Date());
+  }
+
+  toggleLegendaryAlerts(): void {
+    const cur = this.data();
+    const enabled = !cur.alertsEnabled;
+    this.data.set({ ...cur, alertsEnabled: enabled });
+    this.saveToStorage();
+    if (enabled) this.maybeTriggerLegendaryAlert();
+  }
+
+  private maybeTriggerLegendaryAlert(): void {
+    const cur = this.data();
+    if (!cur.alertsEnabled) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const sentToday = cur.alertsSentDate === today ? cur.alertsSentCount : 0;
+    if (sentToday >= BAIT_ANTI_FARM_CONFIG.maxLegendaryAlertsPerDay) return;
+
+    const upcoming = this.upcomingKnownLegendaryForecast();
+    if (upcoming.length === 0) return;
+    const first = upcoming[0];
+    this.data.set({
+      ...cur,
+      alertsSentDate: today,
+      alertsSentCount: sentToday + 1
+    });
+    this.saveToStorage();
+    this.baitToast.set(
+      `🔔 เงื่อนไข ${first.species.nameTh} ใกล้มาถึง! (${first.spotName} เวลา ${first.hourLabel} • ${first.weatherLabel})`
+    );
+    setTimeout(() => this.baitToast.set(null), 5000);
+  }
+
+  getNextSlotAvailableCountForSpot(spotId: FishingSpotId): number {
+    const slots = this.weather.getForecast24h();
+    const nextSlot = slots[1] ?? slots[0];
+    if (!nextSlot) return 0;
+    return getAvailableFish(
+      spotId,
+      getTimeBandForHour(nextSlot.hour),
+      nextSlot.weather,
+      undefined,
+      nextSlot.hour
+    ).length;
+  }
+
+  private getIsoWeekKey(d: Date): string {
+    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
   }
 
   getAvailableCountForSpot(spotId: FishingSpotId, bait?: BaitId): number {

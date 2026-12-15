@@ -834,6 +834,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
+  focusHarborStall(): void {
+    if (!this.camera || !this.controls) return;
+    this.camera.position.set(-3.2, 4.2, 51.2);
+    this.controls.target.set(-7.6, 1.0, 44.8);
+    this.controls.update();
+  }
+
   playSpotUnlockAnimation(spot: FishingSpotConfig): void {
     if (!this.camera || !this.controls) return;
     const fogGroup = this.lockedSpotFogGroups.get(spot.id) ?? null;
@@ -3272,6 +3279,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.attachGlbToGroup(harbor, `${kay}/flag-red.glb`, () => new THREE.Group(), { targetHeight: 2.3, position: [0.95, 0.65, 2.8], castShadow: false, skipGroundSnap: true });
     group.add(harbor);
     this.interactiveMeshes.push(harbor);
+
+    // 6a-stall. Harbor Fish Stall (uses existing market.glb, crate.glb, barrel.glb — NO procedural geometry!)
+    const fishStallGrp = new THREE.Group();
+    fishStallGrp.position.set(-7.8, 0.35, 44.5);
+    fishStallGrp.rotation.y = 0.42;
+    fishStallGrp.userData['regionCode'] = 'adventure-harbor';
+    this.attachGlbToGroup(fishStallGrp, `${kay}/market.glb`, () => new THREE.Group(), { targetHeight: 2.8, position: [0, 0, 0] });
+    this.attachGlbToGroup(fishStallGrp, `${kenneyPirate}/crate.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.crate, position: [-1.45, 0, 0.6], castShadow: false });
+    this.attachGlbToGroup(fishStallGrp, `${kenneyPirate}/barrel.glb`, () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.barrel, position: [1.45, 0, 0.4], castShadow: false });
+    this.attachGlbToGroup(fishStallGrp, '/assets/world/models/characters/mage.glb', () => new THREE.Group(), { targetHeight: WORLD_HEIGHTS.villager, position: [0.2, 0, 2.1], rotationY: Math.PI });
+    group.add(fishStallGrp);
 
     // 6b. East Golden Farmstead (Farmhouse height 3.0 with >=3.0u open front yard before North fence z=16.2, Watermill, Haystack 1.0, Crates 0.6, Barrels 0.7)
     const farm = new THREE.Group();

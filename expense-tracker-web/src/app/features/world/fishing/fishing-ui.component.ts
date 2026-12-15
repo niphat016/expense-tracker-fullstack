@@ -50,6 +50,28 @@ import { WeatherService } from '../services/weather.service';
             </div>
           </header>
 
+          <!-- 24-Hour Weather Forecast Strip (2-hour blocks) + Opt-In Legendary Alert -->
+          <div class="f-watch-strip">
+            <div class="f-head" style="margin-bottom:4px">
+              <span class="watch-title" style="margin:0">🌤️ พยากรณ์อากาศ 24 ชม. (ทุก 2 ชม.)</span>
+              <button type="button" class="f-dev-btn" (click)="fishing.toggleLegendaryAlerts()">
+                {{ fishing.data().alertsEnabled ? '🔔 แจ้งเตือนปลาตำนาน: เปิด (≤2/วัน)' : '🔕 แจ้งเตือนปลาตำนาน: ปิด' }}
+              </button>
+            </div>
+            <div class="watch-chips">
+              @for (fc of weather.getForecast24h(); track fc.startMs) {
+                <span class="watch-chip">{{ fc.labelHour }} {{ fc.icon }}</span>
+              }
+            </div>
+            @if (fishing.upcomingKnownLegendaryForecast().length > 0) {
+              <div style="margin-top:5px;color:#fde68a;font-size:10px;font-weight:700">
+                @for (lf of fishing.upcomingKnownLegendaryForecast().slice(0, 2); track lf.species.id) {
+                  <div>👑 {{ lf.species.nameTh }} จะตรงเงื่อนไขที่ {{ lf.spotName }} เวลา {{ lf.hourLabel }} ({{ lf.weatherLabel }}{{ lf.isAlt ? ' • ช่วงเย็น ×0.5' : '' }})</div>
+                }
+              </div>
+            }
+          </div>
+
           <!-- Bait Selector Belt -->
           <div class="f-bait-bar">
             @for (b of baits; track b.id) {
@@ -78,7 +100,8 @@ import { WeatherService } from '../services/weather.service';
                     <h4 class="f-spot-name">{{ spot.nameTh }}</h4>
                     <span class="f-stars">{{ difficultyStars(spot.difficultyStars) }}</span>
                     @if (!spot.comingSoon) {
-                      <span class="f-avail-pill">🐟 ตอนนี้ตกได้ {{ countNow }} ชนิด</span>
+                      <span class="f-avail-pill">🐟 ตอนนี้ {{ countNow }} ชนิด</span>
+                      <span class="f-tag">⏭️ ช่วงถัดไป {{ fishing.getNextSlotAvailableCountForSpot(spot.id) }} ชนิด</span>
                     }
                   </div>
                   <p class="f-spot-desc">{{ spot.descriptionTh }}</p>

@@ -384,14 +384,13 @@ import { WeatherService } from '../services/weather.service';
             </div>
           </div>
           <p class="f-bag-note">
-            {{ c.storedInBag ? '🎒 เก็บปลาลงกระเป๋าแล้ว! กดปุ่ม "ขายปลา" เพื่อแลกเป็นเหรียญ' : '⚠️ กระเป๋าเต็ม จึงขายด่วนอัตโนมัติให้ทันที' }}
+            {{ c.storedInBag ? '🎒 เก็บปลาลงกระเป๋าแล้ว! นำไปวางขายที่ร้านปลาในหมู่บ้านช่วงเย็น (17:00–21:00 น.)' : '⚠️ กระเป๋าเต็ม จึงปล่อยคืนและรับค่าชดเชยอัตโนมัติ' }}
           </p>
 
           <div class="f-catch-actions">
             <button type="button" class="f-btn primary" (click)="fishing.castLine()">🎣 ตกต่อเลย</button>
-            <button type="button" class="f-btn gold" (click)="fishing.openBag()">🎒 ขายปลา</button>
+            <button type="button" class="f-btn ghost" (click)="fishing.closeFishing()">เสร็จสิ้น</button>
           </div>
-          <button type="button" class="f-btn ghost f-done-btn" (click)="fishing.closeFishing()">เสร็จสิ้น</button>
         </div>
       </div>
     }

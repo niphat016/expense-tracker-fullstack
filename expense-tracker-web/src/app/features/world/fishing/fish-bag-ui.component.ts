@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FishingService } from './fishing.service';
-import { FishInventoryService, InventoryFishItem } from './fish-inventory.service';
+import { FishInventoryService } from './fish-inventory.service';
 import { FishMarketService } from './fish-market.service';
+import { FishStallService } from './fish-stall.service';
 import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
 
 @Component({
@@ -15,7 +16,7 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
         <div class="bg-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
           <header class="bg-head">
             <div>
-              <h3>{{ inv.bagConfig().icon }} กระเป๋าปลา & ตลาดรับซื้อ</h3>
+              <h3>{{ inv.bagConfig().icon }} กระเป๋าเก็บปลา</h3>
               <p class="bg-sub">
                 {{ inv.bagConfig().nameTh }} •
                 {{ inv.items().length }}/{{ inv.bagConfig().maxSlots }} ตัว •
@@ -33,10 +34,10 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
 
           <div class="bg-tabs">
             <button type="button" class="bg-tab" [class.active]="tab() === 'bag'" (click)="tab.set('bag')">
-              🎒 ขายปลาในกระเป๋า ({{ inv.items().length }})
+              🎒 ปลาในกระเป๋า ({{ inv.items().length }})
             </button>
             <button type="button" class="bg-tab" [class.active]="tab() === 'market'" (click)="tab.set('market')">
-              📊 ราคาตลาดวันนี้
+              📊 ราคาอ้างอิงวันนี้
             </button>
             <button type="button" class="bg-tab" [class.active]="tab() === 'upgrade'" (click)="tab.set('upgrade')">
               ⬆️ อัปเกรดกระเป๋า
@@ -49,17 +50,13 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
 
           @if (tab() === 'bag') {
             <div class="bg-bar">
-              <span class="bg-est">มูลค่ารวมที่ขายได้: <strong>🪙 {{ totalSellableValue() | number }}</strong></span>
+              <span class="bg-est">มูลค่าประเมินในกระเป๋า: <strong>🪙 ~{{ totalSellableValue() | number }}</strong></span>
               <div class="bg-bar-acts">
                 @if (inv.state().bagTier === 'cooler') {
                   <button type="button" class="bg-btn ghost" (click)="buyIce()">❄️ น้ำแข็ง (15🪙)</button>
                 }
-                <button
-                  type="button"
-                  class="bg-btn gold"
-                  [disabled]="sellableCount() === 0"
-                  (click)="sellAll()">
-                  💰 ขายทั้งหมด ({{ sellableCount() }})
+                <button type="button" class="bg-btn gold" (click)="goToVillageStall()">
+                  🏪 ไปร้านปลาในหมู่บ้าน
                 </button>
               </div>
             </div>
@@ -69,7 +66,7 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
                 <div class="bg-empty">
                   <div class="bg-empty-ico">🎣</div>
                   <p>ยังไม่มีปลาในกระเป๋า</p>
-                  <small>ไปตกปลาที่ทะเลสาบ แม่น้ำ หรือท่าเรือ แล้วนำกลับมาขายที่นี่เพื่อรับเหรียญได้เลย!</small>
+                  <small>ไปตกปลาแล้วเก็บลงกระเป๋า จากนั้นนำมาจัดลงตู้โชว์และเปิดแผงขายที่ร้านปลาในหมู่บ้านช่วงเย็น (17:00–21:00 น.)</small>
                 </div>
               } @else {
                 <div class="bg-list">
@@ -89,23 +86,16 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
                           </span>
                         </div>
                         <div class="bg-meta">
-                          {{ item.sizeCm }} ซม. • {{ item.weightKg }} กก. • {{ rarityMeta[item.rarity].labelTh }}
+                          {{ item.sizeCm }} ซม. • {{ item.weightKg }} กก. • ราคาอ้างอิง ~🪙{{ price | number }}
                         </div>
                       </div>
                       <div class="bg-acts">
                         <button
                           type="button"
                           class="bg-lock"
-                          [title]="item.lockedForKeep ? 'ปลดล็อกเพื่อขาย' : 'ล็อกเก็บไว้ (ไม่โดนขายทั้งหมด)'"
+                          [title]="item.lockedForKeep ? 'ปลดล็อก' : 'ล็อกเก็บไว้'"
                           (click)="inv.toggleLock(item.uid)">
                           {{ item.lockedForKeep ? '🔒' : '🔓' }}
-                        </button>
-                        <button
-                          type="button"
-                          class="bg-sell"
-                          [disabled]="item.lockedForKeep"
-                          (click)="sellOne(item)">
-                          ขาย +🪙{{ price | number }}
                         </button>
                       </div>
                     </div>
@@ -230,6 +220,7 @@ export class FishBagUiComponent {
   readonly fishing = inject(FishingService);
   readonly inv = inject(FishInventoryService);
   readonly market = inject(FishMarketService);
+  private readonly stall = inject(FishStallService);
 
   readonly tab = signal<'bag' | 'market' | 'upgrade'>('bag');
   readonly feedback = signal<string | null>(null);
@@ -254,18 +245,9 @@ export class FishBagUiComponent {
     setTimeout(() => this.feedback.set(null), 2600);
   }
 
-  sellOne(item: InventoryFishItem): void {
-    const coins = this.market.sellItem(item.uid, (amt) => this.fishing.addCoins(amt));
-    if (coins > 0) {
-      this.flash(`💰 ขาย ${item.nameTh} (${item.weightKg} กก.) ได้ +${coins.toLocaleString()} เหรียญ`);
-    }
-  }
-
-  sellAll(): void {
-    const res = this.market.sellAllUnlocked((amt) => this.fishing.addCoins(amt));
-    if (res.soldCount > 0) {
-      this.flash(`💰 ขายปลาทั้งหมด ${res.soldCount} ตัว รับ +${res.totalCoins.toLocaleString()} เหรียญ!`);
-    }
+  goToVillageStall(): void {
+    this.fishing.closeBag();
+    this.stall.openModal();
   }
 
   buyIce(): void {

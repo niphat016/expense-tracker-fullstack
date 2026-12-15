@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, Input, ViewEncapsulation, inject } from '@angular/core';
 import { FishingService } from './fishing.service';
 import { FishJournalService } from './fish-journal.service';
+import { FishThumbnailService } from './fish-thumbnail.service';
 import {
   BAIT_CATALOG,
   FISHING_SPOTS,
@@ -369,7 +370,11 @@ import { WeatherService } from '../services/weather.service';
             }
           </div>
 
-          <div class="f-catch-icon" [style.color]="c.species.tintHex">🐟</div>
+          @if (thumbs.getThumb(c.species.id); as thumbUrl) {
+            <img [src]="thumbUrl" [alt]="c.species.nameTh" class="f-catch-img" />
+          } @else {
+            <div class="f-catch-icon" [style.color]="c.species.tintHex">🐟</div>
+          }
           <h3 class="f-catch-name">{{ c.species.nameTh }}</h3>
           <p class="f-catch-lore">{{ c.species.loreTh }}</p>
 
@@ -453,7 +458,7 @@ import { WeatherService } from '../services/weather.service';
     .f-catch-card{position:relative;width:min(350px,100%);padding:18px;border-radius:22px;background:#0c1e30;border:2px solid var(--rarity-color,#38bdf8);text-align:center;color:#f8fafc;overflow:hidden}
     .f-catch-card.trophy-card{border-color:#fbbf24}.f-catch-glow{display:none}
     .f-catch-badges{margin-bottom:10px}.f-rarity-pill{color:#0b1322}.f-trophy-pill{background:#fbbf24;color:#1c1002}.f-new-pill{background:#fbbf2438;color:#fde047}
-    .f-catch-icon{font-size:52px;line-height:1.1}.f-catch-name{margin:6px 0 4px;font:800 20px/1.2 inherit}.f-catch-lore{margin:0 0 12px;font-size:12px;color:#cbd5e1}
+    .f-catch-icon{font-size:52px;line-height:1.1}.f-catch-img{width:116px;height:116px;object-fit:contain;margin:2px auto;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}.f-catch-name{margin:6px 0 4px;font:800 20px/1.2 inherit}.f-catch-lore{margin:0 0 12px;font-size:12px;color:#cbd5e1}
     .f-catch-stats,.f-catch-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .f-catch-stats{margin-bottom:12px}.f-catch-stats div{padding:8px;border-radius:12px;background:#ffffff0f;display:flex;flex-direction:column}.f-catch-stats strong{font-size:15px}
     @keyframes f-ripple{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.65);opacity:0}}
@@ -465,6 +470,7 @@ export class FishingUiComponent {
 
   readonly fishing = inject(FishingService);
   readonly journal = inject(FishJournalService);
+  readonly thumbs = inject(FishThumbnailService);
   readonly clock = inject(WorldClockService);
   readonly weather = inject(WeatherService);
 

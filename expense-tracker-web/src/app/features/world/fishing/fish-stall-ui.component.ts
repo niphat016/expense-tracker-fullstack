@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FishStallService } from './fish-stall.service';
 import { FishInventoryService } from './fish-inventory.service';
 import { FishMarketService } from './fish-market.service';
+import { FishThumbnailService } from './fish-thumbnail.service';
 import { FishingService } from './fishing.service';
 import { AnglerRankService } from './angler-rank.service';
 import { WorldClockService } from '../services/world-clock.service';
@@ -121,9 +122,14 @@ import { FISH_STALL_CONFIG } from './fishing.config';
                       @let ratio = (slot.pricePerKg / (mkt || 1)).toFixed(2);
                       <div class="st-item">
                         <div class="st-item-top">
-                          <div>
-                            <strong>🐟 {{ slot.fish.nameTh }} ({{ slot.fish.weightKg }} กก.)</strong>
-                            <span class="st-meta">ความสด {{ fresh }}% • อ้างอิงตลาด {{ mkt }} 🪙/กก.</span>
+                          <div style="display:flex;align-items:center;gap:8px">
+                            @if (thumbs.getThumb(slot.fish.speciesId); as tImg) {
+                              <img [src]="tImg" [alt]="slot.fish.nameTh" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:#0f172a;padding:2px" />
+                            }
+                            <div>
+                              <strong>{{ slot.fish.nameTh }} ({{ slot.fish.weightKg }} กก.)</strong>
+                              <span class="st-meta">ความสด {{ fresh }}% • อ้างอิงตลาด {{ mkt }} 🪙/กก.</span>
+                            </div>
                           </div>
                           <button type="button" class="st-mini" (click)="stall.returnFishToBag(slot.fish.uid)">เก็บกลับ</button>
                         </div>
@@ -148,9 +154,13 @@ import { FISH_STALL_CONFIG } from './fishing.config';
                       <button
                         type="button"
                         class="st-bag-chip"
+                        style="display:inline-flex;align-items:center;gap:5px"
                         [disabled]="s.displayItems.length >= s.maxSlots"
                         (click)="stall.moveFishToDisplay(f.uid)">
-                        + {{ f.nameTh }} ({{ f.weightKg }} กก.)
+                        @if (thumbs.getThumb(f.speciesId); as bImg) {
+                          <img [src]="bImg" [alt]="f.nameTh" style="width:22px;height:22px;object-fit:contain" />
+                        }
+                        <span>+ {{ f.nameTh }} ({{ f.weightKg }} กก.)</span>
                       </button>
                     }
                   </div>
@@ -285,6 +295,7 @@ export class FishStallUiComponent {
   readonly stall = inject(FishStallService);
   readonly inv = inject(FishInventoryService);
   readonly market = inject(FishMarketService);
+  readonly thumbs = inject(FishThumbnailService);
   readonly fishing = inject(FishingService);
   readonly anglerRank = inject(AnglerRankService);
   readonly clock = inject(WorldClockService);

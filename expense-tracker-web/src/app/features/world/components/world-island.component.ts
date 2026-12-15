@@ -1477,65 +1477,118 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildClouds(scene: THREE.Scene): void {
-    const g1 = new THREE.SphereGeometry(1.3, 12, 8);
-    g1.scale(1.45, 0.78, 1.05);
-    const g2 = new THREE.SphereGeometry(1.3, 12, 8);
-    g2.scale(1.0, 0.68, 0.85);
-    g2.translate(1.25, -0.15, 0.25);
-    const g3 = new THREE.SphereGeometry(1.3, 12, 8);
-    g3.scale(0.95, 0.65, 0.8);
-    g3.translate(-1.15, -0.18, -0.15);
-    const mergedCloudGeo = mergeGeometries([g1, g2, g3]) ?? g1;
-    g1.dispose();
-    g2.dispose();
-    g3.dispose();
+    // 5 distinct fluffy cloud silhouettes so no two clouds look like clones!
+    const makeCloudVariant = (puffs: Array<[number, number, number, number, number, number]>): THREE.BufferGeometry => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (const [x, y, z, sx, sy, sz] of puffs) {
+        const g = new THREE.SphereGeometry(1.15, 11, 8);
+        g.scale(sx, sy, sz);
+        g.translate(x, y, z);
+        parts.push(g);
+      }
+      const merged = mergeGeometries(parts) ?? parts[0];
+      for (const p of parts) p.dispose();
+      return merged;
+    };
 
-    const sunnySpots: [number, number, number, number][] = [
-      [-30, 22.5, -18, 1.0],
-      [-14, 24.0, -5, 1.05],
-      [6, 22.8, -22, 1.0],
-      [22, 23.4, -10, 1.05],
-      [-20, 22.0, 14, 1.0],
-      [8, 23.2, 12, 1.0],
-      [28, 22.4, 18, 1.0]
-    ];
-    // Extra thick billowing clouds that roll in during cloudy / rainy / snowy weather!
-    const stormSpots: [number, number, number, number][] = [
-      [-34, 19.5, 4, 1.65],
-      [-22, 20.2, -14, 1.75],
-      [-8, 19.8, -16, 1.8],
-      [4, 20.5, -6, 1.7],
-      [18, 19.6, -20, 1.85],
-      [30, 20.0, -4, 1.65],
-      [-12, 19.4, 8, 1.75],
-      [2, 20.0, 22, 1.7],
-      [16, 19.5, 6, 1.8],
-      [-26, 20.4, 24, 1.6],
-      [22, 19.8, 26, 1.75]
+    const variants: THREE.BufferGeometry[] = [
+      // 0: Tall fluffy cumulus
+      makeCloudVariant([
+        [0, 0.25, 0, 1.35, 1.05, 1.15],
+        [1.25, -0.15, 0.2, 1.05, 0.78, 0.95],
+        [-1.2, -0.18, -0.15, 1.1, 0.75, 0.9],
+        [0.45, 0.65, -0.2, 0.95, 0.82, 0.85],
+        [-0.55, 0.45, 0.35, 0.85, 0.7, 0.8]
+      ]),
+      // 1: Long wispy cirrus/stratus
+      makeCloudVariant([
+        [-1.9, -0.1, 0.1, 1.25, 0.52, 0.78],
+        [-0.6, 0.08, -0.1, 1.55, 0.62, 0.88],
+        [0.85, 0.02, 0.18, 1.4, 0.56, 0.82],
+        [2.05, -0.12, -0.1, 1.05, 0.46, 0.7]
+      ]),
+      // 2: Wide twin-peak cotton cloud
+      makeCloudVariant([
+        [-1.35, 0.15, 0.1, 1.25, 0.9, 1.0],
+        [-0.25, -0.15, 0.25, 1.1, 0.68, 0.95],
+        [1.15, 0.28, -0.1, 1.35, 0.95, 1.05],
+        [2.2, -0.2, 0.15, 0.9, 0.62, 0.8],
+        [-2.35, -0.22, -0.15, 0.88, 0.6, 0.78]
+      ]),
+      // 3: Compact cute puffy cluster
+      makeCloudVariant([
+        [0, 0.1, 0, 1.1, 0.82, 0.98],
+        [0.9, -0.12, 0.3, 0.82, 0.64, 0.78],
+        [-0.85, -0.1, -0.25, 0.85, 0.66, 0.8]
+      ]),
+      // 4: Thick broad storm-bank cloud
+      makeCloudVariant([
+        [-2.1, -0.15, 0.3, 1.35, 0.78, 1.15],
+        [-0.8, 0.35, -0.2, 1.55, 1.05, 1.25],
+        [0.65, 0.45, 0.25, 1.6, 1.1, 1.3],
+        [2.0, -0.05, -0.15, 1.35, 0.82, 1.1],
+        [0.0, -0.2, 0.95, 1.25, 0.68, 0.95],
+        [-0.2, -0.18, -0.95, 1.2, 0.68, 0.95]
+      ])
     ];
 
-    const addCloud = (cx: number, cy: number, cz: number, sc: number, isStormOnly: boolean) => {
+    const sunnySpots: [number, number, number][] = [
+      [-30, 22.5, -18],
+      [-14, 24.4, -5],
+      [6, 22.8, -22],
+      [22, 23.8, -10],
+      [-20, 21.8, 14],
+      [8, 23.4, 12],
+      [28, 22.2, 18]
+    ];
+    // Extra thick billowing clouds that roll in during cloudy / rainy / snowy weather
+    const stormSpots: [number, number, number][] = [
+      [-34, 19.3, 4],
+      [-22, 20.5, -14],
+      [-8, 19.7, -16],
+      [4, 20.8, -6],
+      [18, 19.5, -20],
+      [30, 20.1, -4],
+      [-12, 19.2, 8],
+      [2, 20.2, 22],
+      [16, 19.6, 6],
+      [-26, 20.6, 24],
+      [22, 19.9, 26]
+    ];
+
+    const addCloud = (cx: number, cy: number, cz: number, isStormOnly: boolean) => {
       const cloudMat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         roughness: 0.94,
         transparent: true,
         opacity: 0.88
       });
+      // Pick random silhouette (storm clouds favor broader variants 0, 2, 4)
+      const vIdx = isStormOnly
+        ? [0, 2, 4, 4, 1][Math.floor(Math.random() * 5)]
+        : Math.floor(Math.random() * 4);
+      const baseScale = isStormOnly ? 1.3 + Math.random() * 0.65 : 0.72 + Math.random() * 0.58;
+      const sx = baseScale * (0.88 + Math.random() * 0.34);
+      const sy = baseScale * (0.78 + Math.random() * 0.32);
+      const sz = baseScale * (0.85 + Math.random() * 0.34);
+
       const cg = new THREE.Group();
       cg.name = isStormOnly ? 'stormCloud' : 'sunnyCloud';
-      cg.position.set(cx, cy, cz);
-      cg.scale.setScalar(sc);
+      cg.position.set(cx + (Math.random() - 0.5) * 4, cy + (Math.random() - 0.5) * 1.4, cz + (Math.random() - 0.5) * 4);
+      cg.rotation.y = Math.random() * Math.PI * 2;
+      cg.scale.set(sx, sy, sz);
       cg.visible = !isStormOnly;
       cg.userData['cloudMat'] = cloudMat;
       cg.userData['isStormOnly'] = isStormOnly;
       cg.userData['baseOpacity'] = 0.88;
-      cg.add(new THREE.Mesh(mergedCloudGeo, cloudMat));
+      cg.userData['speedMult'] = 0.72 + Math.random() * 0.58;
+      cg.add(new THREE.Mesh(variants[vIdx], cloudMat));
       scene.add(cg);
       this.cloudGroups.push(cg);
     };
 
-    for (const [cx, cy, cz, sc] of sunnySpots) addCloud(cx, cy, cz, sc, false);
-    for (const [cx, cy, cz, sc] of stormSpots) addCloud(cx, cy, cz, sc, true);
+    for (const [cx, cy, cz] of sunnySpots) addCloud(cx, cy, cz, false);
+    for (const [cx, cy, cz] of stormSpots) addCloud(cx, cy, cz, true);
   }
 
   private buildIsland(scene: THREE.Scene): void {
@@ -4722,8 +4775,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     for (let i = 0; i < this.cloudGroups.length; i++) {
       const cg = this.cloudGroups[i];
       if (!cg.visible) continue;
-      cg.position.x += cloudSpeed * dt;
-      if (cg.position.x > 44) cg.position.x = -44;
+      const spdMult = (cg.userData['speedMult'] as number) ?? 1.0;
+      cg.position.x += cloudSpeed * spdMult * dt;
+      if (cg.position.x > 46) cg.position.x = -46;
       const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
       if (cMat && this.camera) {
         const baseOp = (cg.userData['baseOpacity'] as number) ?? 0.88;

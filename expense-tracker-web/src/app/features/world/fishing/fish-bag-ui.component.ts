@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FishingService } from './fishing.service';
-import { FishInventoryService } from './fish-inventory.service';
+import { FishInventoryService, InventoryFishItem } from './fish-inventory.service';
 import { FishMarketService } from './fish-market.service';
 import { FishStallService } from './fish-stall.service';
+import { FishThumbnailService } from './fish-thumbnail.service';
 import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
 
 @Component({
@@ -12,155 +13,154 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
   imports: [CommonModule],
   template: `
     @if (fishing.bagOpen()) {
-      <div class="bg-backdrop" (click)="fishing.closeBag()">
-        <div class="bg-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
-          <header class="bg-head">
-            <div>
-              <h3>{{ inv.bagConfig().icon }} กระเป๋าเก็บปลา</h3>
-              <p class="bg-sub">
-                {{ inv.bagConfig().nameTh }} •
-                {{ inv.items().length }}/{{ inv.bagConfig().maxSlots }} ตัว •
-                {{ inv.currentWeightKg() }}/{{ inv.bagConfig().maxWeightKg }} กก.
-                @if (inv.hasLowFreshnessWarning()) {
-                  <span class="bg-warn">• ⚠️ มีปลาใกล้ไม่สด!</span>
-                }
-              </p>
+      <div class="bp-backdrop" (click)="fishing.closeBag()">
+        <div class="bp-window" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+          <header class="bp-head">
+            <div class="bp-title-wrap">
+              <span class="bp-bag-ico">{{ inv.bagConfig().icon }}</span>
+              <div>
+                <h3>กระเป๋าเก็บปลา ({{ inv.bagConfig().nameTh }})</h3>
+                <div class="bp-wbar-row">
+                  <div class="bp-wbar">
+                    <div
+                      class="bp-wfill"
+                      [class.warn]="inv.isOverweight()"
+                      [style.width.%]="weightPct()"></div>
+                  </div>
+                  <span class="bp-wtxt">{{ inv.currentWeightKg() }}/{{ inv.bagConfig().maxWeightKg }} กก. • {{ inv.items().length }}/{{ inv.bagConfig().maxSlots }} ช่อง</span>
+                </div>
+              </div>
             </div>
-            <div class="bg-head-r">
-              <span class="bg-coin">🪙 {{ fishing.data().coins | number }}</span>
-              <button type="button" class="bg-close" (click)="fishing.closeBag()">✕</button>
-            </div>
+            <button type="button" class="bp-close" (click)="fishing.closeBag()">✕</button>
           </header>
 
-          <div class="bg-tabs">
-            <button type="button" class="bg-tab" [class.active]="tab() === 'bag'" (click)="tab.set('bag')">
-              🎒 ปลาในกระเป๋า ({{ inv.items().length }})
+          <div class="bp-tabs">
+            <button type="button" class="bp-tab" [class.active]="tab() === 'slots'" (click)="tab.set('slots')">
+              🎒 ช่องกระเป๋า ({{ inv.items().length }}/{{ inv.bagConfig().maxSlots }})
             </button>
-            <button type="button" class="bg-tab" [class.active]="tab() === 'market'" (click)="tab.set('market')">
-              📊 ราคาอ้างอิงวันนี้
-            </button>
-            <button type="button" class="bg-tab" [class.active]="tab() === 'upgrade'" (click)="tab.set('upgrade')">
+            <button type="button" class="bp-tab" [class.active]="tab() === 'upgrade'" (click)="tab.set('upgrade')">
               ⬆️ อัปเกรดกระเป๋า
             </button>
           </div>
 
           @if (feedback()) {
-            <div class="bg-toast">{{ feedback() }}</div>
+            <div class="bp-toast">{{ feedback() }}</div>
           }
 
-          @if (tab() === 'bag') {
-            <div class="bg-bar">
-              <span class="bg-est">มูลค่าประเมินในกระเป๋า: <strong>🪙 ~{{ totalSellableValue() | number }}</strong></span>
-              <div class="bg-bar-acts">
-                @if (inv.state().bagTier === 'cooler') {
-                  <button type="button" class="bg-btn ghost" (click)="buyIce()">❄️ น้ำแข็ง (15🪙)</button>
-                }
-                <button type="button" class="bg-btn gold" (click)="goToVillageStall()">
-                  🏪 ไปร้านปลาในหมู่บ้าน
-                </button>
-              </div>
-            </div>
-
-            <div class="bg-body">
-              @if (inv.items().length === 0) {
-                <div class="bg-empty">
-                  <div class="bg-empty-ico">🎣</div>
-                  <p>ยังไม่มีปลาในกระเป๋า</p>
-                  <small>ไปตกปลาแล้วเก็บลงกระเป๋า จากนั้นนำมาจัดลงตู้โชว์และเปิดแผงขายที่ร้านปลาในหมู่บ้านช่วงเย็น (17:00–21:00 น.)</small>
-                </div>
-              } @else {
-                <div class="bg-list">
-                  @for (item of inv.items(); track item.uid) {
+          @if (tab() === 'slots') {
+            <div class="bp-body">
+              <!-- RPG Backpack Slot Grid -->
+              <div class="bp-grid">
+                @for (slot of slotCells(); track slot.index) {
+                  @if (slot.item; as item) {
                     @let fresh = inv.getFreshnessPct(item);
-                    @let price = market.estimateWholesalePrice(item);
-                    <div class="bg-row" [class.locked]="item.lockedForKeep">
-                      <div class="bg-info">
-                        <div class="bg-name-row">
-                          <span class="bg-dot" [style.background]="rarityMeta[item.rarity].color"></span>
-                          <strong>{{ item.nameTh }}</strong>
-                          @if (item.isTrophy) {
-                            <span class="bg-tag gold">🏆 Trophy</span>
-                          }
-                          <span class="bg-tag" [class.low]="fresh < 40">
-                            {{ fresh >= 70 ? '✨ สด' : fresh >= 40 ? '💧 ปกติ' : '⚠️ ช้ำ' }} {{ fresh }}%
-                          </span>
-                        </div>
-                        <div class="bg-meta">
-                          {{ item.sizeCm }} ซม. • {{ item.weightKg }} กก. • ราคาอ้างอิง ~🪙{{ price | number }}
-                        </div>
+                    @let thumb = thumbs.getThumb(item.speciesId);
+                    <button
+                      type="button"
+                      class="bp-cell filled"
+                      [class.selected]="selectedUid() === item.uid"
+                      [style.borderColor]="rarityMeta[item.rarity].color"
+                      (click)="selectItem(item.uid)">
+                      @if (item.isTrophy) {
+                        <span class="bp-badge-tl">🏆</span>
+                      }
+                      @if (item.lockedForKeep) {
+                        <span class="bp-badge-tr">🔒</span>
+                      }
+                      @if (thumb) {
+                        <img [src]="thumb" [alt]="item.nameTh" class="bp-fish-img" />
+                      } @else {
+                        <span class="bp-fish-fallback">🐟</span>
+                      }
+                      <span class="bp-cell-name">{{ item.nameTh }}</span>
+                      <span class="bp-cell-kg">{{ item.weightKg }} กก.</span>
+                      <div class="bp-fresh-track">
+                        <div
+                          class="bp-fresh-fill"
+                          [class.low]="fresh < 40"
+                          [style.width.%]="fresh"></div>
                       </div>
-                      <div class="bg-acts">
-                        <button
-                          type="button"
-                          class="bg-lock"
-                          [title]="item.lockedForKeep ? 'ปลดล็อก' : 'ล็อกเก็บไว้'"
-                          (click)="inv.toggleLock(item.uid)">
-                          {{ item.lockedForKeep ? '🔒' : '🔓' }}
-                        </button>
-                      </div>
+                    </button>
+                  } @else {
+                    <div class="bp-cell empty">
+                      <span class="bp-empty-dot">ว่าง</span>
                     </div>
                   }
+                }
+              </div>
+
+              <!-- Selected Fish Detail Card -->
+              @if (selectedItem(); as sel) {
+                @let sFresh = inv.getFreshnessPct(sel);
+                @let sPrice = market.estimateWholesalePrice(sel);
+                @let sThumb = thumbs.getThumb(sel.speciesId);
+                <div class="bp-detail">
+                  <div class="bp-det-left">
+                    @if (sThumb) {
+                      <img [src]="sThumb" [alt]="sel.nameTh" class="bp-det-img" />
+                    } @else {
+                      <span class="bp-det-fallback">🐟</span>
+                    }
+                    <div>
+                      <div class="bp-det-name">
+                        <strong>{{ sel.nameTh }}</strong>
+                        <span class="bp-rar" [style.background]="rarityMeta[sel.rarity].color">
+                          {{ rarityMeta[sel.rarity].labelTh }}
+                        </span>
+                      </div>
+                      <div class="bp-det-meta">
+                        ขนาด {{ sel.sizeCm }} ซม. • หนัก {{ sel.weightKg }} กก. • ความสด {{ sFresh }}% • อ้างอิง ~🪙{{ sPrice | number }}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="bp-det-acts">
+                    <button type="button" class="bp-btn ghost" (click)="inv.toggleLock(sel.uid)">
+                      {{ sel.lockedForKeep ? '🔒 ล็อกอยู่' : '🔓 ล็อกเก็บ' }}
+                    </button>
+                    <button type="button" class="bp-btn gold" (click)="goToVillageStall()">
+                      🏪 ไปลงตู้โชว์ร้านปลา
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="bp-footer-bar">
+                  @if (inv.state().bagTier === 'cooler') {
+                    <button type="button" class="bp-btn ghost" (click)="buyIce()">❄️ ซื้อน้ำแข็ง (15🪙)</button>
+                  } @else {
+                    <span class="bp-tip">แตะที่ช่องปลาเพื่อดูรายละเอียด หรือนำไปลงตู้โชว์ที่ร้านปลาในหมู่บ้าน</span>
+                  }
+                  <button type="button" class="bp-btn gold" (click)="goToVillageStall()">
+                    🏪 เปิดร้านปลาในหมู่บ้าน
+                  </button>
                 </div>
               }
             </div>
           }
 
-          @if (tab() === 'market') {
-            <div class="bg-body">
-              <p class="bg-hint">ราคาตลาดรับซื้อปรับเปลี่ยนทุกวันบนเกาะ (ขายชนิดเดิมซ้ำหลายตัวในวันเดียวกันราคาจะลดลงทีละ 8% สูงสุด 50%)</p>
-              <div class="bg-list">
-                @for (q of marketQuotes(); track q.species.id) {
-                  <div class="bg-row">
-                    <div class="bg-info">
-                      <div class="bg-name-row">
-                        <span class="bg-dot" [style.background]="rarityMeta[q.species.rarity].color"></span>
-                        <strong>{{ q.species.nameTh }}</strong>
-                        <span class="bg-tag">{{ rarityMeta[q.species.rarity].labelTh }}</span>
-                      </div>
-                      <div class="bg-meta">ดัชนีตลาด ×{{ q.demandIndex.toFixed(2) }}</div>
-                    </div>
-                    <div class="bg-price-col">
-                      <strong>🪙 {{ q.todayPricePerKg | number }}/กก.</strong>
-                      <span class="bg-trend" [class.up]="q.trend === 'up'" [class.down]="q.trend === 'down'">
-                        {{ q.trend === 'up' ? '📈 ขึ้น' : q.trend === 'down' ? '📉 ลง' : '➖ ทรงตัว' }}
-                      </span>
-                    </div>
-                  </div>
-                }
-              </div>
-            </div>
-          }
-
           @if (tab() === 'upgrade') {
-            <div class="bg-body">
-              <div class="bg-list">
+            <div class="bp-body">
+              <div class="bp-upg-list">
                 @for (tier of bagTiers; track tier.id) {
                   @let owned = isTierOwned(tier.id);
                   @let rankOk = fishing.anglerRank.rank() >= tier.requiredRank;
-                  <div class="bg-row" [class.owned]="owned">
-                    <div class="bg-info">
-                      <div class="bg-name-row">
-                        <span>{{ tier.icon }}</span>
-                        <strong>{{ tier.nameTh }}</strong>
-                        <span class="bg-tag">Rank {{ tier.requiredRank }}+</span>
-                      </div>
-                      <div class="bg-meta">
-                        จุ {{ tier.maxSlots }} ตัว • รับน้ำหนัก {{ tier.maxWeightKg }} กก. • ความสดลด {{ tier.freshnessDecayPerHour }}%/ชม.
+                  <div class="bp-upg-row" [class.owned]="owned">
+                    <div>
+                      <strong>{{ tier.icon }} {{ tier.nameTh }}</strong>
+                      <div class="bp-det-meta">
+                        {{ tier.maxSlots }} ช่อง • รับน้ำหนัก {{ tier.maxWeightKg }} กก. • ความสดลด {{ tier.freshnessDecayPerHour }}%/ชม.
                       </div>
                     </div>
-                    <div class="bg-acts">
-                      @if (owned) {
-                        <span class="bg-owned">✓ ใช้งานแล้ว</span>
-                      } @else {
-                        <button
-                          type="button"
-                          class="bg-sell"
-                          [disabled]="!rankOk || fishing.data().coins < tier.price"
-                          (click)="upgradeBag(tier.id, tier.nameTh)">
-                          {{ !rankOk ? ('🔒 Rank ' + tier.requiredRank) : ('🪙 ' + (tier.price | number)) }}
-                        </button>
-                      }
-                    </div>
+                    @if (owned) {
+                      <span class="bp-owned">✓ ใช้งานแล้ว</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="bp-btn gold"
+                        [disabled]="!rankOk || fishing.data().coins < tier.price"
+                        (click)="upgradeBag(tier.id, tier.nameTh)">
+                        {{ !rankOk ? ('🔒 Rank ' + tier.requiredRank) : ('🪙 ' + (tier.price | number)) }}
+                      </button>
+                    }
                   </div>
                 }
               </div>
@@ -171,74 +171,86 @@ import { BAG_TIERS, BagTierId, RARITY_META } from './fishing.config';
     }
   `,
   styles: [`
-    .bg-backdrop{position:fixed;inset:0;z-index:10120;background:rgba(2,6,23,.76);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px}
-    .bg-modal{width:100%;max-width:560px;max-height:86dvh;display:flex;flex-direction:column;border-radius:20px;background:#0B1220;border:1px solid rgba(52,211,153,.4);box-shadow:0 24px 60px rgba(0,0,0,.7);color:#F1F5F9;overflow:hidden}
-    .bg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:14px 16px;background:rgba(6,40,37,.9);border-bottom:1px solid #1E293B}
-    .bg-head h3{margin:0;font-size:15px;font-weight:800;color:#fff}
-    .bg-sub{margin:3px 0 0;font-size:11px;color:#94A3B8}
-    .bg-warn{color:#FBBF24;font-weight:700}
-    .bg-head-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
-    .bg-coin{padding:4px 10px;border-radius:999px;background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.45);color:#FDE68A;font-size:12px;font-weight:800}
-    .bg-close{width:30px;height:30px;border-radius:999px;border:1px solid #334155;background:#0F172A;color:#CBD5E1;cursor:pointer}
-    .bg-tabs{display:flex;gap:6px;padding:10px 14px 6px;border-bottom:1px solid #1E293B}
-    .bg-tab{flex:1;padding:7px 8px;border-radius:10px;border:1px solid #1E293B;background:#0F172A;color:#94A3B8;font-size:11px;font-weight:700;cursor:pointer}
-    .bg-tab.active{background:#10B981;color:#062825;border-color:#6EE7B7}
-    .bg-toast{margin:8px 14px 0;padding:7px 12px;border-radius:10px;background:rgba(16,185,129,.2);border:1px solid #10B981;color:#A7F3D0;font-size:12px;font-weight:700;text-align:center}
-    .bg-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;background:#0F172A;border-bottom:1px solid #1E293B;font-size:12px}
-    .bg-est strong{color:#FDE68A}
-    .bg-bar-acts{display:flex;gap:6px}
-    .bg-btn{padding:6px 12px;border-radius:10px;border:0;font-size:11px;font-weight:800;cursor:pointer}
-    .bg-btn.gold{background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#1E1B08}
-    .bg-btn.ghost{background:#1E293B;color:#E2E8F0;border:1px solid #334155}
-    .bg-btn:disabled{opacity:.45;cursor:not-allowed}
-    .bg-body{flex:1;overflow-y:auto;padding:12px 14px}
-    .bg-empty{text-align:center;padding:28px 14px;color:#94A3B8}
-    .bg-empty-ico{font-size:36px;margin-bottom:6px}
-    .bg-empty p{margin:0 0 4px;font-size:14px;font-weight:700;color:#E2E8F0}
-    .bg-hint{margin:0 0 10px;font-size:11px;color:#94A3B8}
-    .bg-list{display:flex;flex-direction:column;gap:8px}
-    .bg-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#111B2E;border:1px solid #1E293B}
-    .bg-row.locked{border-color:rgba(251,191,36,.35)}
-    .bg-row.owned{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.08)}
-    .bg-info{min-width:0;flex:1}
-    .bg-name-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px}
-    .bg-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}
-    .bg-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:#1E293B;color:#CBD5E1;font-weight:700}
-    .bg-tag.gold{background:rgba(251,191,36,.2);color:#FDE68A}
-    .bg-tag.low{background:rgba(244,63,94,.2);color:#FDA4AF}
-    .bg-meta{font-size:11px;color:#94A3B8;margin-top:3px}
-    .bg-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
-    .bg-lock{width:30px;height:30px;border-radius:8px;border:1px solid #334155;background:#0F172A;cursor:pointer}
-    .bg-sell{padding:6px 10px;border-radius:10px;border:0;background:#10B981;color:#062825;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
-    .bg-sell:disabled{opacity:.4;cursor:not-allowed}
-    .bg-owned{font-size:11px;font-weight:800;color:#6EE7B7}
-    .bg-price-col{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:#FDE68A;flex-shrink:0}
-    .bg-trend{font-size:10px;color:#94A3B8}.bg-trend.up{color:#34D399}.bg-trend.down{color:#FB7185}
+    .bp-backdrop{position:fixed;inset:0;z-index:10120;background:rgba(2,6,23,.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px}
+    .bp-window{width:min(540px,100%);max-height:86dvh;display:flex;flex-direction:column;border-radius:22px;background:linear-gradient(180deg,#1a1410,#0f172a);border:2px solid #92400e;box-shadow:0 24px 60px rgba(0,0,0,.78);color:#f8fafc;overflow:hidden}
+    .bp-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 15px;background:rgba(120,53,15,.35);border-bottom:1px solid rgba(217,119,6,.35)}
+    .bp-title-wrap{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+    .bp-bag-ico{font-size:28px;line-height:1}
+    .bp-head h3{margin:0;font-size:15px;font-weight:800;color:#fef3c7}
+    .bp-wbar-row{display:flex;align-items:center;gap:8px;margin-top:4px}
+    .bp-wbar{width:92px;height:7px;border-radius:99px;background:#1e293b;overflow:hidden;flex-shrink:0}
+    .bp-wfill{height:100%;background:#34d399;transition:width .2s}.bp-wfill.warn{background:#f59e0b}
+    .bp-wtxt{font-size:10.5px;color:#cbd5e1;white-space:nowrap}
+    .bp-close{width:30px;height:30px;border-radius:999px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;cursor:pointer;flex-shrink:0}
+    .bp-tabs{display:flex;gap:6px;padding:8px 14px;background:rgba(15,23,42,.75);border-bottom:1px solid #1e293b}
+    .bp-tab{flex:1;padding:7px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#94a3b8;font-size:11.5px;font-weight:800;cursor:pointer}
+    .bp-tab.active{background:#d97706;color:#1c1002;border-color:#fbbf24}
+    .bp-toast{margin:8px 14px 0;padding:7px 12px;border-radius:10px;background:rgba(16,185,129,.22);border:1px solid #10b981;color:#a7f3d0;font-size:12px;font-weight:700;text-align:center}
+    .bp-body{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+    .bp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+    .bp-cell{position:relative;aspect-ratio:1/1.08;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 5px 8px;gap:2px}
+    .bp-cell.empty{background:rgba(15,23,42,.55);border:1.5px dashed #334155}
+    .bp-empty-dot{font-size:10px;color:#475569;font-weight:700}
+    .bp-cell.filled{background:radial-gradient(circle at 50% 35%,rgba(56,189,248,.16),rgba(15,23,42,.92));border:1.5px solid #475569;cursor:pointer;color:#f8fafc;transition:transform .12s,box-shadow .12s}
+    .bp-cell.filled:hover{transform:translateY(-2px)}.bp-cell.selected{box-shadow:0 0 0 2px #fbbf24,0 8px 18px rgba(0,0,0,.5)}
+    .bp-badge-tl{position:absolute;top:4px;left:5px;font-size:11px}.bp-badge-tr{position:absolute;top:4px;right:5px;font-size:11px}
+    .bp-fish-img{width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.55))}
+    .bp-fish-fallback{font-size:32px;line-height:1}
+    .bp-cell-name{font-size:10px;font-weight:800;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .bp-cell-kg{font-size:9.5px;color:#94a3b8}
+    .bp-fresh-track{position:absolute;bottom:4px;left:8px;right:8px;height:4px;border-radius:99px;background:#1e293b;overflow:hidden}
+    .bp-fresh-fill{height:100%;background:#34d399}.bp-fresh-fill.low{background:#f43f5e}
+    .bp-detail{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:#111c30;border:1px solid #334155}
+    .bp-det-left{display:flex;align-items:center;gap:10px}
+    .bp-det-img{width:54px;height:54px;object-fit:contain;border-radius:10px;background:rgba(15,23,42,.8);padding:3px}
+    .bp-det-fallback{font-size:34px}
+    .bp-det-name{display:flex;align-items:center;gap:6px;font-size:13px}
+    .bp-rar{font-size:10px;padding:1px 7px;border-radius:99px;color:#0b1322;font-weight:800}
+    .bp-det-meta{font-size:11px;color:#94a3b8;margin-top:2px}
+    .bp-det-acts,.bp-footer-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+    .bp-tip{font-size:11px;color:#94a3b8}
+    .bp-btn{padding:7px 12px;border-radius:10px;border:0;font-size:11.5px;font-weight:800;cursor:pointer}
+    .bp-btn.gold{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1c1002}
+    .bp-btn.ghost{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
+    .bp-btn:disabled{opacity:.42;cursor:not-allowed}
+    .bp-upg-list{display:flex;flex-direction:column;gap:8px}
+    .bp-upg-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#111c30;border:1px solid #1e293b}
+    .bp-upg-row.owned{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.08)}
+    .bp-owned{font-size:11px;font-weight:800;color:#6ee7b7}
   `]
 })
 export class FishBagUiComponent {
   readonly fishing = inject(FishingService);
   readonly inv = inject(FishInventoryService);
   readonly market = inject(FishMarketService);
+  readonly thumbs = inject(FishThumbnailService);
   private readonly stall = inject(FishStallService);
 
-  readonly tab = signal<'bag' | 'market' | 'upgrade'>('bag');
+  readonly tab = signal<'slots' | 'upgrade'>('slots');
+  readonly selectedUid = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
   readonly rarityMeta = RARITY_META;
   readonly bagTiers = BAG_TIERS;
 
-  readonly sellableCount = computed(() =>
-    this.inv.items().filter((i) => !i.lockedForKeep && !i.boundOrderId).length
+  readonly weightPct = computed(() =>
+    Math.min(100, Math.round((this.inv.currentWeightKg() / Math.max(1, this.inv.bagConfig().maxWeightKg)) * 100))
   );
 
-  readonly totalSellableValue = computed(() =>
-    this.inv
-      .items()
-      .filter((i) => !i.lockedForKeep && !i.boundOrderId)
-      .reduce((sum, item, idx) => sum + this.market.estimateWholesalePrice(item, idx > 0 ? 0 : 0), 0)
-  );
+  readonly slotCells = computed<Array<{ index: number; item: InventoryFishItem | null }>>(() => {
+    const max = this.inv.bagConfig().maxSlots;
+    const list = this.inv.items();
+    return Array.from({ length: max }, (_, i) => ({ index: i, item: list[i] ?? null }));
+  });
 
-  readonly marketQuotes = computed(() => this.market.getAllQuotes());
+  readonly selectedItem = computed<InventoryFishItem | null>(() => {
+    const uid = this.selectedUid();
+    if (!uid) return null;
+    return this.inv.items().find((i) => i.uid === uid) ?? null;
+  });
+
+  selectItem(uid: string): void {
+    this.selectedUid.set(this.selectedUid() === uid ? null : uid);
+  }
 
   private flash(msg: string): void {
     this.feedback.set(msg);

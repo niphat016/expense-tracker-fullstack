@@ -33,6 +33,8 @@ import { CharacterAnimController, GlbLoaderService } from '../services/glb-loade
 import { WORLD_SCALE as WORLD_HEIGHTS } from '../config/world-scale.config';
 import { ExclusionCircle, LivingMovementSystem } from '../services/living-movement.controller';
 import { FishingSpotConfig } from '../fishing/fishing.config';
+import { FishingService } from '../fishing/fishing.service';
+import { FishingSceneService, isPointInFishingExclusionZone } from '../fishing/fishing-scene.service';
 
 interface Zone3D {
   code: string;
@@ -277,6 +279,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly injector = inject(Injector);
   private readonly sfx = inject(WorldSfxService);
   private readonly glbLoader = inject(GlbLoaderService);
+  private readonly fishingSvc = inject(FishingService);
+  private readonly fishingScene = inject(FishingSceneService);
 
   @Input({ required: true }) regions: WorldRegion[] = [];
   @Input() quests: WorldQuest[] = [];
@@ -683,7 +687,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private fishingWaypoints: Array<[number, number]> = [];
   private fishingArriveCb: (() => void) | null = null;
   private fishingActiveSpot: FishingSpotConfig | null = null;
-  private savedCamBeforeFishing: { pos: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private savedCamBeforeFishing: { pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null;
+  private fishingCamBasePos = new THREE.Vector3();
   private fishingPropGroup: THREE.Group | null = null;
   private fishingBobber: THREE.Mesh | null = null;
 
@@ -692,7 +697,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!this.savedCamBeforeFishing && this.camera && this.controls) {
       this.savedCamBeforeFishing = {
         pos: this.camera.position.clone(),
-        target: this.controls.target.clone()
+        target: this.controls.target.clone(),
+        fov: this.camera.fov
       };
     }
     this.fishingActiveSpot = spot;
@@ -722,56 +728,44 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.playerAnimCtrl?.play('idle', 1);
     if (this.camera && this.controls) {
       if (!this.savedCamBeforeFishing) {
-        this.savedCamBeforeFishing = { pos: this.camera.position.clone(), target: this.controls.target.clone() };
+        this.savedCamBeforeFishing = {
+          pos: this.camera.position.clone(),
+          target: this.controls.target.clone(),
+          fov: this.camera.fov
+        };
       }
-      this.camera.position.set(...spot.camPos);
-      this.controls.target.set(...spot.camTarget);
+      const preset = this.fishingScene.getPresetForSpot(spot.id);
+      this.camera.fov = preset.fov;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(...preset.camPos);
+      this.fishingCamBasePos.set(...preset.camPos);
+      this.controls.target.set(...preset.camTarget);
       this.controls.update();
     }
+    this.fishingScene.enterSpot(spot);
   }
 
-  handleFishingAction(action: 'cast' | 'bite' | 'reel' | 'reset', spot: FishingSpotConfig): void {
+  handleFishingAction(action: 'cast' | 'bite' | 'reel' | 'reset', _spot: FishingSpotConfig): void {
     if (!this.scene) return;
     if (action === 'reset') {
-      if (this.fishingPropGroup) this.fishingPropGroup.visible = false;
       this.playerAnimCtrl?.play('idle', 1);
       return;
     }
-    if (!this.fishingPropGroup) {
-      const g = new THREE.Group();
-      const rod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.02, 0.04, 1.8, 6),
-        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 })
-      );
-      rod.rotation.x = 0.65;
-      rod.position.set(0.28, 0.95, 0.55);
-      const bobber = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 10, 8),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.25 })
-      );
-      g.add(rod, bobber);
-      this.scene.add(g);
-      this.fishingPropGroup = g;
-      this.fishingBobber = bobber;
-    }
-    this.fishingPropGroup.visible = true;
-    this.fishingPropGroup.position.set(spot.standPos[0], spot.standPos[1], spot.standPos[2]);
-    this.fishingPropGroup.rotation.y = spot.facingYaw;
-    if (this.fishingBobber) {
-      const localWater = new THREE.Vector3(...spot.waterPos).sub(this.fishingPropGroup.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -spot.facingYaw);
-      this.fishingBobber.position.copy(localWater);
-      if (action === 'bite') this.fishingBobber.position.y -= 0.14;
-    }
-    if (action === 'cast') this.playerAnimCtrl?.play('wave', 1.35);
-    else if (action === 'reel') this.playerAnimCtrl?.play('thumbsUp', 1.2);
+    if (action === 'cast') this.playerAnimCtrl?.play('wave', 1.25);
+    else if (action === 'bite') this.playerAnimCtrl?.play('pull', 1.2);
+    else if (action === 'reel') this.playerAnimCtrl?.play('thumbsUp', 1.15);
   }
 
   exitFishingView(): void {
     this.fishingWaypoints = [];
     this.fishingArriveCb = null;
     this.fishingActiveSpot = null;
+    this.fishingScene.exitSpot();
+    this.playerAnimCtrl?.play('idle', 1);
     if (this.fishingPropGroup) this.fishingPropGroup.visible = false;
     if (this.savedCamBeforeFishing && this.camera && this.controls) {
+      this.camera.fov = this.savedCamBeforeFishing.fov;
+      this.camera.updateProjectionMatrix();
       this.camera.position.copy(this.savedCamBeforeFishing.pos);
       this.controls.target.copy(this.savedCamBeforeFishing.target);
       this.controls.update();
@@ -810,6 +804,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     for (const spot of this.lockedFishingSpots) {
       if (this.lockedSpotFogGroups.has(spot.id)) continue;
       const grp = new THREE.Group();
+      grp.name = `lockedSpotFog_${spot.id}`;
       const cx = (spot.standPos[0] + spot.waterPos[0]) * 0.5;
       const cz = (spot.standPos[2] + spot.waterPos[2]) * 0.5;
       const cy = Math.max(spot.standPos[1], spot.waterPos[1]) + 0.5;
@@ -825,6 +820,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       });
       for (const [ox, oy, oz, rad] of puffOffsets) {
         const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mat);
+        puff.name = `lockedSpotFogPuff_${spot.id}`;
         puff.position.set(ox, oy, oz);
         puff.scale.set(1.25, 0.72, 1.15);
         grp.add(puff);
@@ -1238,21 +1234,27 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.handleResize();
       }, 300);
 
-      if (this.reducedMotion) {
-        this.syncLockedSpotFogs();
-        controls.addEventListener('change', () => {
-          if (this.renderer && this.scene && this.camera) {
-            this.renderer.render(this.scene, this.camera);
-            this.updateOverlays();
-          }
-        });
-        renderer.render(scene, camera);
-        this.updateOverlays();
-      } else {
-        this.syncLockedSpotFogs();
-        this.startLoop();
-        this.updateOverlays();
-      }
+      this.syncLockedSpotFogs();
+      this.startLoop();
+      this.updateOverlays();
+
+      // Guard mobile WebGL context loss/restore so opening modals never leaves models dark
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.stopLoop();
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        if (this.renderer && this.scene) {
+          this.renderer.shadowMap.needsUpdate = true;
+          this.scene.traverse((o) => {
+            if (o instanceof THREE.Mesh) {
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of mats) if (m) m.needsUpdate = true;
+            }
+          });
+        }
+        if (!this.destroyed && !this.renderError()) this.startLoop();
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'ไม่สามารถเริ่มต้น WebGL 3D ได้';
       this.ngZone.run(() => this.renderError.set(msg));
@@ -2655,7 +2657,11 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
 
     // Tree spots are already validated against all exclusion zones during Poisson-disk generation
-    const safeTreeSpots = treeSpots;
+    const safeTreeSpots = treeSpots.filter(([x, , z]) => !isPointInFishingExclusionZone(x, z));
+    const excludedFishingTrees = treeSpots.length - safeTreeSpots.length;
+    if (excludedFishingTrees > 0) {
+      console.info(`[World] Permanent fishing camera tree-exclusion removed ${excludedFishingTrees} overlapping trees (${safeTreeSpots.length} remaining)`);
+    }
     const treeCountsByKind: Record<string, number> = {};
     treeKinds.forEach((k) => {
       const name = treeSpecs[k]?.url.split('/').pop() ?? `kind_${k}`;
@@ -2745,6 +2751,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
             baseMat.needsUpdate = true;
           }
           const inst = new THREE.InstancedMesh(obj.geometry, baseMat, indices.length);
+          inst.name = `inst_${spec.url.split('/').pop()?.replace('.glb', '') ?? 'prop'}`;
           inst.castShadow = castShadows;
           inst.receiveShadow = true;
           inst.frustumCulled = true;
@@ -2814,6 +2821,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     addInstancedGroup([farmSpecs[2]], farmOffset + 2, farmFenceSpots, () => 0, false, false, true);
 
     if (glbGroup.children.length > 0) {
+      glbGroup.name = 'glbTreeAndNatureGroup';
       this.glbTreeGroup = glbGroup;
       glbGroup.visible = this.useGlbTrees();
       parentGroup.add(glbGroup);
@@ -3949,17 +3957,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.autoTier.set(t);
     this.bloomEnabled = t >= 4;
     if (this.bloomPass) this.bloomPass.enabled = this.bloomEnabled;
-    if (this.renderer) {
-      this.renderer.shadowMap.enabled = t >= 1;
-    }
-    if (this.sunLight) {
-      const res = t >= 4 && (typeof window === 'undefined' || window.innerWidth >= 768) ? 2048 : 1024;
-      if (this.sunLight.shadow.mapSize.x !== res) {
-        this.sunLight.shadow.mapSize.set(res, res);
-        this.sunLight.shadow.map?.dispose();
-        this.sunLight.shadow.map = null;
-      }
-    }
+    // Do NOT toggle renderer.shadowMap.enabled or dispose sunLight.shadow.map mid-session!
+    // Doing so on mobile GPUs leaves shadow samplers reading black (0,0,0) when modals drop FPS.
     if (this.fountainSparkles) this.fountainSparkles.visible = t >= 2;
     if (this.driftingLeaves) this.driftingLeaves.visible = t >= 2;
     const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -4112,18 +4111,37 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.destroyed || this.inHouse() || this.scene !== scene) return;
     const useNew = this.useGlbTrees();
 
+    const KNIGHT_HIDDEN_WEAPON_NODES = new Set([
+      '1H_Sword_Offhand',
+      'Badge_Shield',
+      'Rectangle_Shield',
+      'Round_Shield',
+      'Spike_Shield',
+      '1H_Sword',
+      '2H_Sword'
+    ]);
+
     const playerTask = this.glbLoader
-      .loadAnimatedGlbModel('/assets/world/models/characters/robot.glb', WORLD_HEIGHTS.player)
+      .loadAnimatedGlbModel('/assets/world/models/characters/knight.glb', WORLD_HEIGHTS.player)
       .then((res) => {
         if (this.destroyed || this.inHouse() || !this.companionGroup) return;
         const ctrl = new CharacterAnimController(res.scene, res.animations, {
           idle: 'Idle',
-          walk: 'Walking',
-          run: 'Running',
-          wave: 'Wave',
-          thumbsUp: 'ThumbsUp'
+          walk: 'Walking_A',
+          run: 'Running_A',
+          wave: 'Throw',
+          pull: 'Use_Item',
+          thumbsUp: 'Cheer'
         });
+        let handSlot: THREE.Object3D | null = null;
+        res.scene.name = 'playerKnightModel';
         res.scene.traverse((o) => {
+          if (KNIGHT_HIDDEN_WEAPON_NODES.has(o.name)) {
+            o.visible = false;
+          }
+          if (o.name === 'handslot.r') {
+            handSlot = o;
+          }
           if (o instanceof THREE.Mesh) {
             o.castShadow = false;
             o.receiveShadow = false;
@@ -4134,9 +4152,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         this.playerGlbModel = res.scene;
         res.scene.visible = useNew;
         if (this.playerFallbackGroup) this.playerFallbackGroup.visible = !useNew;
+        this.companionGroup.name = 'playerCharacterGroup';
         this.companionGroup.add(res.scene);
+        if (this.camera) {
+          this.fishingScene.attach(scene, this.camera, this.companionGroup, handSlot);
+        }
       })
-      .catch((err) => console.warn('[World] Failed to load player robot.glb, using fallback:', err));
+      .catch((err) => console.warn('[World] Failed to load player knight.glb, using fallback:', err));
 
     const foxTask = this.glbLoader
       .loadAnimatedGlbModel('/assets/world/models/characters/fox.glb', WORLD_HEIGHTS.fox)
@@ -4429,6 +4451,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.lastSec = 0;
   }
 
   private animate(sec: number): void {
@@ -4436,6 +4459,29 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.lastSec = sec;
     this.windUniform.value = sec;
     this.updateLockedSpotFogsAndUnlock(sec);
+    if (this.fishingActiveSpot) {
+      const fPhase = this.fishingSvc.phase();
+      if (fPhase === 'struggling') {
+        this.playerAnimCtrl?.play('pull', this.fishingSvc.struggleThrashing() ? 1.55 : 1.0);
+      }
+      const res = this.fishingScene.update({
+        dt,
+        elapsed: sec,
+        phase: fPhase,
+        spot: this.fishingActiveSpot,
+        shadowProgress: this.fishingSvc.shadowProgress(),
+        bobberDriftPx: this.fishingSvc.bobberDriftPx(),
+        waveFakeShake: this.fishingSvc.waveFakeShake(),
+        struggleTension: this.fishingSvc.struggleTension(),
+        struggleProgress: this.fishingSvc.struggleProgress(),
+        struggleThrashing: this.fishingSvc.struggleThrashing(),
+        pendingSpecies: this.fishingSvc.pendingCatch()?.species ?? null,
+        caughtSpecies: this.fishingSvc.lastCatch()?.species ?? null
+      });
+      if (this.camera && this.fishingCamBasePos.lengthSq() > 0.1 && (fPhase === 'bite' || fPhase === 'struggling')) {
+        this.camera.position.copy(this.fishingCamBasePos).add(res.cameraShakeOffset);
+      }
+    }
     if (this.oceanUniforms) this.oceanUniforms['uTime'].value = sec;
     if (this.fountainSparkles && this.fountainSparkles.visible) {
       const spAttr = this.fountainSparkles.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -4818,6 +4864,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private disposeThree(): void {
+    this.fishingScene.dispose();
     this.controls?.dispose();
     this.controls = null;
     if (this.scene) {

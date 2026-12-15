@@ -30,6 +30,7 @@ export class CharacterAnimController {
       run?: string;
       wave?: string;
       thumbsUp?: string;
+      pull?: string;
       sit?: string;
       sitAlt?: string;
     }
@@ -46,6 +47,7 @@ export class CharacterAnimController {
     register('run', clipMap.run);
     register('wave', clipMap.wave);
     register('thumbsUp', clipMap.thumbsUp);
+    register('pull', clipMap.pull);
     register('sit', clipMap.sit);
     register('sitAlt', clipMap.sitAlt);
     this.play('idle', 1);

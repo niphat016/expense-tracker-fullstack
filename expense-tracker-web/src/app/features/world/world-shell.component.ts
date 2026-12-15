@@ -11,6 +11,7 @@ import { FishingUiComponent } from './fishing/fishing-ui.component';
 import { FishingShopComponent } from './fishing/fishing-shop.component';
 import { AnglerRankModalComponent } from './fishing/angler-rank-modal.component';
 import { FishStallUiComponent } from './fishing/fish-stall-ui.component';
+import { FishBagUiComponent } from './fishing/fish-bag-ui.component';
 import { FishStallService } from './fishing/fish-stall.service';
 import { FishInventoryService } from './fishing/fish-inventory.service';
 import { FishMarketService } from './fishing/fish-market.service';
@@ -42,6 +43,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     FishingShopComponent,
     AnglerRankModalComponent,
     FishStallUiComponent,
+    FishBagUiComponent,
     EventUiComponent
   ],
   template: `
@@ -122,6 +124,10 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
         </div>
 
         <div class="hud-top-actions">
+          <button type="button" (click)="fishing.openBag()" aria-label="เปิดกระเป๋าปลาและตลาดขายปลา" class="hud-btn">
+            <span>🎒</span>
+            <span class="hud-btn-text">ขายปลา ({{ fishInv.items().length }})</span>
+          </button>
           <button type="button" (click)="fishStall.openModal()" aria-label="เปิดแผงขายปลาท่าเรือ" class="hud-btn">
             <span>🏪</span>
             <span class="hud-btn-text">แผงปลา</span>
@@ -274,6 +280,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       <app-fishing-shop />
       <app-angler-rank-modal />
       <app-fish-stall-ui />
+      <app-fish-bag-ui />
       <app-event-ui />
     </div>
   `,

@@ -12,7 +12,9 @@ import {
   RARITY_META,
   ROD_TIERS,
   RolledCatch,
+  STRUGGLE_BY_RARITY,
   WEATHER_LABELS,
+  computeFishWeightKg,
   computeReactionMs,
   getAvailableFish,
   getTimeBandForHour,
@@ -22,6 +24,8 @@ import {
 } from './fishing.config';
 import { FishJournalService } from './fish-journal.service';
 import { AnglerRankService } from './angler-rank.service';
+import { FishInventoryService } from './fish-inventory.service';
+import { FishMarketService } from './fish-market.service';
 import { WorldClockService } from '../services/world-clock.service';
 import { WeatherService } from '../services/weather.service';
 import { WorldSfxService } from '../services/world-sfx.service';
@@ -37,7 +41,9 @@ export interface FishDexEntry {
 export interface CaughtFishResult {
   species: FishSpeciesConfig;
   sizeCm: number;
+  weightKg: number;
   price: number;
+  storedInBag: boolean;
   isTrophy: boolean;
   isNewSpecies: boolean;
   isNewRecord: boolean;
@@ -117,6 +123,9 @@ export class FishingService {
   private readonly sfx = inject(WorldSfxService);
   readonly journal = inject(FishJournalService);
   readonly anglerRank = inject(AnglerRankService);
+  readonly inventory = inject(FishInventoryService);
+  readonly market = inject(FishMarketService);
+  readonly bagOpen = signal<boolean>(false);
 
   private storageKey = 'spendly_fishing_v1_guest';
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -273,6 +282,15 @@ export class FishingService {
 
   closeShop(): void {
     this.shopOpen.set(false);
+  }
+
+  openBag(): void {
+    this.sfx.playTap();
+    this.bagOpen.set(true);
+  }
+
+  closeBag(): void {
+    this.bagOpen.set(false);
   }
 
   /**
@@ -677,6 +695,7 @@ export class FishingService {
     const spotCfg = this.activeSpot();
     const stormMult =
       this.weather.activeWeather() === 'rain' && spotCfg.stormSnapMult ? spotCfg.stormSnapMult : 1.0;
+    const tune = STRUGGLE_BY_RARITY[rolled.species.rarity];
     let tickCount = 0;
 
     this.struggleInterval = setInterval(() => {
@@ -685,8 +704,7 @@ export class FishingService {
         return;
       }
       tickCount++;
-      // Alternate thrashing burst every ~1.8s
-      const thrashing = (tickCount % 48) >= 30;
+      const thrashing = (tickCount % tune.cycleTicks) >= tune.thrashStartTick;
       this.struggleThrashing.set(thrashing);
 
       let tension = this.struggleTension();
@@ -709,16 +727,16 @@ export class FishingService {
         }
       } else {
         if (holding) {
-          tension += (thrashing ? 4.9 : 2.5) * rodCfg.tensionDampening * stormMult;
-          progress += (thrashing ? 1.1 : 2.3) * rodCfg.reelPower;
+          tension += (thrashing ? tune.tensionHoldThrash : tune.tensionHoldCalm) * rodCfg.tensionDampening * stormMult;
+          progress += (thrashing ? tune.progressHoldThrash : tune.progressHoldCalm) * rodCfg.reelPower;
         } else {
-          tension -= thrashing ? 2.2 : 3.8;
-          progress -= 0.3;
+          tension -= thrashing ? tune.tensionReleaseThrash : tune.tensionReleaseCalm;
+          progress -= tune.progressDecay;
         }
 
         if (tension >= 100) {
           this.clearTimers();
-          this.snapReason.set('แรงตึงเกินขีดจำกัด! สายเบ็ดขาด (ปล่อยปุ่มเมื่อแถบแรงตึงเป็นสีแดง)');
+          this.snapReason.set('แรงตึงเกินขีดจำกัด! สายเบ็ดขาด (ปล่อยปุ่มเมื่อปลาดิ้น/แถบแรงตึงเป็นสีแดง)');
           this.phase.set('snapped');
           this.pendingCatch.set(null);
           this.onFishingAction?.('reset', this.activeSpot());
@@ -771,9 +789,26 @@ export class FishingService {
       }
     };
 
+    const weightKg = computeFishWeightKg(rolled.species.id, rolled.sizeCm);
+    let storedInBag = false;
+    let displayPrice = rolled.price;
+    let coinsGain = 0;
+
+    if (this.inventory.canFit(weightKg)) {
+      const added = this.inventory.addCaughtFish(rolled.species, rolled.sizeCm, rolled.isTrophy);
+      displayPrice = this.market.estimateWholesalePrice(added);
+      storedInBag = true;
+    } else {
+      // Bag full fallback: auto-sell at 75% quick-sell so player never loses a catch
+      coinsGain = Math.max(4, Math.round(rolled.price * 0.75));
+      displayPrice = coinsGain;
+      this.baitToast.set(`🎒 กระเป๋าเต็ม! ขายด่วน ${rolled.species.nameTh} ได้ +${coinsGain} เหรียญ`);
+      setTimeout(() => this.baitToast.set(null), 3200);
+    }
+
     this.data.set({
       ...cur,
-      coins: cur.coins + rolled.price,
+      coins: cur.coins + coinsGain,
       dex: updatedDex
     });
     this.saveToStorage();
@@ -791,7 +826,9 @@ export class FishingService {
     this.lastCatch.set({
       species: rolled.species,
       sizeCm: rolled.sizeCm,
-      price: rolled.price,
+      weightKg,
+      price: displayPrice,
+      storedInBag,
       isTrophy: rolled.isTrophy,
       isNewSpecies: journalResult.isNewSpecies,
       isNewRecord: journalResult.isNewRecord,

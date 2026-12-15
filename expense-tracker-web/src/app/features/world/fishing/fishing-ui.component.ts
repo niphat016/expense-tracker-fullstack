@@ -169,7 +169,7 @@ import { WeatherService } from '../services/weather.service';
       </div>
     }
 
-    <!-- 3. Active Fishing Minigame HUD -->
+    <!-- 3. Active 3D Fishing HUD (Transparent, 3D-first — NO dark 2D water box!) -->
     @if (
       fishing.phase() === 'ready' ||
       fishing.phase() === 'casting' ||
@@ -179,18 +179,21 @@ import { WeatherService } from '../services/weather.service';
       fishing.phase() === 'escaped' ||
       fishing.phase() === 'snapped'
     ) {
-      <div class="f-game-hud">
-        <div class="f-game-top">
-          <div class="f-spot-badge">
-            🎣 <strong>{{ fishing.activeSpot().nameTh }}</strong>
-            <span>• {{ clock.timeBandLabel() }} • {{ weather.weatherLabel() }} • เบ็ด Lv.{{ journal.rodTier() }} • 🪙 {{ fishing.data().coins | number }}</span>
-          </div>
-          <div class="f-top-btns">
-            <button type="button" class="f-shop-mini" (click)="fishing.openShop()">🏪 ร้าน</button>
-            <button type="button" class="f-exit-btn" (click)="fishing.closeFishing()">ออก</button>
-          </div>
+      <div class="f-3d-top">
+        <div class="f-spot-badge">
+          🎣 <strong>{{ fishing.activeSpot().nameTh }}</strong>
+          <span>• {{ clock.timeBandLabel() }} • {{ weather.weatherLabel() }} • เบ็ด T{{ journal.rodTier() }}</span>
         </div>
+        <div class="f-top-btns">
+          <button type="button" class="f-shop-mini" (click)="fishing.openBag()">
+            🎒 กระเป๋า ({{ fishing.inventory.items().length }}/{{ fishing.inventory.bagConfig().maxSlots }})
+          </button>
+          <button type="button" class="f-shop-mini" (click)="fishing.openShop()">🏪 ร้าน</button>
+          <button type="button" class="f-exit-btn" (click)="fishing.closeFishing()">ออก</button>
+        </div>
+      </div>
 
+      <div class="f-game-hud">
         <!-- Pocket Watch (นาฬิกาพก) live schedule strip when owned -->
         @if (journal.hasWatch() && fishing.phase() === 'ready') {
           <div class="f-watch-strip">
@@ -205,87 +208,67 @@ import { WeatherService } from '../services/weather.service';
           </div>
         }
 
-        <!-- Water Minigame Stage -->
+        <!-- Minimal floating status cue over 3D water (no dark 2D box!) -->
         @if (fishing.phase() === 'casting' || fishing.phase() === 'waiting' || fishing.phase() === 'bite') {
           @let pending = fishing.pendingCatch();
           @let isLegend = pending?.species?.rarity === 'legendary';
-          <div class="f-water-stage" [class.biting]="fishing.phase() === 'bite'" [class.legend-stage]="isLegend">
-            <!-- Approaching Fish Shadow -->
-            @if (fishing.phase() === 'waiting' || fishing.phase() === 'bite') {
-              <div
-                class="f-fish-shadow"
-                [class.legendary]="isLegend"
-                [style.left.%]="12 + fishing.shadowProgress() * 0.34"
-                [style.transform]="'scale(' + shadowScale() + ')'">
-                <span class="f-shadow-body"></span>
-                <span class="f-shadow-tail"></span>
-              </div>
-
-              <!-- Magnifier (แว่นขยาย) rarity indicator -->
+          <div class="f-cue-pill" [class.biting]="fishing.phase() === 'bite'" [class.legend]="isLegend">
+            @if (fishing.phase() === 'casting') {
+              <span>🎣 กำลังเหวี่ยงสายเบ็ดลงน้ำ...</span>
+            } @else if (fishing.phase() === 'waiting') {
+              @if (isLegend) {
+                <span class="legend-hint-txt">✨ เงาปลาตำนานเรืองแสงสีทองกำลังว่ายเข้ามา!</span>
+              } @else {
+                <span>👀 จ้องทุ่นบนผิวน้ำ 3D... รอทุ่นจม!</span>
+              }
               @if (journal.hasMagnifier() && pending) {
-                <span
-                  class="f-mag-badge"
-                  [style.borderColor]="rarityMeta[pending.species.rarity].color"
-                  [style.color]="rarityMeta[pending.species.rarity].color">
-                  🔍 {{ rarityMeta[pending.species.rarity].labelTh }}
+                <span class="f-mag-inline" [style.color]="rarityMeta[pending.species.rarity].color">
+                  • 🔍 {{ rarityMeta[pending.species.rarity].labelTh }}
                 </span>
               }
+            } @else if (fishing.phase() === 'bite') {
+              <span class="bite-alert">⚡ ทุ่นจมแล้ว! แตะดึงทันที!</span>
             }
-
-            <!-- Bobber (with River current drift & Harbor fake wave shake!) -->
-            <div
-              class="f-bobber"
-              [class.dip]="fishing.phase() === 'bite'"
-              [class.fake]="fishing.waveFakeShake()"
-              [style.marginLeft.px]="fishing.bobberDriftPx()">
-              <div class="f-bobber-ring"></div>
-              <div class="f-bobber-dot"></div>
-            </div>
-
-            <div class="f-stage-hint">
-              @if (fishing.phase() === 'casting') {
-                <span>กำลังเหวี่ยงสายเบ็ด...</span>
-              } @else if (fishing.phase() === 'waiting') {
-                @if (isLegend) {
-                  <span class="legend-hint-txt">✨ เงาปลาขนาดมหึมาเรืองแสงสีทองกำลังว่ายเข้ามา!</span>
-                } @else {
-                  <span>เงาปลากำลังว่ายเข้ามาใกล้ทุ่น... รอทุ่นจม!</span>
-                }
-              } @else if (fishing.phase() === 'bite') {
-                <span class="bite-alert">⚡ ทุ่นจมแล้ว! แตะดึงทันที! ({{ fishing.biteWindowMs() }}ms)</span>
-              }
-            </div>
           </div>
         }
 
-        <!-- Struggle Phase ("ดึงสู้") for Legendary Fish -->
+        <!-- Struggle Phase ("ดึงสู้") for ALL Fish scaled by rarity -->
         @if (fishing.phase() === 'struggling') {
           @let pending = fishing.pendingCatch();
-          <div class="f-struggle-stage" [class.thrashing]="fishing.struggleThrashing()">
+          @let danger = fishing.struggleThrashing() || fishing.struggleTension() >= 72;
+          <div class="f-struggle-stage" [class.thrashing]="danger">
             <div class="st-head">
-              <span class="st-title">⚔️ ดึงสู้กับปลาตำนาน! {{ pending?.species?.nameTh }}</span>
-              <span class="st-state" [class.warn]="fishing.struggleThrashing()">
-                {{ fishing.struggleThrashing() ? '🔥 ปลาดิ้นแรง! ปล่อยปุ่มก่อน!' : '✅ จังหวะดี! กดค้างเพื่อดึง!' }}
+              <span class="st-title">
+                ⚔️ ดึงสู้! {{ pending?.species?.nameTh }}
+                @if (pending) {
+                  <em>({{ rarityMeta[pending.species.rarity].labelTh }})</em>
+                }
+              </span>
+              <span class="st-state" [class.warn]="danger">
+                {{ danger ? '🔴 ปลาดิ้นแรง! ปล่อยมือ!' : '🟢 ปลาหยุด — กดค้างเพื่อดึง!' }}
               </span>
             </div>
 
             <div class="st-meter">
               <div class="st-lbl">
-                <span>แรงตึงสายเบ็ด (อย่าให้ถึง 100%)</span>
-                <strong>{{ fishing.struggleTension() }}%</strong>
+                <span>แรงตึงสายเบ็ด (ปล่อยก่อนเต็ม 100%)</span>
+                <strong [style.color]="fishing.struggleTension() >= 72 ? '#f87171' : fishing.struggleTension() >= 45 ? '#facc15' : '#6ee7b7'">
+                  {{ fishing.struggleTension() }}%
+                </strong>
               </div>
               <div class="st-track">
                 <div class="st-safe-zone"></div>
                 <div
                   class="st-fill tension"
-                  [class.danger]="fishing.struggleTension() >= 78"
+                  [class.warn]="fishing.struggleTension() >= 45 && fishing.struggleTension() < 72"
+                  [class.danger]="fishing.struggleTension() >= 72"
                   [style.width.%]="fishing.struggleTension()"></div>
               </div>
             </div>
 
             <div class="st-meter">
               <div class="st-lbl">
-                <span>ระยะดึงเข้าฝั่ง</span>
+                <span>ระยะดึงปลาเข้าฝั่ง</span>
                 <strong>{{ fishing.struggleProgress() }}%</strong>
               </div>
               <div class="st-track">
@@ -297,11 +280,16 @@ import { WeatherService } from '../services/weather.service';
               type="button"
               class="f-hold-btn"
               [class.holding]="fishing.isHoldingReel()"
+              [class.danger]="danger"
               (pointerdown)="fishing.setHoldingReel(true)"
               (pointerup)="fishing.setHoldingReel(false)"
               (pointerleave)="fishing.setHoldingReel(false)"
-              (pointercancel)="fishing.setHoldingReel(false)">
-              {{ fishing.isHoldingReel() ? '⚡ กำลังดึงสู้! (ปล่อยเมื่อแดง)' : '✊ กดค้างเพื่อดึงเบ็ดสู้!' }}
+              (pointercancel)="fishing.setHoldingReel(false)"
+              (mousedown)="fishing.setHoldingReel(true)"
+              (mouseup)="fishing.setHoldingReel(false)"
+              (touchstart)="$event.preventDefault(); fishing.setHoldingReel(true)"
+              (touchend)="fishing.setHoldingReel(false)">
+              {{ fishing.isHoldingReel() ? (danger ? '⚠️ ปล่อยมือเดี๋ยวนี้! สายจะขาด!' : '⚡ กำลังดึงปลาเข้าฝั่ง...') : '✊ กดค้างเพื่อดึงเบ็ด!' }}
             </button>
           </div>
         }
@@ -387,19 +375,23 @@ import { WeatherService } from '../services/weather.service';
 
           <div class="f-catch-stats">
             <div>
-              <span>ขนาด</span>
-              <strong>{{ formatSize(c.species, c.sizeCm) }}</strong>
+              <span>ขนาด / น้ำหนัก</span>
+              <strong>{{ formatSize(c.species, c.sizeCm) }} • {{ c.weightKg }} กก.</strong>
             </div>
             <div>
-              <span>เหรียญที่ได้รับ</span>
-              <strong>🪙 +{{ c.price | number }}</strong>
+              <span>{{ c.storedInBag ? 'ราคาตลาดวันนี้' : 'ขายด่วน (กระเป๋าเต็ม)' }}</span>
+              <strong>🪙 {{ c.storedInBag ? '~' : '+' }}{{ c.price | number }}</strong>
             </div>
           </div>
+          <p class="f-bag-note">
+            {{ c.storedInBag ? '🎒 เก็บปลาลงกระเป๋าแล้ว! กดปุ่ม "ขายปลา" เพื่อแลกเป็นเหรียญ' : '⚠️ กระเป๋าเต็ม จึงขายด่วนอัตโนมัติให้ทันที' }}
+          </p>
 
           <div class="f-catch-actions">
             <button type="button" class="f-btn primary" (click)="fishing.castLine()">🎣 ตกต่อเลย</button>
-            <button type="button" class="f-btn ghost" (click)="fishing.closeFishing()">เสร็จสิ้น</button>
+            <button type="button" class="f-btn gold" (click)="fishing.openBag()">🎒 ขายปลา</button>
           </div>
+          <button type="button" class="f-btn ghost f-done-btn" (click)="fishing.closeFishing()">เสร็จสิ้น</button>
         </div>
       </div>
     }
@@ -431,36 +423,31 @@ import { WeatherService } from '../services/weather.service';
     .f-dev-lbl{font:700 10px/1 inherit;color:#fbbf24}
     .f-dev-btn{font-size:10px;padding:3px 7px;border-radius:6px;border:1px solid #fbbf2459;background:#fbbf241f;color:#fef08a;cursor:pointer}
     .f-dev-btn.gold{background:#f59e0b47;border-color:#fbbf24}.f-dev-btn.danger{background:#f43f5e38;border-color:#f43f5e;color:#fecdd3}
-    .f-travel-bar,.f-game-hud{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);z-index:10095;width:min(440px,calc(100vw - 24px));padding:12px;border-radius:18px;background:#0a1624f2;border:1px solid #38bdf859;color:#f8fafc}
-    .f-travel-text{gap:2px;font-size:12px}.f-travel-text span,.f-spot-badge span,.f-catch-stats span{font-size:10px;color:#94a3b8}.f-spot-badge{font-size:12px}
+    .f-travel-bar{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);z-index:10095;width:min(440px,calc(100vw - 24px));padding:12px;border-radius:18px;background:#0a1624e8;border:1px solid #38bdf859;color:#f8fafc}
+    .f-3d-top{position:fixed;top:calc(62px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:10095;width:min(540px,calc(100vw - 20px));display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;border-radius:14px;background:rgba(10,22,36,.72);backdrop-filter:blur(8px);border:1px solid rgba(56,189,248,.35);color:#f8fafc}
+    .f-game-hud{position:fixed;bottom:82px;left:50%;transform:translateX(-50%);z-index:10095;width:min(420px,calc(100vw - 24px));padding:8px;border-radius:18px;background:rgba(10,22,36,.52);backdrop-filter:blur(6px);border:1px solid rgba(56,189,248,.28);color:#f8fafc}
+    .f-travel-text{gap:2px;font-size:12px}.f-travel-text span,.f-spot-badge span,.f-catch-stats span{font-size:10px;color:#cbd5e1}.f-spot-badge{font-size:12px}
     .f-watch-strip{padding:6px 8px;border-radius:10px;background:#0ea5e91f;border:1px solid #38bdf847;font-size:10px}
     .watch-title{display:block;font-weight:800;color:#7dd3fc;margin-bottom:3px}.watch-chip{padding:2px 6px;border-radius:6px;background:#0f172aa6}
-    .f-water-stage{position:relative;height:82px;border-radius:12px;background:#0e5a74;border:1px solid #7dd3fc52;overflow:hidden}
-    .f-water-stage.legend-stage{background:#1c2538;border-color:#fbbf24}
-    .f-water-stage.biting{border-color:#fbbf24;box-shadow:inset 0 0 18px #fbbf2466}
-    .f-mag-badge{position:absolute;top:6px;right:8px;padding:2px 8px;border-radius:99px;background:#0a1624;border:1px solid;font:800 10px/1.2 inherit}
-    .f-fish-shadow{position:absolute;top:42%;display:flex;align-items:center;opacity:.7;transition:left .08s linear}
-    .f-shadow-body{width:24px;height:11px;border-radius:50%;background:#071929}
-    .f-shadow-tail{border:6px solid transparent;border-right:9px solid #071929;margin-left:-3px}
-    .f-fish-shadow.legendary{opacity:1;filter:drop-shadow(0 0 12px #fbbf24)}
-    .f-fish-shadow.legendary .f-shadow-body{width:38px;height:17px;background:#fbbf24}
-    .f-fish-shadow.legendary .f-shadow-tail{border:9px solid transparent;border-right:14px solid #f59e0b}
-    .f-bobber{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:22px;height:22px;display:grid;place-items:center}
-    .f-bobber-dot{width:14px;height:14px;border-radius:50%;background:#ef4444;border:2px solid #fff}
-    .f-bobber-ring{position:absolute;inset:-8px;border-radius:50%;border:2px solid #ffffff66;animation:f-ripple 1.4s infinite}
-    .f-bobber.dip,.f-bobber.fake{animation:f-shake .14s infinite}.f-bobber.dip .f-bobber-dot{transform:translateY(6px) scale(.85);background:#fbbf24}.f-stars{color:#fbbf24;font-size:11px;letter-spacing:1px}
-    .f-stage-hint{position:absolute;bottom:6px;inset-inline:0;text-align:center;font-size:11px;color:#e0f2fe}
+    .f-cue-pill{text-align:center;padding:6px 12px;border-radius:99px;background:rgba(11,25,41,.78);border:1px solid rgba(125,211,252,.35);font-size:12px;font-weight:700;color:#e0f2fe}
+    .f-cue-pill.biting{border-color:#fbbf24;background:rgba(245,158,11,.26)}
+    .f-cue-pill.legend{border-color:#fbbf24}
+    .f-mag-inline{font-weight:800}.f-stars{color:#fbbf24;font-size:11px;letter-spacing:1px}
     .legend-hint-txt,.bite-alert,.st-title{color:#fde047;font-weight:800}
-    .f-struggle-stage{padding:10px;border-radius:12px;background:#111d30;border:1.5px solid #f59e0b;gap:7px}
-    .f-struggle-stage.thrashing{border-color:#ef4444}
-    .st-head{font-size:11px}.st-state{font-weight:700;color:#6ee7b7}.st-state.warn{color:#fca5a5}
+    .f-struggle-stage{padding:10px;border-radius:14px;background:rgba(11,22,38,.86);border:1.5px solid #34d399;gap:7px}
+    .f-struggle-stage.thrashing{border-color:#ef4444;box-shadow:0 0 18px rgba(239,68,68,.35)}
+    .st-head{font-size:11px}.st-title em{font-style:normal;color:#cbd5e1;font-weight:600;margin-left:4px}.st-state{font-weight:800;color:#6ee7b7}.st-state.warn{color:#fca5a5}
     .st-meter{gap:3px}.st-lbl{font-size:10px;color:#cbd5e1}
-    .st-track{position:relative;height:12px;border-radius:99px;background:#ffffff1a;overflow:hidden}
-    .st-safe-zone{position:absolute;left:25%;width:53%;inset-block:0;background:#10b98138;border-inline:1px dashed #f87171}
-    .st-fill{height:100%;transition:width .05s linear}.st-fill.tension{background:#fbbf24}.st-fill.tension.danger{background:#ef4444}.st-fill.prog{background:#34d399}
+    .st-track{position:relative;height:13px;border-radius:99px;background:#ffffff1f;overflow:hidden}
+    .st-safe-zone{position:absolute;left:22%;width:50%;inset-block:0;background:#10b98138;border-inline:1px dashed #f87171}
+    .st-fill{height:100%;transition:width .05s linear}.st-fill.tension{background:#34d399}.st-fill.tension.warn{background:#facc15}.st-fill.tension.danger{background:#ef4444}.st-fill.prog{background:linear-gradient(90deg,#38bdf8,#34d399)}
     .f-hold-btn,.f-main-btn{width:100%;padding:12px;font-size:14px}
-    .f-hold-btn,.f-main-btn.bite,.f-btn.gold{background:#f59e0b;color:#1c1002}
-    .f-hold-btn{user-select:none;touch-action:none}.f-hold-btn.holding{background:#ef4444;color:#fff}
+    .f-hold-btn{background:linear-gradient(135deg,#10b981,#0ea5e9);color:#06211c;user-select:none;touch-action:none}
+    .f-hold-btn.holding{background:#f59e0b;color:#1c1002}
+    .f-hold-btn.danger{background:#ef4444;color:#fff}
+    .f-main-btn.bite,.f-btn.gold{background:#f59e0b;color:#1c1002}
+    .f-bag-note{margin:0 0 10px;font-size:11px;color:#6ee7b7;font-weight:700}
+    .f-done-btn{width:100%;margin-top:6px}
     .f-escaped-msg{text-align:center;font-size:12px;color:#fca5a5}.f-snapped-msg{text-align:center;font:700 12px/1.3 inherit;color:#fecdd3;background:#ef444433;border:1px solid #f87171;border-radius:10px;padding:7px}
     .f-mini-baits,.f-catch-badges{justify-content:center}.f-main-btn.wait{background:#94a3b838;color:#cbd5e1}
     .f-btn{padding:9px 12px;font-size:12px}.f-btn.ghost{background:#ffffff1a;color:#e2e8f0}

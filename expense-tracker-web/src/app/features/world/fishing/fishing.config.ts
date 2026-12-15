@@ -1095,15 +1095,30 @@ export function computeReactionMs(spot: FishingSpotConfig, rarity: FishRarity): 
   return Math.round(spot.baseTapSec * 1000 * RARITY_TAP_MULT[rarity]);
 }
 
-export function shouldTriggerStruggle(spot: FishingSpotConfig, species: FishSpeciesConfig, sizeCm: number): boolean {
-  if (species.rarity === 'legendary') return true;
-  if (spot.struggleMode === 'rare+') {
-    return species.rarity === 'rare' || species.rarity === 'epic';
-  }
-  if (spot.struggleMode === 'large+') {
-    return sizeCm >= 50 || species.rarity === 'rare' || species.rarity === 'epic';
-  }
-  return false;
+export interface StruggleTuning {
+  tensionHoldCalm: number;
+  tensionHoldThrash: number;
+  tensionReleaseCalm: number;
+  tensionReleaseThrash: number;
+  progressHoldCalm: number;
+  progressHoldThrash: number;
+  progressDecay: number;
+  cycleTicks: number;
+  thrashStartTick: number;
+}
+
+/** Per-rarity pull-vs-release struggle tuning (55ms tick): common ~2.5-3s, rare ~5-6s, legendary ~9-12s */
+export const STRUGGLE_BY_RARITY: Record<FishRarity, StruggleTuning> = {
+  common:    { tensionHoldCalm: 1.4, tensionHoldThrash: 3.4, tensionReleaseCalm: 4.5, tensionReleaseThrash: 2.8, progressHoldCalm: 3.6, progressHoldThrash: 1.6, progressDecay: 0.15, cycleTicks: 46, thrashStartTick: 32 },
+  uncommon:  { tensionHoldCalm: 1.9, tensionHoldThrash: 4.2, tensionReleaseCalm: 4.1, tensionReleaseThrash: 2.4, progressHoldCalm: 2.8, progressHoldThrash: 1.2, progressDecay: 0.22, cycleTicks: 44, thrashStartTick: 28 },
+  rare:      { tensionHoldCalm: 2.3, tensionHoldThrash: 4.9, tensionReleaseCalm: 3.8, tensionReleaseThrash: 2.1, progressHoldCalm: 2.3, progressHoldThrash: 1.0, progressDecay: 0.30, cycleTicks: 42, thrashStartTick: 25 },
+  epic:      { tensionHoldCalm: 2.7, tensionHoldThrash: 5.5, tensionReleaseCalm: 3.5, tensionReleaseThrash: 1.9, progressHoldCalm: 1.9, progressHoldThrash: 0.85, progressDecay: 0.36, cycleTicks: 40, thrashStartTick: 22 },
+  legendary: { tensionHoldCalm: 3.1, tensionHoldThrash: 6.2, tensionReleaseCalm: 3.2, tensionReleaseThrash: 1.7, progressHoldCalm: 1.55, progressHoldThrash: 0.7, progressDecay: 0.42, cycleTicks: 38, thrashStartTick: 20 }
+};
+
+export function shouldTriggerStruggle(_spot: FishingSpotConfig, _species: FishSpeciesConfig, _sizeCm: number): boolean {
+  // Every catch now enters interactive pull-vs-release struggle scaled by rarity!
+  return true;
 }
 
 export function getAvailableFish(

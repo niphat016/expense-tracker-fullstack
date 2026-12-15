@@ -44,13 +44,13 @@ export class FishThumbnailService {
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
-      camera.position.set(0.25, 0.35, 3.15);
-      camera.lookAt(0, 0.05, 0);
+      camera.position.set(0, 0.14, 2.55);
+      camera.lookAt(0, 0, 0);
 
-      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.35);
-      const key = new THREE.DirectionalLight(0xfffbeb, 1.7);
-      key.position.set(2.5, 3.5, 3.2);
-      const rim = new THREE.DirectionalLight(0x38bdf8, 0.85);
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.45);
+      const key = new THREE.DirectionalLight(0xfffbeb, 1.85);
+      key.position.set(2.4, 3.2, 3.4);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 0.95);
       rim.position.set(-2.5, 1.5, -2.0);
       scene.add(hemi, key, rim);
 
@@ -66,20 +66,27 @@ export class FishThumbnailService {
         if (!base) continue;
 
         const clone = this.makeTintedClone(base, sp);
-        // Center bounding box cleanly in frame
+        clone.updateMatrixWorld(true);
+        // Center bounding box cleanly in frame and measure actual world axes
         const box = new THREE.Box3().setFromObject(clone);
         const center = box.getCenter(new THREE.Vector3());
         const bSize = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(bSize.x, bSize.y, bSize.z, 0.01);
-        const fit = 1.55 / maxDim;
+        const fit = 1.92 / maxDim;
         clone.scale.multiplyScalar(fit);
         clone.position.set(-center.x * fit, -center.y * fit, -center.z * fit);
 
         const pivot = new THREE.Group();
         pivot.add(clone);
-        // Side-3/4 portrait angle so the fish silhouette, fins, and tail show clearly!
-        pivot.rotation.y = sp.id === 'blue-swimming-crab' ? 0.35 : Math.PI * 0.42;
-        pivot.rotation.x = sp.id === 'blue-swimming-crab' ? 0.38 : 0.08;
+        if (sp.id === 'blue-swimming-crab') {
+          pivot.rotation.set(0.42, 0.25, 0);
+        } else if (bSize.z > bSize.x) {
+          // Fish body lies along Z -> rotate ~82 deg so full broadside head-to-tail faces camera!
+          pivot.rotation.set(0.06, Math.PI * 0.46, 0);
+        } else {
+          // Fish body already lies along X -> slight 12 deg 3/4 angle so full broadside shows!
+          pivot.rotation.set(0.06, 0.22, 0);
+        }
         scene.add(pivot);
 
         renderer.render(scene, camera);

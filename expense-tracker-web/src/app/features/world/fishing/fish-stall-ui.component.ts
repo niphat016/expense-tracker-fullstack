@@ -148,19 +148,22 @@ import { FISH_STALL_CONFIG } from './fishing.config';
                 }
 
                 <div class="st-bag-sec">
-                  <div class="st-sec-h">🎒 ปลาในกระเป๋า ({{ inv.items().length }} ตัว • แตะเพื่อลงตู้โชว์)</div>
-                  <div class="st-bag-chips">
+                  <div class="st-sec-h">🎒 ปลาในกระเป๋า ({{ inv.items().length }} ตัว • แตะที่ตัวปลาเพื่อลงตู้โชว์)</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:6px">
                     @for (f of inv.items(); track f.uid) {
                       <button
                         type="button"
                         class="st-bag-chip"
-                        style="display:inline-flex;align-items:center;gap:5px"
+                        style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 6px;border-radius:12px;text-align:center"
                         [disabled]="s.displayItems.length >= s.maxSlots"
                         (click)="stall.moveFishToDisplay(f.uid)">
                         @if (thumbs.getThumb(f.speciesId); as bImg) {
-                          <img [src]="bImg" [alt]="f.nameTh" style="width:22px;height:22px;object-fit:contain" />
+                          <img [src]="bImg" [alt]="f.nameTh" style="width:52px;height:52px;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))" />
+                        } @else {
+                          <span style="font-size:28px">🐟</span>
                         }
-                        <span>+ {{ f.nameTh }} ({{ f.weightKg }} กก.)</span>
+                        <span style="font-size:10.5px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ f.nameTh }}</span>
+                        <span style="font-size:9.5px;color:#94a3b8">{{ f.weightKg }} กก. • +ลงตู้</span>
                       </button>
                     }
                   </div>

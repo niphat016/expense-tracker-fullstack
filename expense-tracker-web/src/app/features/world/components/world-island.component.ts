@@ -673,15 +673,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   playMiniActivity(kind: 'fish' | 'garden'): void {
-    this.sfx.playXpReward();
-    this.compJump = 1;
-    this.triggerBurst();
+    this.sfx.playTap();
     if (kind === 'fish') {
-      this.walkTarget.set(0.2, 0.34, 4.6);
-      this.isWalking = true;
-      this.arrivalMsg = 'จับปลาทองมรกตได้ 1 ตัว! 🐟';
-      this.showSpeech('กำลังหย่อนเบ็ดที่ทะเลสาบคริสตัล... 🎣');
+      this.showInfoCard.set(false);
+      this.fishingSvc.selectSpotAndTravel('lake', 1);
     } else {
+      this.compJump = 1;
+      this.triggerBurst();
       this.walkTarget.set(-3.5, 0.33, 12.2);
       this.isWalking = true;
       this.arrivalMsg = 'ดอกไม้บานสะพรั่งหอมฟุ้งเลย! 🌸';
@@ -708,7 +706,25 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     this.fishingActiveSpot = spot;
     this.fishingArriveCb = onArrived;
-    this.fishingWaypoints = [...spot.pathWaypoints];
+
+    // Never walk backwards to an earlier waypoint if player is already close or partway there!
+    const sx = spot.standPos[0];
+    const sz = spot.standPos[2];
+    const distToSpot = Math.hypot(this.walkPos.x - sx, this.walkPos.z - sz);
+    if (distToSpot <= 4.5) {
+      this.teleportToFishingSpot(spot);
+      onArrived();
+      return;
+    }
+
+    // Keep only forward waypoints closer to standPos than current player position, ending at standPos
+    const forwardWaypoints = spot.pathWaypoints.filter(
+      ([wx, wz]) => Math.hypot(wx - sx, wz - sz) < distToSpot - 0.8
+    );
+    if (forwardWaypoints.length === 0) {
+      forwardWaypoints.push([sx, sz]);
+    }
+    this.fishingWaypoints = forwardWaypoints;
     const first = this.fishingWaypoints.shift();
     if (first) {
       this.walkTarget.set(first[0], this.getTerrainHeightFn(first[0], first[1]), first[1]);
@@ -1057,6 +1073,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       if (obj.userData['regionCode']) {
         const code = String(obj.userData['regionCode']);
+        if (code === 'crystal-lake' && this.fishingSvc.phase() === 'closed') {
+          const dLake = Math.hypot(this.walkPos.x - 7.6, this.walkPos.z - 8.8);
+          if (dLake <= 9.5) {
+            this.ngZone.run(() => this.fishingSvc.selectSpotAndTravel('lake', 1));
+            return;
+          }
+        }
         this.ngZone.run(() => this.focusZone(code, true));
         return;
       }

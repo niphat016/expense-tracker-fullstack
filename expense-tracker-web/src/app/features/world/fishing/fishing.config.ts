@@ -645,7 +645,7 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     nameTh: 'ปลาดุกสายฝน',
     spots: ['river', 'lake', 'waterfall'],
     timeBands: ALL_TIMES,
-    weatherMult: { clear: 0.75, cloudy: 1.2, rain: 2.2 },
+    weatherMult: { clear: 0, cloudy: 1.2, rain: 2.2 },
     rarity: 'uncommon',
     minSizeCm: 30,
     maxSizeCm: 58,
@@ -654,8 +654,8 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-a.glb',
     tintHex: '#64748B',
     modelScale: 1.12,
-    loreTh: 'คึกคักเป็นพิเศษเมื่อฝนตกลงผิวน้ำ ชอบออกหากินตามพื้นโคลน',
-    vagueHintTh: 'ออกได้ทุกเวลา แต่ชุกชุมมากเมื่อฝนตก'
+    loreTh: 'ออกหากินเฉพาะช่วงเมฆครึ้มหรือฝนตกเท่านั้น คึกคักเป็นพิเศษเมื่อฝนตกลงผิวน้ำ',
+    vagueHintTh: 'ออกเฉพาะช่วงเมฆครึ้มหรือฝนตก (ชุกชุมมากเมื่อฝนตก)'
   },
   {
     id: 'crystal-trout',
@@ -696,7 +696,7 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     nameTh: 'ปลามังกรแสงดาว',
     spots: ['lake', 'river'],
     timeBands: ['night'],
-    weatherMult: { clear: 1.5, cloudy: 1.1, rain: 1.0 },
+    weatherMult: { clear: 1.5, cloudy: 1.1, rain: 0 },
     rarity: 'epic',
     minSizeCm: 55,
     maxSizeCm: 105,
@@ -705,8 +705,8 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-b.glb',
     tintHex: '#C084FC',
     modelScale: 1.42,
-    loreTh: 'เกล็ดสีม่วงเงินเปล่งประกายใต้แสงดาว เฉพาะนักตกปลายามดึกเท่านั้นที่ได้พบ',
-    vagueHintTh: 'ออกเฉพาะกลางคืน ชอบคืนฟ้าโปร่ง'
+    loreTh: 'เกล็ดสีม่วงเงินเปล่งประกายใต้แสงดาว ออกเฉพาะกลางคืนที่ฝนไม่ตกเท่านั้น',
+    vagueHintTh: 'ออกเฉพาะกลางคืนที่ฟ้าโปร่งหรือเมฆครึ้ม (ไม่ออกตอนฝนตก)'
   },
 
   // --- R3 Harbor & R5 Deepsea Species (Larger & Higher Value) ---
@@ -800,7 +800,7 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     nameTh: 'ปลาหมึกแสงจันทร์',
     spots: ['harbor', 'deepsea'],
     timeBands: ['dusk', 'night'],
-    weatherMult: { clear: 1.3, cloudy: 1.15, rain: 1.0 },
+    weatherMult: { clear: 1.35, cloudy: 1.1, rain: 0 },
     rarity: 'rare',
     minSizeCm: 28,
     maxSizeCm: 58,
@@ -809,15 +809,15 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-b.glb',
     tintHex: '#A78BFA',
     modelScale: 1.05,
-    loreTh: 'เรืองแสงสีม่วงอ่อนยามค่ำคืน ล่อได้ดีด้วยตะเกียงล่อและกุ้งสด',
-    vagueHintTh: 'มักออกช่วงเย็นและกลางคืนตอนฟ้าใส'
+    loreTh: 'เรืองแสงสีม่วงอ่อนใต้แสงจันทร์ ออกเฉพาะช่วงเย็นและกลางคืนที่ฝนไม่ตก',
+    vagueHintTh: 'ออกเฉพาะช่วงเย็นและกลางคืนที่ฟ้าใสหรือเมฆครึ้ม (ไม่ออกตอนฝนตก)'
   },
   {
     id: 'storm-tuna',
     nameTh: 'ปลาทูน่าวายุ',
     spots: ['harbor', 'deepsea'],
     timeBands: ALL_TIMES,
-    weatherMult: { clear: 0.6, cloudy: 1.3, rain: 2.5 },
+    weatherMult: { clear: 0, cloudy: 1.3, rain: 2.5 },
     rarity: 'epic',
     minSizeCm: 80,
     maxSizeCm: 165,
@@ -827,8 +827,8 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     modelFile: 'fish-a.glb',
     tintHex: '#2563EB',
     modelScale: 1.48,
-    loreTh: 'ปลานักล่าขนาดยักษ์ที่ว่ายเข้ามาใกล้ท่าเรือเมื่อคลื่นลมแรงและฝนตก',
-    vagueHintTh: 'ออกได้ทุกเวลา แต่มักพบตอนฟ้าครึ้มและฝนตก'
+    loreTh: 'ปลานักล่าขนาดยักษ์ที่ว่ายเข้ามาเฉพาะวันที่ฟ้าครึ้ม คลื่นลมแรง หรือฝนตกเท่านั้น',
+    vagueHintTh: 'ออกเฉพาะวันเมฆครึ้มหรือฝนตกเท่านั้น (ชุกชุมมากช่วงฝนตก)'
   },
 
   // --- R4 Waterfall & R5 Deepsea Specialists ---

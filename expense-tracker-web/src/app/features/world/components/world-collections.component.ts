@@ -301,7 +301,7 @@ export class WorldCollectionsComponent {
       .filter(([, v]) => v > 0)
       .sort((a, b) => b[1] - a[1])
       .map(([k]) => WEATHER_LABELS[k]);
-    return best.join(', ');
+    return best.length < 3 ? `เฉพาะ ${best.join(', ')}` : best.join(', ');
   }
 
   baitNames(ids: string[]): string {

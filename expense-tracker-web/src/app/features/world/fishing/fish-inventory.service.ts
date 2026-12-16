@@ -7,12 +7,14 @@ import {
   FishSpeciesConfig,
   computeFishWeightKg
 } from './fishing.config';
+import { FishVariantId } from './fishing-events.config';
 
 export interface InventoryFishItem {
   uid: string;
   speciesId: string;
   nameTh: string;
   rarity: FishRarity;
+  variant?: FishVariantId;
   sizeCm: number;
   weightKg: number;
   isTrophy: boolean;
@@ -107,13 +109,20 @@ export class FishInventoryService {
     return true;
   }
 
-  addCaughtFish(species: FishSpeciesConfig, sizeCm: number, isTrophy: boolean, caughtAtMs = this.nowMs()): InventoryFishItem {
+  addCaughtFish(
+    species: FishSpeciesConfig,
+    sizeCm: number,
+    isTrophy: boolean,
+    caughtAtMs = this.nowMs(),
+    variant?: FishVariantId
+  ): InventoryFishItem {
     const weightKg = computeFishWeightKg(species.id, sizeCm);
     const item: InventoryFishItem = {
       uid: `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       speciesId: species.id,
       nameTh: species.nameTh,
       rarity: species.rarity,
+      variant,
       sizeCm,
       weightKg,
       isTrophy,
@@ -132,6 +141,16 @@ export class FishInventoryService {
     this.state.set({ ...cur, items: cur.items.filter((i) => i.uid !== uid) });
     this.save();
     return found;
+  }
+
+  /** Safely restores a fish back into the bag (e.g. returned from Aquarium Hall), avoiding duplicate UIDs */
+  restoreItem(item: InventoryFishItem): boolean {
+    const cur = this.state();
+    if (cur.items.some((i) => i.uid === item.uid)) return false;
+    if (!this.canFit(item.weightKg)) return false;
+    this.state.set({ ...cur, items: [item, ...cur.items] });
+    this.save();
+    return true;
   }
 
   toggleLock(uid: string): void {

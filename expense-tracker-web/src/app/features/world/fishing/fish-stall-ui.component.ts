@@ -30,7 +30,7 @@ import { FISH_STALL_CONFIG } from './fishing.config';
       @let s = stall.state();
       @let slotInfo = stall.timeSlotInfo();
       <div class="st-backdrop" (click)="stall.closeModal()">
-        <div class="st-modal" (click)="$event.stopPropagation()">
+        <div class="st-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
           <header class="st-head">
             <div>
               <h3>🏪 ร้านขายปลาของฉัน • หมู่บ้านมรกต (★ {{ stall.reputationStars() }}/5)</h3>

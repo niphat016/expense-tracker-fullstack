@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
+  ActiveFishingSpotId,
   BAIT_ANTI_FARM_CONFIG,
   BAIT_CATALOG,
   BaitId,
@@ -26,6 +27,9 @@ import { FishJournalService } from './fish-journal.service';
 import { AnglerRankService } from './angler-rank.service';
 import { FishInventoryService } from './fish-inventory.service';
 import { FishMarketService } from './fish-market.service';
+import { FishingEventService } from './fishing-event.service';
+import { FISH_VARIANTS, FishVariantId } from './fishing-events.config';
+import { FishingSceneService } from './fishing-scene.service';
 import { WorldClockService } from '../services/world-clock.service';
 import { WeatherService } from '../services/weather.service';
 import { WorldSfxService } from '../services/world-sfx.service';
@@ -40,6 +44,7 @@ export interface FishDexEntry {
 
 export interface CaughtFishResult {
   species: FishSpeciesConfig;
+  variant?: FishVariantId;
   sizeCm: number;
   weightKg: number;
   price: number;
@@ -125,7 +130,11 @@ export class FishingService {
   readonly anglerRank = inject(AnglerRankService);
   readonly inventory = inject(FishInventoryService);
   readonly market = inject(FishMarketService);
+  readonly fishEvents = inject(FishingEventService);
+  private completingCatch = false;
+  readonly sceneSvc = inject(FishingSceneService);
   readonly bagOpen = signal<boolean>(false);
+  readonly spotSelectorOpen = signal<boolean>(false);
 
   private storageKey = 'spendly_fishing_v1_guest';
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,10 +158,15 @@ export class FishingService {
   readonly biteWindowMs = signal<number>(800);
   readonly lastCatch = signal<CaughtFishResult | null>(null);
 
-  /** Struggle ("ดึงสู้") state for Legendary fish */
-  readonly struggleTension = signal<number>(35); // 0..100 (snap at 100)
-  readonly struggleProgress = signal<number>(10); // 0..100 (catch at 100)
-  readonly struggleThrashing = signal<boolean>(false);
+  /** Stardew-style Struggle ("ดึงสู้") state for all fish scaled by rarity & rod tier */
+  readonly struggleTension = signal<number>(35); // 0..100 (feeds 3D rod bend & splash FX)
+  readonly struggleProgress = signal<number>(28); // 0..100 (catch at 100, escape at 0!)
+  readonly struggleThrashing = signal<boolean>(false); // true during sudden fish dart
+  readonly struggleBarPos = signal<number>(33); // 0..(100 - barSize), left edge of player green catch bar
+  readonly struggleBarSize = signal<number>(34); // % width of player green catch bar
+  readonly struggleFishPos = signal<number>(50); // 4..96, center position of fish icon
+  readonly struggleInZone = signal<boolean>(true); // true while fish is inside player green bar
+  readonly struggleDistanceM = signal<number>(8.0); // live distance to shore in meters (increases when fish escapes!)
   readonly isHoldingReel = signal<boolean>(false);
   readonly snapReason = signal<string>('');
 
@@ -510,36 +524,116 @@ export class FishingService {
   }
 
   getAvailableCountForSpot(spotId: FishingSpotId, bait?: BaitId): number {
+    const activeEvIds = this.fishEvents.activeEvents().map((e) => e.rule.id);
     return getAvailableFish(
       spotId,
       this.clock.timeBand(),
       this.weather.activeWeather(),
       bait,
-      this.clock.currentHour()
+      this.clock.currentHour(),
+      activeEvIds
     ).length;
   }
 
   openSpotSelector(): void {
-    this.clearTimers();
+    if (this.sceneSvc.isTransitioning()) return;
     this.sfx.playTap();
-    this.phase.set('spot-list');
+    this.spotSelectorOpen.set(true);
+    if (this.phase() === 'closed') {
+      this.phase.set('spot-list');
+    }
+  }
+
+  closeSpotSelector(): void {
+    this.spotSelectorOpen.set(false);
+    if (this.phase() === 'spot-list') {
+      this.phase.set('closed');
+    }
   }
 
   selectSpotAndTravel(spotId: FishingSpotId, _playerLevel = 1): void {
+    if (this.sceneSvc.isTransitioning()) return;
     const spot = FISHING_SPOTS.find((s) => s.id === spotId);
-    if (!spot || !this.anglerRank.isSpotUnlocked(spot)) return;
-    this.activeSpotId.set(spotId);
+    if (!spot) return;
+    if (!this.anglerRank.isSpotUnlocked(spot)) {
+      this.baitToast.set(
+        spot.comingSoon
+          ? `🔒 ${spot.nameTh} จะเปิดให้บริการเร็วๆ นี้ (Rank ${spot.requiredRank})`
+          : `🔒 ต้องถึง Angler Rank ${spot.requiredRank} ก่อนจึงจะไป ${spot.nameTh} ได้`
+      );
+      setTimeout(() => this.baitToast.set(null), 3000);
+      return;
+    }
+
+    // 2a) Same spot while already in FISHING -> just close selector, do nothing!
+    if (this.sceneSvc.sceneState() === 'FISHING' && this.activeSpotId() === spotId) {
+      this.spotSelectorOpen.set(false);
+      return;
+    }
+
+    const curPhase = this.phase();
+    // 2b) Active bite or struggle -> ask confirmation before losing fish & bait
+    if (curPhase === 'bite' || curPhase === 'struggling') {
+      this.spotSelectorOpen.set(false);
+      this.sceneSvc.confirmSwitchSpot.set(spot);
+      return;
+    }
+
+    // 2b) Casting or waiting -> auto reel-in & refund 1 bait!
+    if (curPhase === 'casting' || curPhase === 'waiting') {
+      this.clearTimers();
+      this.pendingCatch.set(null);
+      const bait = this.selectedBait();
+      const cur = this.data();
+      this.data.set({
+        ...cur,
+        baits: { ...cur.baits, [bait]: (cur.baits[bait] ?? 0) + 1 }
+      });
+      this.saveToStorage();
+      this.baitToast.set('🎣 เก็บเบ็ดและคืนเหยื่อ 1 ชิ้นแล้ว');
+      setTimeout(() => this.baitToast.set(null), 2200);
+    }
+
+    this.executeSwitchToSpot(spot);
+  }
+
+  confirmSwitchDuringFight(): void {
+    const targetSpot = this.sceneSvc.confirmSwitchSpot();
+    this.sceneSvc.confirmSwitchSpot.set(null);
+    if (!targetSpot) return;
+    // Fish escapes & bait is lost
+    this.clearTimers();
+    this.pendingCatch.set(null);
+    this.isHoldingReel.set(false);
+    this.baitToast.set('💨 ปลาหลุดไปแล้ว (เสียเหยื่อ 1 ชิ้น) กำลังเดินทางไปจุดใหม่...');
+    setTimeout(() => this.baitToast.set(null), 2600);
+    this.executeSwitchToSpot(targetSpot);
+  }
+
+  cancelSwitchDuringFight(): void {
+    this.sceneSvc.confirmSwitchSpot.set(null);
+  }
+
+  private executeSwitchToSpot(spot: FishingSpotConfig): void {
+    this.spotSelectorOpen.set(false);
+    this.clearTimers();
+    this.pendingCatch.set(null);
+    this.lastCatch.set(null);
+    this.isHoldingReel.set(false);
+    this.activeSpotId.set(spot.id);
     this.sfx.playTap();
     this.phase.set('traveling');
     this.onTravelRequest?.(spot);
   }
 
   skipTravel(): void {
-    if (!this.canSkipTravel()) return;
-    const spot = this.activeSpot();
+    if (!this.canSkipTravel() || this.sceneSvc.sceneState() !== 'TRAVELING') return;
     this.sfx.playTap();
-    this.onSkipTravelRequest?.(spot);
-    this.onArrivedAtSpot(spot.id);
+    this.sceneSvc.triggerSkipTravel();
+  }
+
+  cancelTravel(): void {
+    this.closeFishing();
   }
 
   onArrivedAtSpot(spotId: FishingSpotId): void {
@@ -559,6 +653,7 @@ export class FishingService {
   }
 
   castLine(): void {
+    if (this.sceneSvc.isTransitioning() || this.sceneSvc.sceneState() !== 'FISHING') return;
     const p = this.phase();
     if (p !== 'ready' && p !== 'caught' && p !== 'escaped' && p !== 'snapped') return;
     const bait = this.selectedBait();
@@ -575,6 +670,8 @@ export class FishingService {
 
     const useBait = this.selectedBait();
     const forcedId = this.devForcedLegendaryId();
+    const activeEvIds = this.fishEvents.activeEvents().map((e) => e.rule.id);
+    const spotId = this.activeSpotId() as ActiveFishingSpotId;
     const rolled = rollCatchFish(
       this.activeSpotId(),
       this.clock.timeBand(),
@@ -583,7 +680,9 @@ export class FishingService {
       this.rareBonusMultiplier(),
       this.clock.currentHour(),
       this.journal.dryStreak(),
-      forcedId
+      forcedId,
+      activeEvIds,
+      (rarity) => this.fishEvents.getRarityMultiplierForSpot(spotId, rarity)
     );
     if (!rolled) return;
 
@@ -684,76 +783,144 @@ export class FishingService {
 
   private startStrugglePhase(rolled: RolledCatch): void {
     this.phase.set('struggling');
-    this.struggleTension.set(38);
-    this.struggleProgress.set(12);
-    this.struggleThrashing.set(false);
     this.isHoldingReel.set(false);
 
-    const rodCfg = ROD_TIERS.find((r) => r.tier === this.journal.rodTier()) ?? ROD_TIERS[0];
+    const rodTier = this.journal.rodTier();
+    const rodCfg = ROD_TIERS.find((r) => r.tier === rodTier) ?? ROD_TIERS[0];
     const reqTier = rolled.species.minRodTier ?? (rolled.species.rarity === 'legendary' ? 2 : 1);
-    const rodTooWeak = this.journal.rodTier() < reqTier;
+    const rodTooWeak = rodTier < reqTier;
     const spotCfg = this.activeSpot();
     const stormMult =
       this.weather.activeWeather() === 'rain' && spotCfg.stormSnapMult ? spotCfg.stormSnapMult : 1.0;
     const tune = STRUGGLE_BY_RARITY[rolled.species.rarity];
-    let tickCount = 0;
+
+    // Rod tier expands catch bar slightly (+2.2% per tier above 1); weak rod shrinks bar & makes fish wilder
+    const rodBarBonus = (rodTier - 1) * 2.2;
+    const barSize = Math.max(
+      11,
+      Math.min(44, (tune.barSize + rodBarBonus) * (rodTooWeak ? 0.68 : 1.0))
+    );
+    const maxBarPos = 100 - barSize;
+
+    // Physics state (Stardew-style spring bar + autonomous darting fish AI)
+    let barPos = maxBarPos * 0.45;
+    let barVel = 0;
+    let fishPos = 50;
+    let fishVel = 0;
+    let fishTarget = 50 + (Math.random() > 0.5 ? 18 : -18);
+    let retargetTimer = tune.retargetMinSec * 0.8;
+    let dartBoostTimer = 0;
+    let progress = 28; // Starts at 28% so player has a brief window before fish can escape to 0%
+
+    const speedMult = (rodTooWeak ? 1.38 : 1.0) * (stormMult > 1 ? 1.12 : 1.0);
+    const lossMult = (rodTooWeak ? 1.85 : 1.0) * stormMult;
+    const gainMult = (rodTooWeak ? 0.55 : rodCfg.reelPower);
+    const dt = 0.025; // 40Hz smooth physics tick
+
+    this.struggleBarSize.set(Number(barSize.toFixed(1)));
+    this.struggleBarPos.set(Number(barPos.toFixed(1)));
+    this.struggleFishPos.set(Number(fishPos.toFixed(1)));
+    this.struggleProgress.set(Math.round(progress));
+    this.struggleDistanceM.set(Number((tune.baseDistanceM * (1 - progress / 100)).toFixed(1)));
+    this.struggleInZone.set(true);
+    this.struggleThrashing.set(false);
+    this.struggleTension.set(35);
 
     this.struggleInterval = setInterval(() => {
       if (this.phase() !== 'struggling') {
         this.clearTimers();
         return;
       }
-      tickCount++;
-      const thrashing = (tickCount % tune.cycleTicks) >= tune.thrashStartTick;
-      this.struggleThrashing.set(thrashing);
 
-      let tension = this.struggleTension();
-      let progress = this.struggleProgress();
+      // 1. Player Catch Bar Physics (Hold = accelerate right, Release = gravity pulls left, soft edge bounce)
       const holding = this.isHoldingReel();
-
-      if (rodTooWeak) {
-        // Rod not strong enough -> tension spikes quickly and snaps line
-        tension += holding ? 9.5 : 4.2;
-        if (holding) progress += 0.6;
-        if (tension >= 96) {
-          this.clearTimers();
-          this.snapReason.set(
-            `สายขาด! เบ็ดระดับ ${this.journal.rodTier()} ไม่แข็งพอสำหรับ ${rolled.species.nameTh} (ต้องใช้เบ็ดระดับ ${reqTier} ขึ้นไป)`
-          );
-          this.phase.set('snapped');
-          this.pendingCatch.set(null);
-          this.onFishingAction?.('reset', this.activeSpot());
-          return;
-        }
-      } else {
-        if (holding) {
-          tension += (thrashing ? tune.tensionHoldThrash : tune.tensionHoldCalm) * rodCfg.tensionDampening * stormMult;
-          progress += (thrashing ? tune.progressHoldThrash : tune.progressHoldCalm) * rodCfg.reelPower;
-        } else {
-          tension -= thrashing ? tune.tensionReleaseThrash : tune.tensionReleaseCalm;
-          progress -= tune.progressDecay;
-        }
-
-        if (tension >= 100) {
-          this.clearTimers();
-          this.snapReason.set('แรงตึงเกินขีดจำกัด! สายเบ็ดขาด (ปล่อยปุ่มเมื่อปลาดิ้น/แถบแรงตึงเป็นสีแดง)');
-          this.phase.set('snapped');
-          this.pendingCatch.set(null);
-          this.onFishingAction?.('reset', this.activeSpot());
-          return;
-        }
+      barVel += (holding ? 168 : -148) * dt;
+      barVel *= 0.955; // Smooth water damping
+      barPos += barVel * dt;
+      if (barPos < 0) {
+        barPos = 0;
+        barVel = Math.abs(barVel) * 0.32;
+      } else if (barPos > maxBarPos) {
+        barPos = maxBarPos;
+        barVel = -Math.abs(barVel) * 0.32;
       }
 
-      tension = Math.max(5, Math.min(100, tension));
-      progress = Math.max(0, Math.min(100, progress));
-      this.struggleTension.set(Math.round(tension));
-      this.struggleProgress.set(Math.round(progress));
+      // 2. Fish AI Movement (scaled by rarity: calm swim -> erratic high-speed darts)
+      retargetTimer -= dt;
+      if (dartBoostTimer > 0) dartBoostTimer -= dt;
+      if (retargetTimer <= 0) {
+        const isDart = Math.random() < tune.dartChance;
+        if (isDart) {
+          // Sudden lunge away from current position!
+          const dir = fishPos < 30 ? 1 : fishPos > 70 ? -1 : Math.random() < 0.5 ? -1 : 1;
+          const jump = 24 + Math.random() * 34;
+          fishTarget = Math.max(6, Math.min(94, fishPos + dir * jump));
+          dartBoostTimer = 0.38;
+        } else {
+          fishTarget = 8 + Math.random() * 84;
+        }
+        retargetTimer =
+          tune.retargetMinSec + Math.random() * (tune.retargetMaxSec - tune.retargetMinSec);
+      }
 
+      const dartMult = dartBoostTimer > 0 ? 1.55 : 1.0;
+      const diff = fishTarget - fishPos;
+      const desiredVel = Math.max(
+        -tune.fishMaxSpeed * speedMult * dartMult,
+        Math.min(tune.fishMaxSpeed * speedMult * dartMult, diff * 3.8)
+      );
+      const maxDv = tune.fishAccel * speedMult * dartMult * dt;
+      const dv = Math.max(-maxDv, Math.min(maxDv, desiredVel - fishVel));
+      fishVel += dv;
+      fishPos += fishVel * dt;
+      if (fishPos < 5) {
+        fishPos = 5;
+        fishVel = Math.abs(fishVel) * 0.4;
+      } else if (fishPos > 95) {
+        fishPos = 95;
+        fishVel = -Math.abs(fishVel) * 0.4;
+      }
+
+      // 3. Catch Zone Check & Real Tug-of-War Progress (rises in zone, DROPS when fish escapes!)
+      const inZone = fishPos >= barPos - 2.2 && fishPos <= barPos + barSize + 2.2;
+      if (inZone) {
+        progress += tune.progressGainPerSec * gainMult * dt;
+      } else {
+        progress -= tune.progressLossPerSec * lossMult * dt;
+      }
+
+      progress = Math.max(0, Math.min(100, progress));
+      const distM = Math.max(0, tune.baseDistanceM * (1 - progress / 100));
+      const barCenter = barPos + barSize * 0.5;
+      const offsetNorm = Math.min(1, Math.abs(fishPos - barCenter) / 50);
+      const tensionVis = Math.round(
+        Math.max(15, Math.min(96, (inZone ? 42 : 76) + offsetNorm * 22 + (dartBoostTimer > 0 ? 14 : 0)))
+      );
+
+      this.struggleBarPos.set(Number(barPos.toFixed(1)));
+      this.struggleFishPos.set(Number(fishPos.toFixed(1)));
+      this.struggleInZone.set(inZone);
+      this.struggleThrashing.set(dartBoostTimer > 0 || !inZone);
+      this.struggleProgress.set(Math.round(progress));
+      this.struggleDistanceM.set(Number(distM.toFixed(1)));
+      this.struggleTension.set(tensionVis);
+
+      // 4. Win or Escape outcome
       if (progress >= 100) {
         this.clearTimers();
         this.completeCatch(rolled);
+      } else if (progress <= 0) {
+        this.clearTimers();
+        this.snapReason.set(
+          rodTooWeak
+            ? `${rolled.species.nameTh} สู้แรงเกินไป! เบ็ดระดับ ${rodTier} เอาไม่อยู่ (แนะนำเบ็ดระดับ ${reqTier} ขึ้นไป)`
+            : `${rolled.species.nameTh} ว่ายหนีหลุดเบ็ดไปแล้ว! เลี้ยงแถบสีเขียวให้เกาะตัวปลาไว้ตลอดนะ`
+        );
+        this.phase.set('snapped');
+        this.pendingCatch.set(null);
+        this.onFishingAction?.('reset', this.activeSpot());
       }
-    }, 55);
+    }, 25);
   }
 
   setHoldingReel(holding: boolean): void {
@@ -765,81 +932,105 @@ export class FishingService {
   }
 
   private completeCatch(rolled: RolledCatch): void {
-    const journalResult = this.journal.recordCatch({
-      species: rolled.species,
-      sizeCm: rolled.sizeCm,
-      price: rolled.price,
-      isTrophy: rolled.isTrophy,
-      hour: this.clock.currentHour(),
-      timeBand: this.clock.timeBand(),
-      weather: this.weather.activeWeather(),
-      spot: this.activeSpotId(),
-      bait: this.selectedBait()
-    });
+    if (this.completingCatch) return;
+    this.completingCatch = true;
+    try {
+      const spotId = this.activeSpotId() as ActiveFishingSpotId;
+      const variant =
+        (rolled.species.forcedVariant as FishVariantId | undefined) ??
+        this.fishEvents.rollAndRecordVariant(spotId);
+      const variantMeta = variant ? FISH_VARIANTS[variant] : null;
+      const effectivePrice = variantMeta ? Math.round(rolled.price * variantMeta.priceMult) : rolled.price;
 
-    const cur = this.data();
-    const prevDex = cur.dex[rolled.species.id];
-    const updatedDex: Record<string, FishDexEntry> = {
-      ...cur.dex,
-      [rolled.species.id]: {
-        speciesId: rolled.species.id,
-        caughtCount: (prevDex?.caughtCount ?? 0) + 1,
-        maxSizeCm: Math.max(prevDex?.maxSizeCm ?? 0, rolled.sizeCm),
-        firstCaughtAtUtc: prevDex?.firstCaughtAtUtc ?? new Date().toISOString()
+      const journalResult = this.journal.recordCatch({
+        species: rolled.species,
+        sizeCm: rolled.sizeCm,
+        price: effectivePrice,
+        isTrophy: rolled.isTrophy,
+        hour: this.clock.currentHour(),
+        timeBand: this.clock.timeBand(),
+        weather: this.weather.activeWeather(),
+        spot: this.activeSpotId(),
+        bait: this.selectedBait(),
+        variant
+      });
+
+      const cur = this.data();
+      const prevDex = cur.dex[rolled.species.id];
+      const updatedDex: Record<string, FishDexEntry> = {
+        ...cur.dex,
+        [rolled.species.id]: {
+          speciesId: rolled.species.id,
+          caughtCount: (prevDex?.caughtCount ?? 0) + 1,
+          maxSizeCm: Math.max(prevDex?.maxSizeCm ?? 0, rolled.sizeCm),
+          firstCaughtAtUtc: prevDex?.firstCaughtAtUtc ?? new Date().toISOString()
+        }
+      };
+
+      const weightKg = computeFishWeightKg(rolled.species.id, rolled.sizeCm);
+      let storedInBag = false;
+      let displayPrice = effectivePrice;
+      let coinsGain = 0;
+
+      if (this.inventory.canFit(weightKg)) {
+        const added = this.inventory.addCaughtFish(
+          rolled.species,
+          rolled.sizeCm,
+          rolled.isTrophy,
+          this.inventory.nowMs(),
+          variant
+        );
+        displayPrice = Math.round(this.market.estimateWholesalePrice(added) * (variantMeta?.priceMult ?? 1));
+        storedInBag = true;
+      } else {
+        // Bag full fallback: auto-sell at 75% quick-sell so player never loses a catch
+        coinsGain = Math.max(4, Math.round(effectivePrice * 0.75));
+        displayPrice = coinsGain;
+        this.baitToast.set(`🎒 กระเป๋าเต็ม! ขายด่วน ${rolled.species.nameTh} ได้ +${coinsGain} เหรียญ`);
+        setTimeout(() => this.baitToast.set(null), 3200);
       }
-    };
 
-    const weightKg = computeFishWeightKg(rolled.species.id, rolled.sizeCm);
-    let storedInBag = false;
-    let displayPrice = rolled.price;
-    let coinsGain = 0;
+      this.data.set({
+        ...cur,
+        coins: cur.coins + coinsGain,
+        dex: updatedDex
+      });
+      this.saveToStorage();
 
-    if (this.inventory.canFit(weightKg)) {
-      const added = this.inventory.addCaughtFish(rolled.species, rolled.sizeCm, rolled.isTrophy);
-      displayPrice = this.market.estimateWholesalePrice(added);
-      storedInBag = true;
-    } else {
-      // Bag full fallback: auto-sell at 75% quick-sell so player never loses a catch
-      coinsGain = Math.max(4, Math.round(rolled.price * 0.75));
-      displayPrice = coinsGain;
-      this.baitToast.set(`🎒 กระเป๋าเต็ม! ขายด่วน ${rolled.species.nameTh} ได้ +${coinsGain} เหรียญ`);
-      setTimeout(() => this.baitToast.set(null), 3200);
+      // Award Angler Rank XP & check Mastery Gates (+ variant bonus XP if applicable)
+      this.anglerRank.recordCatchForRank({
+        species: rolled.species,
+        spot: this.activeSpot(),
+        timeBand: this.clock.timeBand(),
+        weather: this.weather.activeWeather(),
+        isNewSpecies: journalResult.isNewSpecies,
+        isTrophy: rolled.isTrophy
+      });
+      if (variantMeta && variantMeta.xpBonus > 0) {
+        this.anglerRank.awardBonusXp(variantMeta.xpBonus);
+      }
+
+      this.lastCatch.set({
+        species: rolled.species,
+        variant,
+        sizeCm: rolled.sizeCm,
+        weightKg,
+        price: displayPrice,
+        storedInBag,
+        isTrophy: rolled.isTrophy,
+        isNewSpecies: journalResult.isNewSpecies,
+        isNewRecord: journalResult.isNewRecord,
+        prevLevel: journalResult.prevLevel,
+        newLevel: journalResult.newLevel
+      });
+      this.pendingCatch.set(null);
+      this.isHoldingReel.set(false);
+      this.phase.set('caught');
+      this.sfx.playXpReward();
+      this.onFishingAction?.('reel', this.activeSpot());
+    } finally {
+      this.completingCatch = false;
     }
-
-    this.data.set({
-      ...cur,
-      coins: cur.coins + coinsGain,
-      dex: updatedDex
-    });
-    this.saveToStorage();
-
-    // Award Angler Rank XP & check Mastery Gates
-    this.anglerRank.recordCatchForRank({
-      species: rolled.species,
-      spot: this.activeSpot(),
-      timeBand: this.clock.timeBand(),
-      weather: this.weather.activeWeather(),
-      isNewSpecies: journalResult.isNewSpecies,
-      isTrophy: rolled.isTrophy
-    });
-
-    this.lastCatch.set({
-      species: rolled.species,
-      sizeCm: rolled.sizeCm,
-      weightKg,
-      price: displayPrice,
-      storedInBag,
-      isTrophy: rolled.isTrophy,
-      isNewSpecies: journalResult.isNewSpecies,
-      isNewRecord: journalResult.isNewRecord,
-      prevLevel: journalResult.prevLevel,
-      newLevel: journalResult.newLevel
-    });
-    this.pendingCatch.set(null);
-    this.isHoldingReel.set(false);
-    this.phase.set('caught');
-    this.sfx.playXpReward();
-    this.onFishingAction?.('reel', this.activeSpot());
   }
 
   // =========================================================================
@@ -849,6 +1040,22 @@ export class FishingService {
   devAddCoins(amount = 5000): void {
     this.addCoins(amount);
     this.baitToast.set(`🛠️ [DEV] เพิ่ม +${amount.toLocaleString()} เหรียญแล้ว`);
+    setTimeout(() => this.baitToast.set(null), 2500);
+  }
+
+  devAddBaits(amount = 50): void {
+    const cur = this.data();
+    const nextBaits: Record<BaitId, number> = {
+      mixed: (cur.baits.mixed ?? 0) + amount,
+      earthworm: (cur.baits.earthworm ?? 0) + amount,
+      shrimp: (cur.baits.shrimp ?? 0) + amount,
+      lure: (cur.baits.lure ?? 0) + amount,
+      lantern: (cur.baits.lantern ?? 0) + amount,
+      golden: (cur.baits.golden ?? 0) + amount
+    };
+    this.data.set({ ...cur, baits: nextBaits });
+    this.saveToStorage();
+    this.baitToast.set(`🛠️ [DEV] เพิ่มเหยื่อทุกชนิดอย่างละ +${amount} อันแล้ว!`);
     setTimeout(() => this.baitToast.set(null), 2500);
   }
 
@@ -904,15 +1111,14 @@ export class FishingService {
 
   closeFishing(): void {
     this.clearTimers();
-    const wasActive = this.phase() !== 'closed' && this.phase() !== 'spot-list';
+    this.spotSelectorOpen.set(false);
+    this.sceneSvc.confirmSwitchSpot.set(null);
     this.phase.set('closed');
     this.pendingCatch.set(null);
     this.lastCatch.set(null);
     this.isHoldingReel.set(false);
-    if (wasActive) {
-      this.onFishingAction?.('reset', this.activeSpot());
-      this.onExitFishing?.();
-    }
+    this.onFishingAction?.('reset', this.activeSpot());
+    this.onExitFishing?.();
   }
 
   private clearTimers(): void {

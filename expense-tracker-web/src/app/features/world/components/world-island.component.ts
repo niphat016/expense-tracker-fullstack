@@ -33,10 +33,25 @@ import { WorldClockService } from '../services/world-clock.service';
 import { CharacterAnimController, GlbLoaderService } from '../services/glb-loader.service';
 import { WORLD_SCALE as WORLD_HEIGHTS } from '../config/world-scale.config';
 import { ExclusionCircle, LivingMovementSystem } from '../services/living-movement.controller';
-import { FishingSpotConfig } from '../fishing/fishing.config';
+import { AnglerRank, FISHING_SPOTS, FishingSpotConfig, FishingSpotId } from '../fishing/fishing.config';
 import { FishingService } from '../fishing/fishing.service';
 import { FishStallService } from '../fishing/fish-stall.service';
-import { FishingSceneService, isPointInFishingExclusionZone } from '../fishing/fishing-scene.service';
+import { FishingEventService } from '../fishing/fishing-event.service';
+import {
+  FishingSceneService,
+  getFishingGrassScale,
+  isPointInFishingExclusionZone,
+  isPointInFishingRockExclusion
+} from '../fishing/fishing-scene.service';
+import {
+  PLAYER_COLLISION_RADIUS,
+  SolidCircleFootprint,
+  SolidRectFootprint,
+  WorldCollisionService,
+  WorldTriggerZone
+} from '../services/world-collision.service';
+import { WorldCollisionDebugService } from '../services/world-collision-debug.service';
+import { RiverService } from '../services/river.service';
 
 interface Zone3D {
   code: string;
@@ -105,8 +120,8 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
         </div>
       }
 
-      <!-- Dev-only Before/After Lighting & Model Toggles -->
-      @if (isDev && !photoMode) {
+      <!-- Dev-only Before/After Lighting & Model Toggles (hidden during fishing to prevent HUD overlap) -->
+      @if ((isDev || collisionDebug.isDev) && !photoMode && fishingScene.sceneState() === 'WORLD') {
         <div class="debug-bar" (pointerdown)="$event.stopPropagation()">
           <button type="button" class="gfx-debug-btn" (click)="toggleRenderPreset()">
             {{ useNewLighting() ? '✨ กราฟิกใหม่' : '🕰️ กราฟิกเดิม' }} • T{{ autoTier() }} • {{ fpsDisplay() }} FPS • {{ drawCalls() }} DC
@@ -117,6 +132,20 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
           <button type="button" class="gfx-debug-btn" (click)="inspectMode.set(!inspectMode()); inspectedObject.set(null)">
             {{ inspectMode() ? '🔍 ปิดตรวจวัตถุ' : '🔍 ตรวจวัตถุ' }}
           </button>
+          <button type="button" class="gfx-debug-btn" (click)="collisionDebug.toggleEnabled()">
+            {{ collisionDebug.enabled() ? '🟩 ปิด Hitbox' : '🟥 Hitbox' }}
+          </button>
+          @if (collisionDebug.enabled()) {
+            <button type="button" class="gfx-debug-btn" (click)="collisionDebug.toggleLayer('walkable')">
+              {{ collisionDebug.showWalkable() ? '✓' : '✕' }} พื้นเดิน
+            </button>
+            <button type="button" class="gfx-debug-btn" (click)="collisionDebug.toggleLayer('triggers')">
+              {{ collisionDebug.showTriggers() ? '✓' : '✕' }} Trigger
+            </button>
+            <button type="button" class="gfx-debug-btn" (click)="collisionDebug.toggleLayer('agents')">
+              {{ collisionDebug.showAgents() ? '✓' : '✕' }} ตัวละคร
+            </button>
+          }
         </div>
         @if (inspectMode() && inspectedObject(); as info) {
           <div class="inspect-card" (pointerdown)="$event.stopPropagation()">
@@ -126,6 +155,25 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
             <div>Real Height: {{ info.realHeight }} | Fn: {{ info.creator }}</div>
           </div>
         }
+      }
+
+      <!-- Contextual Trigger Prompt (Single closest trigger only, never stacks!) -->
+      @if (!inHouse() && !photoMode && fishingScene.sceneState() === 'WORLD' && activeTrigger(); as trig) {
+        <div class="trig-prompt" (pointerdown)="$event.stopPropagation()">
+          @if (trig.actionKind === 'fishing' && trig.spotId) {
+            @if (isTriggerSpotUnlocked(trig.spotId)) {
+              <button type="button" class="mini-action-btn gold" (click)="onTriggerAction(trig)">
+                🎣 ตกปลาที่นี่ • ตอนนี้ตกได้ {{ fishingSvc.getAvailableCountForSpot(trig.spotId) }} ชนิด
+              </button>
+            } @else {
+              <span class="trig-lock-pill">🔒 {{ triggerSpotLockLabel(trig.spotId) }}</span>
+            }
+          } @else {
+            <button type="button" class="mini-action-btn gold" (click)="onTriggerAction(trig)">
+              {{ trig.actionKind === 'stall' ? '🏪' : '📜' }} {{ trig.labelTh }}
+            </button>
+          }
+        </div>
       }
 
       <!-- Camera Zoom / Reset Controls -->
@@ -233,7 +281,7 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .comp-speech{z-index:24;padding:5px 10px;border-radius:12px;background:#FFF9ED;border:1.5px solid #10B981;color:#062825;font-size:10.5px;max-width:184px;overflow:hidden;text-overflow:ellipsis}
     .quest-exclaim{z-index:4;pointer-events:auto;position:absolute;transform:translate(-50%,-100%);width:26px;height:26px;border-radius:999px;border:2px solid #FFFBEB;background:linear-gradient(135deg,#FBBF24,#F59E0B);color:#062825;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(245,158,11,.65);animation:questBounce 1.2s ease-in-out infinite}
     @keyframes questBounce{0%,100%{margin-top:0}50%{margin-top:-6px}}
-    .house-bar{position:absolute;top:58px;left:10px;right:10px;z-index:26;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+    .house-bar{position:fixed;top:106px;left:10px;right:10px;z-index:10030;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
     .house-bar.embedded{top:102px}
     .house-exit-btn{pointer-events:auto;padding:7px 12px;border-radius:12px;border:1px solid #6EE7B7;background:rgba(6,40,37,.92);color:#ECFDF5;font-size:12px;font-weight:800;cursor:pointer}
     .house-title-pill{padding:6px 12px;border-radius:999px;background:rgba(11,17,32,.85);border:1px solid rgba(244,199,106,.45);color:#FDE68A;font-size:11.5px;font-weight:800}
@@ -245,9 +293,11 @@ export type RoomModalType = 'quests' | 'collections' | 'companion' | 'achievemen
     .zoom-rack{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);z-index:10015;display:flex;flex-direction:column;gap:5px;pointer-events:auto;box-sizing:border-box}
     .zoom-btn{width:32px;height:32px;border-radius:10px;background:rgba(11,17,32,.84);border:1px solid rgba(16,185,129,.35);color:#ECFDF5;font-size:15px;font-weight:800;cursor:pointer}
     .zoom-reset{font-size:10px;color:#6EE7B7}
-    .debug-bar{position:absolute;left:10px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:32;display:flex;flex-wrap:wrap;gap:6px}
+    .debug-bar{position:absolute;left:10px;top:144px;z-index:32;display:flex;flex-wrap:wrap;gap:5px;max-width:250px}
     .inspect-card{position:fixed;left:12px;top:116px;z-index:10025;max-width:340px;padding:8px 10px;border-radius:12px;background:rgba(11,17,32,.92);border:1px solid #34D399;color:#E2E8F0;font-size:11px;line-height:1.45;pointer-events:auto}
     .gfx-debug-btn{padding:5px 10px;border-radius:999px;border:1px solid rgba(191,228,255,.45);background:rgba(11,17,32,.82);color:#E0F2FE;font-size:10.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px)}
+    .trig-prompt{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:10040;pointer-events:auto}
+    .trig-lock-pill{display:inline-block;padding:8px 14px;border-radius:999px;background:rgba(15,23,42,.9);border:1px solid #f43f5e;color:#fda4af;font-size:12px;font-weight:800}
     .zone-popup-card{position:absolute;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom,0px));max-width:420px;margin:0 auto;z-index:25;border-radius:18px;background:rgba(11,17,32,.93);border:1px solid rgba(16,185,129,.45);padding:12px;display:flex;flex-direction:column;gap:7px;pointer-events:auto}
     .zone-popup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
     .zone-title-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.zone-dot{width:8px;height:8px;border-radius:999px;flex-shrink:0}.zone-title{margin:0;font-size:14px;font-weight:800;color:#fff}
@@ -282,9 +332,18 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private readonly sfx = inject(WorldSfxService);
   private readonly clockSvc = inject(WorldClockService);
   private readonly glbLoader = inject(GlbLoaderService);
-  private readonly fishingSvc = inject(FishingService);
+  readonly fishingSvc = inject(FishingService);
   private readonly fishStallSvc = inject(FishStallService);
-  private readonly fishingScene = inject(FishingSceneService);
+  private readonly fishEvents = inject(FishingEventService);
+  private readonly riverSvc = inject(RiverService);
+  private eventParticles: THREE.Points | null = null;
+  private eventParticleMat: THREE.PointsMaterial | null = null;
+  readonly fishingScene = inject(FishingSceneService);
+  readonly collision = inject(WorldCollisionService);
+  readonly collisionDebug = inject(WorldCollisionDebugService);
+  readonly activeTrigger = signal<WorldTriggerZone | null>(null);
+  private playerPathWaypoints: Array<[number, number]> = [];
+  private lastTriggerCheckMs = 0;
 
   @Input({ required: true }) regions: WorldRegion[] = [];
   @Input() quests: WorldQuest[] = [];
@@ -408,6 +467,29 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private burstPoints: THREE.Points | null = null;
   private burstLife = 0;
   private readonly cloudGroups: THREE.Group[] = [];
+  private cloudInstBig: THREE.InstancedMesh | null = null;
+  private cloudInstSmall: THREE.InstancedMesh | null = null;
+  private cloudSharedMat: THREE.MeshStandardMaterial | null = null;
+  private readonly cloudTargetColor = new THREE.Color(0xffffff);
+  private readonly cloudCurrentColor = new THREE.Color(0xffffff);
+  private cloudTargetOpacity = 0.88;
+  private cloudCurrentOpacity = 0.88;
+  private cloudTargetYOffset = 0;
+  private cloudCurrentYOffset = 0;
+  private cloudSlots: Array<{
+    isBig: boolean;
+    instIdx: number;
+    x: number;
+    baseY: number;
+    z: number;
+    rotY: number;
+    scale: number;
+    speed: number;
+    vis: number;
+    targetVis: number;
+  }> = [];
+  private readonly cloudDummy = new THREE.Object3D();
+  private readonly cloudProjVec = new THREE.Vector3();
   private readonly smokePuffs: THREE.Mesh[] = [];
   private readonly butterflies: THREE.Group[] = [];
   private readonly livingMovement = new LivingMovementSystem();
@@ -439,16 +521,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   private downX = 0;
   private downY = 0;
 
-  // 1.7x Expanded Island Zone Coordinates (Total Grass ~97x102 units)
+  // Vast Island Zone Coordinates (~172x160u island with 3 deep forests & sweeping northern mountain range)
   readonly zones3D: Zone3D[] = [
     { code: 'emerald-village', x: -10.0, y: 0.35, z: 3.0 },
-    { code: 'savings-forest', x: -26.0, y: 1.35, z: -18.0 },
+    { code: 'savings-forest', x: -44.0, y: 1.75, z: -18.0 },
     { code: 'crystal-lake', x: 13.0, y: 0.34, z: 3.5 },
-    { code: 'achievement-mountain', x: 2.0, y: 2.2, z: -37.0 },
-    { code: 'dream-district', x: 25.0, y: 1.35, z: -14.0 },
+    { code: 'achievement-mountain', x: 2.0, y: 3.2, z: -66.0 },
+    { code: 'dream-district', x: 42.0, y: 1.75, z: -26.0 },
     { code: 'adventure-harbor', x: -2.5, y: -0.45, z: 47.6 },
     { code: 'collectors-garden', x: -2.0, y: 0.35, z: 18.5 },
-    { code: 'future-expansion', x: 18.0, y: 0.35, z: -22.0 }
+    { code: 'future-expansion', x: 32.0, y: 0.35, z: -40.0 }
   ];
 
   private readonly boundPointerDown = (ev: PointerEvent) => this.onPointerDown(ev);
@@ -697,42 +779,20 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
   startFishingTravel(spot: FishingSpotConfig, onArrived: () => void): void {
     this.showInfoCard.set(false);
-    if (!this.savedCamBeforeFishing && this.camera && this.controls) {
-      this.savedCamBeforeFishing = {
-        pos: this.camera.position.clone(),
-        target: this.controls.target.clone(),
-        fov: this.camera.fov
-      };
-    }
+    this.isWalking = false;
+    this.fishingWaypoints = [];
+    this.fishingArriveCb = null;
     this.fishingActiveSpot = spot;
-    this.fishingArriveCb = onArrived;
-
-    // Never walk backwards to an earlier waypoint if player is already close or partway there!
-    const sx = spot.standPos[0];
-    const sz = spot.standPos[2];
-    const distToSpot = Math.hypot(this.walkPos.x - sx, this.walkPos.z - sz);
-    if (distToSpot <= 4.5) {
-      this.teleportToFishingSpot(spot);
+    if (this.companionGroup) {
+      this.companionGroup.position.copy(this.walkPos);
+    }
+    this.fishingScene.requestTravelToSpot(spot, () => {
+      if (this.companionGroup) {
+        this.walkPos.copy(this.companionGroup.position);
+        this.walkTarget.copy(this.walkPos);
+      }
       onArrived();
-      return;
-    }
-
-    // Keep only forward waypoints closer to standPos than current player position, ending at standPos
-    const forwardWaypoints = spot.pathWaypoints.filter(
-      ([wx, wz]) => Math.hypot(wx - sx, wz - sz) < distToSpot - 0.8
-    );
-    if (forwardWaypoints.length === 0) {
-      forwardWaypoints.push([sx, sz]);
-    }
-    this.fishingWaypoints = forwardWaypoints;
-    const first = this.fishingWaypoints.shift();
-    if (first) {
-      this.walkTarget.set(first[0], this.getTerrainHeightFn(first[0], first[1]), first[1]);
-      this.isWalking = true;
-    } else {
-      this.teleportToFishingSpot(spot);
-      onArrived();
-    }
+    });
   }
 
   teleportToFishingSpot(spot: FishingSpotConfig): void {
@@ -740,30 +800,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.fishingArriveCb = null;
     this.fishingActiveSpot = spot;
     this.isWalking = false;
-    this.walkPos.set(spot.standPos[0], spot.standPos[1], spot.standPos[2]);
-    this.walkTarget.copy(this.walkPos);
-    if (this.companionGroup) {
-      this.companionGroup.position.copy(this.walkPos);
-      this.companionGroup.rotation.y = spot.facingYaw;
-    }
-    this.playerAnimCtrl?.play('idle', 1);
-    if (this.camera && this.controls) {
-      if (!this.savedCamBeforeFishing) {
-        this.savedCamBeforeFishing = {
-          pos: this.camera.position.clone(),
-          target: this.controls.target.clone(),
-          fov: this.camera.fov
-        };
-      }
-      const preset = this.fishingScene.getPresetForSpot(spot.id);
-      this.camera.fov = preset.fov;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.set(...preset.camPos);
-      this.fishingCamBasePos.set(...preset.camPos);
-      this.controls.target.set(...preset.camTarget);
-      this.controls.update();
-    }
-    this.fishingScene.enterSpot(spot);
+    this.fishingScene.triggerSkipTravel();
   }
 
   handleFishingAction(action: 'cast' | 'bite' | 'reel' | 'reset', _spot: FishingSpotConfig): void {
@@ -781,17 +818,14 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.fishingWaypoints = [];
     this.fishingArriveCb = null;
     this.fishingActiveSpot = null;
-    this.fishingScene.exitSpot();
+    this.isWalking = false;
+    if (this.companionGroup) {
+      this.walkPos.copy(this.companionGroup.position);
+      this.walkTarget.copy(this.walkPos);
+    }
+    this.fishingScene.exitToWorld();
     this.playerAnimCtrl?.play('idle', 1);
     if (this.fishingPropGroup) this.fishingPropGroup.visible = false;
-    if (this.savedCamBeforeFishing && this.camera && this.controls) {
-      this.camera.fov = this.savedCamBeforeFishing.fov;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.copy(this.savedCamBeforeFishing.pos);
-      this.controls.target.copy(this.savedCamBeforeFishing.target);
-      this.controls.update();
-      this.savedCamBeforeFishing = null;
-    }
   }
 
   private lockedSpotFogGroups = new Map<string, THREE.Group>();
@@ -806,48 +840,77 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     durationMs: number;
   } | null = null;
 
+  isTriggerSpotUnlocked(spotId: string): boolean {
+    const sp = FISHING_SPOTS.find((s) => s.id === spotId);
+    return sp ? this.fishingSvc.anglerRank.isSpotUnlocked(sp) : false;
+  }
+
+  triggerSpotLockLabel(spotId: string): string {
+    const sp = FISHING_SPOTS.find((s) => s.id === spotId);
+    return sp ? `ต้อง Rank ${sp.requiredRank} (${sp.nameTh})` : 'ล็อกอยู่';
+  }
+
+  onTriggerAction(trig: WorldTriggerZone): void {
+    this.sfx.playTap();
+    if (trig.actionKind === 'fishing' && trig.spotId) {
+      this.fishingSvc.selectSpotAndTravel(trig.spotId, 1);
+    } else if (trig.actionKind === 'stall') {
+      this.fishStallSvc.openModal();
+    } else if (trig.actionKind === 'quest') {
+      this.openQuests.emit();
+    }
+  }
+
   private syncLockedSpotFogs(): void {
-    if (!this.scene) return;
-    const lockedIds = new Set(this.lockedFishingSpots.map((s) => s.id));
+    // Do not block walking; locked fishing spots block fishing via Angler Rank check
+    // and display subtle, translucent white-grey mist floating ~1.6u above the water
+    // so the flowing river remains clearly visible underneath.
+    this.collision.updateLockedSpots([]);
+    if (!this.islandGroup) return;
+
+    const lockedIds = new Set<string>();
+    for (const sp of FISHING_SPOTS) {
+      if (sp.comingSoon) continue;
+      if (!this.fishingSvc.anglerRank.isSpotUnlocked(sp)) {
+        lockedIds.add(sp.id);
+        if (!this.lockedSpotFogGroups.has(sp.id)) {
+          const mistGrp = new THREE.Group();
+          mistGrp.name = `lockedSpotMist_${sp.id}`;
+          const rv = this.riverSvc.getRiverDist(sp.waterPos[0], sp.waterPos[2]);
+          const baseWaterY = sp.id === 'harbor' || sp.id === 'deepsea' ? WORLD_HEIGHTS.oceanSurfaceY : rv.waterY;
+          mistGrp.position.set(sp.waterPos[0], baseWaterY + 1.6, sp.waterPos[2]);
+          const puffMat = new THREE.MeshStandardMaterial({
+            color: 0xe2e8f0,
+            roughness: 0.96,
+            metalness: 0.0,
+            transparent: true,
+            opacity: 0.44,
+            depthWrite: false
+          });
+          const offsets: Array<[number, number, number, number]> = [
+            [0.0, 0.0, 0.0, 1.35],
+            [-1.35, 0.12, 0.55, 1.05],
+            [1.3, -0.05, -0.45, 1.1],
+            [0.2, 0.18, -1.1, 0.95]
+          ];
+          for (const [ox, oy, oz, rad] of offsets) {
+            const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), puffMat);
+            puff.position.set(ox, oy, oz);
+            puff.scale.set(1.45, 0.36, 1.25);
+            puff.renderOrder = 4;
+            mistGrp.add(puff);
+          }
+          this.islandGroup.add(mistGrp);
+          this.lockedSpotFogGroups.set(sp.id, mistGrp);
+        }
+      }
+    }
+
     for (const [id, grp] of Array.from(this.lockedSpotFogGroups.entries())) {
-      if (!lockedIds.has(id as FishingSpotConfig['id']) && this.unlockAnimState?.spotId !== id) {
+      if (!lockedIds.has(id)) {
         this.disposeGroupObjects(grp);
         this.lockedSpotFogGroups.delete(id);
       }
-    }
-    const puffOffsets: Array<[number, number, number, number]> = [
-      [0, 1.4, 0, 2.3],
-      [-1.8, 1.1, 0.8, 1.75],
-      [1.7, 1.2, -0.7, 1.85],
-      [0.4, 2.1, 1.2, 1.55],
-      [-0.9, 1.8, -1.3, 1.65]
-    ];
-    for (const spot of this.lockedFishingSpots) {
-      if (this.lockedSpotFogGroups.has(spot.id)) continue;
-      const grp = new THREE.Group();
-      grp.name = `lockedSpotFog_${spot.id}`;
-      const cx = (spot.standPos[0] + spot.waterPos[0]) * 0.5;
-      const cz = (spot.standPos[2] + spot.waterPos[2]) * 0.5;
-      const cy = Math.max(spot.standPos[1], spot.waterPos[1]) + 0.5;
-      grp.position.set(cx, cy, cz);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xe2e8f0,
-        emissive: 0x94a3b8,
-        emissiveIntensity: 0.25,
-        roughness: 0.92,
-        transparent: true,
-        opacity: 0.78,
-        depthWrite: false
-      });
-      for (const [ox, oy, oz, rad] of puffOffsets) {
-        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mat);
-        puff.name = `lockedSpotFogPuff_${spot.id}`;
-        puff.position.set(ox, oy, oz);
-        puff.scale.set(1.25, 0.72, 1.15);
-        grp.add(puff);
-      }
-      this.scene.add(grp);
-      this.lockedSpotFogGroups.set(spot.id, grp);
     }
   }
 
@@ -872,6 +935,60 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       durationMs: 1800
     };
     this.triggerBurst();
+  }
+
+  private updateEventAtmosphereFx(dt: number, sec: number): void {
+    const atm = this.fishEvents.sceneAtmosphere();
+    if (!atm || this.autoTier() <= 1 || !this.scene) {
+      if (this.eventParticles) this.eventParticles.visible = false;
+      return;
+    }
+    if (!this.eventParticles) {
+      const count = 40;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 90;
+        pos[i * 3 + 1] = 3 + Math.random() * 24;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.eventParticleMat = new THREE.PointsMaterial({
+        color: new THREE.Color(atm.particleColorHex),
+        size: 0.65,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      });
+      this.eventParticles = new THREE.Points(geo, this.eventParticleMat);
+      this.eventParticles.name = 'fishingEventAtmosphere';
+      this.scene.add(this.eventParticles);
+    }
+    this.eventParticles.visible = true;
+    this.eventParticleMat?.color.set(atm.particleColorHex);
+    const attr = this.eventParticles.geometry.attributes['position'] as THREE.BufferAttribute;
+    for (let i = 0; i < attr.count; i++) {
+      let x = attr.getX(i);
+      let y = attr.getY(i);
+      if (atm.particleMode === 'meteor') {
+        x += dt * 7.5;
+        y -= dt * 5.2;
+        if (y < 2 || x > 55) {
+          x = -55 + Math.random() * 65;
+          y = 22 + Math.random() * 14;
+        }
+      } else if (atm.particleMode === 'rise') {
+        y += dt * 1.1;
+        x += Math.sin(sec + i) * dt * 0.4;
+        if (y > 28) y = 2.5;
+      } else {
+        x += dt * 1.8;
+        y += Math.sin(sec * 1.4 + i) * dt * 0.5;
+        if (x > 52) x = -52;
+      }
+      attr.setXYZ(i, x, y, attr.getZ(i));
+    }
+    attr.needsUpdate = true;
   }
 
   private updateLockedSpotFogsAndUnlock(sec: number): void {
@@ -928,26 +1045,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-    dir.setLength(Math.max(6, dir.length() * 0.78));
+    dir.setLength(Math.max(6, dir.length() * 0.72));
     this.camera.position.copy(this.controls.target).add(dir);
     this.controls.update();
+    if (this.renderer && this.scene) this.renderer.render(this.scene, this.camera);
   }
 
   zoomOut(): void {
     this.sfx.playTap();
     if (!this.camera || !this.controls) return;
     const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-    dir.setLength(Math.min(85, dir.length() * 1.28));
+    dir.setLength(Math.min(210, dir.length() * 1.35));
     this.camera.position.copy(this.controls.target).add(dir);
     this.controls.update();
+    if (this.renderer && this.scene) this.renderer.render(this.scene, this.camera);
   }
 
   private getDefaultCameraPose(w: number, h: number): { pos: [number, number, number]; target: [number, number, number] } {
     const aspect = w / Math.max(1, h);
     const scale = aspect < 1.0 ? THREE.MathUtils.clamp(1.12 / Math.max(0.4, aspect), 1.42, 2.55) : 1.0;
     return {
-      pos: [52.0 * scale, 48.0 * scale, 64.0 * scale],
-      target: [2.0, 1.8, 6.0]
+      pos: [56.0 * scale, 48.0 * scale, 68.0 * scale],
+      target: [2.0, 2.0, 2.0]
     };
   }
 
@@ -974,6 +1093,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   onPointerUp(ev: PointerEvent): void {
+    // Never trigger island tap-to-walk or zone clicks while fishing or transitioning spots
+    if (this.fishingScene.sceneState() !== 'WORLD') return;
     if (Math.hypot(ev.clientX - this.downX, ev.clientY - this.downY) > 8) return;
     const canvas = this.canvasRef?.nativeElement;
     if (!canvas || !this.camera || !this.scene) return;
@@ -1074,11 +1195,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (obj.userData['regionCode']) {
         const code = String(obj.userData['regionCode']);
         if (code === 'crystal-lake' && this.fishingSvc.phase() === 'closed') {
-          const dLake = Math.hypot(this.walkPos.x - 7.6, this.walkPos.z - 8.8);
-          if (dLake <= 9.5) {
-            this.ngZone.run(() => this.fishingSvc.selectSpotAndTravel('lake', 1));
-            return;
-          }
+          this.ngZone.run(() => this.fishingSvc.selectSpotAndTravel('lake', 1));
+          return;
         }
         this.ngZone.run(() => this.focusZone(code, true));
         return;
@@ -1088,19 +1206,37 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
 
     if (hits[0].object === this.grassMesh && !this.inHouse()) {
       const pt = hits[0].point;
-      this.walkTarget.set(
-        THREE.MathUtils.clamp(pt.x, -20.5, 20.5),
-        0.33,
-        THREE.MathUtils.clamp(pt.z, -20.5, 20.5)
-      );
-      this.isWalking = true;
-      this.arrivalMsg = 'สำรวจจุดนี้เรียบร้อย ✨';
-      this.sfx.playStep();
-      if (this.targetRing) {
-        this.targetRing.position.set(this.walkTarget.x, 0.36, this.walkTarget.z);
-        this.targetRing.visible = true;
+      const clampedX = THREE.MathUtils.clamp(pt.x, -90, 90);
+      const clampedZ = THREE.MathUtils.clamp(pt.z, -90, 62);
+      const pathRes = this.collision.findPath(this.walkPos.x, this.walkPos.z, clampedX, clampedZ, PLAYER_COLLISION_RADIUS);
+      if (pathRes.found && pathRes.path.length > 0) {
+        this.playerPathWaypoints = [...pathRes.path];
+        this.collision.currentPath.set(pathRes.path);
+        const first = this.playerPathWaypoints.shift()!;
+        const fy = Math.max(0.28, this.getTerrainHeightFn(first[0], first[1]));
+        this.walkTarget.set(first[0], fy, first[1]);
+        this.isWalking = true;
+        const tappedLakeWater = Math.hypot(clampedX - 12.8, clampedZ - 4.5) <= 7.0;
+        // Explore speech bubble ONLY triggers on walkable ground (never when tapping deep water!)
+        this.arrivalMsg = tappedLakeWater
+          ? 'ถึงริมทะเลสาบแล้ว! กดปุ่ม "ตกปลาที่นี่" ได้เลย 🎣'
+          : pathRes.wasProjected
+            ? null
+            : 'สำรวจจุดนี้เรียบร้อย ✨';
+        this.sfx.playStep();
+        if (this.targetRing) {
+          const gy = Math.max(0.32, this.getTerrainHeightFn(pathRes.goalX, pathRes.goalZ) + 0.06);
+          this.targetRing.position.set(pathRes.goalX, gy, pathRes.goalZ);
+          this.targetRing.visible = true;
+        }
+        this.showSpeech(
+          tappedLakeWater
+            ? 'กำลังเดินไปริมทะเลสาบคริสตัล... 🎣'
+            : pathRes.wasProjected
+              ? 'หยุดที่ริมฝั่ง (เดินลงน้ำไม่ได้) 🌊'
+              : 'กำลังเดินไปสำรวจ... 🐾'
+        );
       }
-      this.showSpeech('กำลังเดินไปสำรวจ... 🐾');
     }
   }
 
@@ -1173,7 +1309,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       controls.maxPolarAngle = Math.PI * 0.46;
       controls.minPolarAngle = 0.22;
       controls.minDistance = 2.5;
-      controls.maxDistance = 128;
+      controls.maxDistance = 220;
       controls.target.set(...initPose.target);
       controls.update();
       this.controls = controls;
@@ -1294,8 +1430,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private disposeGroupObjects(g: THREE.Group | null): void {
-    if (!g || !this.scene) return;
-    this.scene.remove(g);
+    if (!g) return;
+    g.parent?.remove(g);
+    this.scene?.remove(g);
     g.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
         obj.geometry?.dispose();
@@ -1317,6 +1454,21 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     this.grassMesh = null;
     for (const c of this.cloudGroups) this.disposeGroupObjects(c);
     this.cloudGroups.length = 0;
+    if (this.cloudInstBig) {
+      this.scene?.remove(this.cloudInstBig);
+      this.cloudInstBig.geometry.dispose();
+      this.cloudInstBig = null;
+    }
+    if (this.cloudInstSmall) {
+      this.scene?.remove(this.cloudInstSmall);
+      this.cloudInstSmall.geometry.dispose();
+      this.cloudInstSmall = null;
+    }
+    if (this.cloudSharedMat) {
+      this.cloudSharedMat.dispose();
+      this.cloudSharedMat = null;
+    }
+    this.cloudSlots = [];
     this.disposeGroupObjects(this.orbGroup);
     this.orbGroup = null;
     this.interactiveMeshes = this.companionGroup ? [this.companionGroup] : [];
@@ -1500,118 +1652,228 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private buildClouds(scene: THREE.Scene): void {
-    // 5 distinct fluffy cloud silhouettes so no two clouds look like clones!
-    const makeCloudVariant = (puffs: Array<[number, number, number, number, number, number]>): THREE.BufferGeometry => {
+    // Clean up any previous cloud instances
+    if (this.cloudInstBig) {
+      scene.remove(this.cloudInstBig);
+      this.cloudInstBig.geometry.dispose();
+      this.cloudInstBig = null;
+    }
+    if (this.cloudInstSmall) {
+      scene.remove(this.cloudInstSmall);
+      this.cloudInstSmall.geometry.dispose();
+      this.cloudInstSmall = null;
+    }
+    if (this.cloudSharedMat) {
+      this.cloudSharedMat.dispose();
+      this.cloudSharedMat = null;
+    }
+    this.cloudSlots = [];
+
+    // Deterministic seeded PRNG so cloud layout & Y rotations are identical every load
+    let seed = 424242;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // 18 cloud slots: 7 active in clear, 15 in cloudy/snow, 18 in rain.
+    // All positioned >= +7u above highest mountain peak (y~36 -> clouds at y=43..50.5)
+    // and strictly OUTSIDE mountain summit footprint (4, -58, r=28) so clouds NEVER touch peaks!
+    const anchors: Array<[number, number, number]> = [
+      // 7 Clear-sky clouds (framing perimeter cleanly without blocking Village/Lake/Fishing views)
+      [-62, 44.5, -24],
+      [-46, 46.8, 18],
+      [-24, 48.2, -20],
+      [26, 47.4, -22],
+      [54, 45.2, -16],
+      [52, 46.0, 26],
+      [-18, 49.0, 38],
+      // 8 Extra Cloudy/Overcast clouds (indices 7..14 -> total 15)
+      [-70, 43.8, 4],
+      [-42, 45.5, -36],
+      [-8, 47.8, -26],
+      [18, 46.2, 22],
+      [44, 44.8, 4],
+      [66, 45.6, -32],
+      [-34, 44.2, 34],
+      [12, 48.5, 42],
+      // 3 Extra Storm/Rain clouds (indices 15..17 -> total 18)
+      [-54, 43.5, -8],
+      [34, 44.0, 34],
+      [-4, 46.5, 14]
+    ];
+
+    let bigIdx = 0;
+    let smallIdx = 0;
+    for (let i = 0; i < anchors.length; i++) {
+      const [ax, ay, az] = anchors[i];
+      const isBig = i % 2 === 0;
+      const instIdx = isBig ? bigIdx++ : smallIdx++;
+      // Uniform scale 0.85..1.35 on normalized base (big ~10u wide -> 8.5..13.5u, small ~6.4u wide -> 5.4..8.6u)
+      const scale = 0.85 + rand() * 0.50;
+      const speed = 0.16 + rand() * 0.32; // Gentle 0.16-0.48 u/s wind speed
+      const rotY = rand() * Math.PI * 2;
+      const initialVis = i < 7 ? 1 : 0;
+      this.cloudSlots.push({
+        isBig,
+        instIdx,
+        x: ax + (rand() - 0.5) * 6,
+        baseY: ay + (rand() - 0.5) * 2.2,
+        z: az + (rand() - 0.5) * 5,
+        rotY,
+        scale,
+        speed,
+        vis: initialVis,
+        targetVis: initialVis
+      });
+    }
+
+    // Load KayKit cloud-big.glb & cloud-small.glb once and render ALL 18 clouds in ONLY 2 InstancedMesh draw calls!
+    const sharedMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false
+    });
+    this.cloudSharedMat = sharedMat;
+
+    const extractMergedGeo = (root: THREE.Group): THREE.BufferGeometry | null => {
+      root.updateMatrixWorld(true);
       const parts: THREE.BufferGeometry[] = [];
-      for (const [x, y, z, sx, sy, sz] of puffs) {
-        const g = new THREE.SphereGeometry(1.15, 11, 8);
-        g.scale(sx, sy, sz);
-        g.translate(x, y, z);
-        parts.push(g);
-      }
-      const merged = mergeGeometries(parts) ?? parts[0];
-      for (const p of parts) p.dispose();
+      root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.geometry) {
+          const g = obj.geometry.clone();
+          g.applyMatrix4(obj.matrixWorld);
+          parts.push(g);
+        }
+      });
+      if (parts.length === 0) return null;
+      const merged = parts.length === 1 ? parts[0] : (mergeGeometries(parts, false) ?? parts[0]);
+      if (parts.length > 1) for (const p of parts) p.dispose();
       return merged;
     };
 
-    const variants: THREE.BufferGeometry[] = [
-      // 0: Tall fluffy cumulus
-      makeCloudVariant([
-        [0, 0.25, 0, 1.35, 1.05, 1.15],
-        [1.25, -0.15, 0.2, 1.05, 0.78, 0.95],
-        [-1.2, -0.18, -0.15, 1.1, 0.75, 0.9],
-        [0.45, 0.65, -0.2, 0.95, 0.82, 0.85],
-        [-0.55, 0.45, 0.35, 0.85, 0.7, 0.8]
-      ]),
-      // 1: Long wispy cirrus/stratus
-      makeCloudVariant([
-        [-1.9, -0.1, 0.1, 1.25, 0.52, 0.78],
-        [-0.6, 0.08, -0.1, 1.55, 0.62, 0.88],
-        [0.85, 0.02, 0.18, 1.4, 0.56, 0.82],
-        [2.05, -0.12, -0.1, 1.05, 0.46, 0.7]
-      ]),
-      // 2: Wide twin-peak cotton cloud
-      makeCloudVariant([
-        [-1.35, 0.15, 0.1, 1.25, 0.9, 1.0],
-        [-0.25, -0.15, 0.25, 1.1, 0.68, 0.95],
-        [1.15, 0.28, -0.1, 1.35, 0.95, 1.05],
-        [2.2, -0.2, 0.15, 0.9, 0.62, 0.8],
-        [-2.35, -0.22, -0.15, 0.88, 0.6, 0.78]
-      ]),
-      // 3: Compact cute puffy cluster
-      makeCloudVariant([
-        [0, 0.1, 0, 1.1, 0.82, 0.98],
-        [0.9, -0.12, 0.3, 0.82, 0.64, 0.78],
-        [-0.85, -0.1, -0.25, 0.85, 0.66, 0.8]
-      ]),
-      // 4: Thick broad storm-bank cloud
-      makeCloudVariant([
-        [-2.1, -0.15, 0.3, 1.35, 0.78, 1.15],
-        [-0.8, 0.35, -0.2, 1.55, 1.05, 1.25],
-        [0.65, 0.45, 0.25, 1.6, 1.1, 1.3],
-        [2.0, -0.05, -0.15, 1.35, 0.82, 1.1],
-        [0.0, -0.2, 0.95, 1.25, 0.68, 0.95],
-        [-0.2, -0.18, -0.95, 1.2, 0.68, 0.95]
-      ])
-    ];
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const allowCloudShadow = !isMobile && this.quality === 'high';
 
-    const sunnySpots: [number, number, number][] = [
-      [-30, 22.5, -18],
-      [-14, 24.4, -5],
-      [6, 22.8, -22],
-      [22, 23.8, -10],
-      [-20, 21.8, 14],
-      [8, 23.4, 12],
-      [28, 22.2, 18]
-    ];
-    // Extra thick billowing clouds that roll in during cloudy / rainy / snowy weather
-    const stormSpots: [number, number, number][] = [
-      [-34, 19.3, 4],
-      [-22, 20.5, -14],
-      [-8, 19.7, -16],
-      [4, 20.8, -6],
-      [18, 19.5, -20],
-      [30, 20.1, -4],
-      [-12, 19.2, 8],
-      [2, 20.2, 22],
-      [16, 19.6, 6],
-      [-26, 20.6, 24],
-      [22, 19.9, 26]
-    ];
+    void Promise.all([
+      // Raw cloud-big.glb is 3.607W x 1.946H x 2.242D -> targetHeight 5.4 gives ~10.0u width (uniform scale!)
+      this.glbLoader.loadGlbModel('/assets/world/models/clouds/cloud-big.glb', 5.4).catch(() => null),
+      // Raw cloud-small.glb is 2.338W x 1.840H x 1.792D -> targetHeight 5.0 gives ~6.35u width (uniform scale!)
+      this.glbLoader.loadGlbModel('/assets/world/models/clouds/cloud-small.glb', 5.0).catch(() => null)
+    ]).then(([bigModel, smallModel]) => {
+      if (this.destroyed || this.inHouse() || !this.scene) return;
+      const bigGeo = bigModel ? extractMergedGeo(bigModel) : null;
+      const smallGeo = smallModel ? extractMergedGeo(smallModel) : null;
+      if (bigGeo && bigIdx > 0) {
+        const inst = new THREE.InstancedMesh(bigGeo, sharedMat, bigIdx);
+        inst.name = 'glbCloudsBig';
+        inst.castShadow = allowCloudShadow;
+        inst.receiveShadow = false;
+        inst.frustumCulled = false;
+        this.scene.add(inst);
+        this.cloudInstBig = inst;
+      }
+      if (smallGeo && smallIdx > 0) {
+        const inst = new THREE.InstancedMesh(smallGeo, sharedMat, smallIdx);
+        inst.name = 'glbCloudsSmall';
+        inst.castShadow = allowCloudShadow;
+        inst.receiveShadow = false;
+        inst.frustumCulled = false;
+        this.scene.add(inst);
+        this.cloudInstSmall = inst;
+      }
+      this.updateCloudTargets();
+      this.updateCloudInstances(0);
+    });
+  }
 
-    const addCloud = (cx: number, cy: number, cz: number, isStormOnly: boolean) => {
-      const cloudMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.94,
-        transparent: true,
-        opacity: 0.88
-      });
-      // Pick random silhouette (storm clouds favor broader variants 0, 2, 4)
-      const vIdx = isStormOnly
-        ? [0, 2, 4, 4, 1][Math.floor(Math.random() * 5)]
-        : Math.floor(Math.random() * 4);
-      const baseScale = isStormOnly ? 1.3 + Math.random() * 0.65 : 0.72 + Math.random() * 0.58;
-      const sx = baseScale * (0.88 + Math.random() * 0.34);
-      const sy = baseScale * (0.78 + Math.random() * 0.32);
-      const sz = baseScale * (0.85 + Math.random() * 0.34);
+  private updateCloudTargets(): void {
+    const isRain = this.weather === 'rain';
+    const isCloudy = this.weather === 'wind';
+    const isSnow = this.weather === 'snow';
+    const band = this.clockSvc.timeBand();
 
-      const cg = new THREE.Group();
-      cg.name = isStormOnly ? 'stormCloud' : 'sunnyCloud';
-      cg.position.set(cx + (Math.random() - 0.5) * 4, cy + (Math.random() - 0.5) * 1.4, cz + (Math.random() - 0.5) * 4);
-      cg.rotation.y = Math.random() * Math.PI * 2;
-      cg.scale.set(sx, sy, sz);
-      cg.visible = !isStormOnly;
-      cg.userData['cloudMat'] = cloudMat;
-      cg.userData['isStormOnly'] = isStormOnly;
-      cg.userData['baseOpacity'] = 0.88;
-      cg.userData['speedMult'] = 0.72 + Math.random() * 0.58;
-      cg.add(new THREE.Mesh(variants[vIdx], cloudMat));
-      scene.add(cg);
-      this.cloudGroups.push(cg);
-    };
+    // Base color by time of day: Day white / Morning soft pink / Sunset orange-pink / Night deep blue-grey
+    let timeHex = 0xffffff;
+    if (this.timeOfDay === 'night') timeHex = 0x3b4d6b;
+    else if (this.timeOfDay === 'sunset') timeHex = 0xfda4af;
+    else if (band === 'dawn') timeHex = 0xffe4e6;
 
-    for (const [cx, cy, cz] of sunnySpots) addCloud(cx, cy, cz, false);
-    for (const [cx, cy, cz] of stormSpots) addCloud(cx, cy, cz, true);
+    const target = new THREE.Color(timeHex);
+    if (isRain) {
+      target.lerp(new THREE.Color(0x475569), this.timeOfDay === 'night' ? 0.45 : 0.72);
+    } else if (isCloudy) {
+      target.lerp(new THREE.Color(0xcbd5e1), this.timeOfDay === 'night' ? 0.25 : 0.55);
+    } else if (isSnow) {
+      target.lerp(new THREE.Color(0xe2e8f0), 0.35);
+    }
+
+    this.cloudTargetColor.copy(target);
+    this.cloudTargetOpacity = isRain ? 0.94 : isCloudy ? 0.88 : isSnow ? 0.90 : 0.84;
+    // Lower clouds slightly during rain (-4.2u -> y=39..46, still cleanly above highest 36u mountain peak!)
+    this.cloudTargetYOffset = isRain ? -4.2 : isCloudy ? -1.4 : 0;
+
+    const maxVisible = isRain ? this.cloudSlots.length : isCloudy || isSnow ? 15 : 7;
+    for (let i = 0; i < this.cloudSlots.length; i++) {
+      this.cloudSlots[i].targetVis = i < maxVisible ? 1 : 0;
+    }
+  }
+
+  private updateCloudInstances(dt: number): void {
+    if (!this.cloudInstBig && !this.cloudInstSmall) return;
+    // Smooth 2-3 second fade/transition for color, opacity, altitude, and per-cloud visibility
+    const fadeStep = dt > 0 ? Math.min(1, dt * 1.15) : 1;
+    this.cloudCurrentColor.lerp(this.cloudTargetColor, fadeStep);
+    this.cloudCurrentOpacity += (this.cloudTargetOpacity - this.cloudCurrentOpacity) * fadeStep;
+    this.cloudCurrentYOffset += (this.cloudTargetYOffset - this.cloudCurrentYOffset) * fadeStep;
+
+    if (this.cloudSharedMat) {
+      this.cloudSharedMat.color.copy(this.cloudCurrentColor);
+      this.cloudSharedMat.opacity = this.cloudCurrentOpacity;
+    }
+
+    const windMult = this.weather === 'rain' ? 1.45 : this.weather === 'wind' ? 1.25 : 1.0;
+    const dummy = this.cloudDummy;
+    const proj = this.cloudProjVec;
+
+    for (let i = 0; i < this.cloudSlots.length; i++) {
+      const c = this.cloudSlots[i];
+      c.vis += (c.targetVis - c.vis) * fadeStep;
+      c.x += c.speed * windMult * dt;
+      if (c.x > 88) c.x = -88;
+
+      const cy = c.baseY + this.cloudCurrentYOffset;
+      let camFade = 1.0;
+      if (this.camera && c.vis > 0.01) {
+        const dist = this.camera.position.distanceTo(proj.set(c.x, cy, c.z));
+        const distFade = THREE.MathUtils.clamp((dist - 16) / 18, 0, 1);
+        proj.set(c.x, cy, c.z).project(this.camera);
+        // Smoothly shrink/fade clouds near top HUD edge (proj.y > 0.62) so they never overlap menus!
+        const topFade = THREE.MathUtils.clamp((0.80 - proj.y) / 0.24, 0, 1);
+        camFade = Math.min(distFade, topFade);
+      }
+
+      const effScale = c.scale * c.vis * camFade;
+      if (effScale < 0.015) {
+        dummy.position.set(c.x, cy + 200, c.z);
+        dummy.scale.setScalar(0.0001);
+      } else {
+        dummy.position.set(c.x, cy, c.z);
+        dummy.rotation.set(0, c.rotY, 0);
+        dummy.scale.setScalar(effScale);
+      }
+      dummy.updateMatrix();
+      if (c.isBig && this.cloudInstBig) {
+        this.cloudInstBig.setMatrixAt(c.instIdx, dummy.matrix);
+      } else if (!c.isBig && this.cloudInstSmall) {
+        this.cloudInstSmall.setMatrixAt(c.instIdx, dummy.matrix);
+      }
+    }
+    if (this.cloudInstBig) this.cloudInstBig.instanceMatrix.needsUpdate = true;
+    if (this.cloudInstSmall) this.cloudInstSmall.instanceMatrix.needsUpdate = true;
   }
 
   private buildIsland(scene: THREE.Scene): void {
@@ -1637,8 +1899,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return geo;
     };
 
-    // 1. Huge Circular Animated Ocean (zero square edges at any zoom!) + Radial Depth Gradient
-    const oceanGeo = new THREE.CircleGeometry(460, 96);
+    // 1. Subdivided Rolling Ocean Surface (112x112 grid so natural multi-directional ocean swells curve smoothly!)
+    const oceanGeo = new THREE.PlaneGeometry(860, 860, 112, 112);
     oceanGeo.rotateX(-Math.PI / 2);
     const waterNormalTex = new THREE.TextureLoader().load('/assets/world/textures/waternormals.jpg');
     waterNormalTex.wrapS = THREE.RepeatWrapping;
@@ -1648,10 +1910,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       uTime: { value: 0 },
       uNormalMap: { value: waterNormalTex },
       uShallowColor: { value: new THREE.Color(0x2dd4bf) },
-      uDeepColor: { value: new THREE.Color(0x1e6fd9) },
+      uDeepColor: { value: new THREE.Color(0x1659b8) },
       uFogColor: { value: new THREE.Color(0xcfefff) },
-      uFogNear: { value: 145 },
-      uFogFar: { value: 390 }
+      uFogNear: { value: 185 },
+      uFogFar: { value: 460 }
     };
     this.oceanUniforms = oUniforms;
     const oceanMat = new THREE.ShaderMaterial({
@@ -1659,12 +1921,26 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       vertexShader: `
         uniform float uTime;
         varying float vDist;
+        varying float vWaveCrest;
         varying vec3 vWorldPos;
         varying float vFogDepth;
+        float islandCoastR(vec2 p) {
+          vec2 q = vec2(p.x, p.y + 18.0);
+          float ang = atan(q.y, q.x);
+          float w = 1.0 + 0.14 * sin(3.0 * ang + 0.4) + 0.08 * cos(5.0 * ang - 0.4) + 0.04 * sin(7.0 * ang);
+          return length(vec2(q.x / (86.0 * w), q.y / (80.0 * w)));
+        }
         void main() {
           vec3 pos = position;
-          float wave = sin(pos.x * 0.45 + uTime * 0.55) * cos(pos.z * 0.45 + uTime * 0.48) * 0.14;
-          pos.y += wave;
+          float cR = islandCoastR(pos.xz);
+          float swellMask = smoothstep(0.92, 1.24, cR);
+          // 3 gentle multi-directional rolling ocean swells (natural long wavelengths, no checkerboard jitter)
+          float w1 = sin(dot(pos.xz, vec2(0.11, 0.16)) - uTime * 1.15);
+          float w2 = sin(dot(pos.xz, vec2(-0.14, 0.09)) - uTime * 0.92 + 1.4);
+          float w3 = sin(dot(pos.xz, vec2(0.05, -0.18)) - uTime * 1.38 + 2.7);
+          float disp = (w1 * 0.14 + w2 * 0.09 + w3 * 0.06) * swellMask;
+          pos.y += disp;
+          vWaveCrest = clamp((w1 * 0.55 + w2 * 0.35 + w3 * 0.25) * 0.5 + 0.5, 0.0, 1.0) * swellMask;
           vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           vDist = length(pos.xz);
           vWorldPos = (modelMatrix * vec4(pos, 1.0)).xyz;
@@ -1681,50 +1957,73 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         uniform float uFogNear;
         uniform float uFogFar;
         varying float vDist;
+        varying float vWaveCrest;
         varying vec3 vWorldPos;
         varying float vFogDepth;
+        float islandCoastR(vec2 p) {
+          vec2 q = vec2(p.x, p.y + 18.0);
+          float ang = atan(q.y, q.x);
+          float w = 1.0 + 0.14 * sin(3.0 * ang + 0.4) + 0.08 * cos(5.0 * ang - 0.4) + 0.04 * sin(7.0 * ang);
+          return length(vec2(q.x / (86.0 * w), q.y / (80.0 * w)));
+        }
         void main() {
-          vec2 uvA = vWorldPos.xz * 0.038 + vec2(uTime * 0.018, uTime * 0.013);
-          vec2 uvB = vWorldPos.xz * 0.026 + vec2(-uTime * 0.014, uTime * 0.011);
+          vec2 p = vWorldPos.xz;
+          float cR = islandCoastR(p);
+
+          // Dual-scale scrolling normal ripples for crisp sunlit ocean surface
+          vec2 uvA = p * 0.028 + vec2(uTime * 0.018, uTime * 0.024);
+          vec2 uvB = p * 0.046 + vec2(-uTime * 0.015, uTime * 0.019);
           vec3 nA = texture2D(uNormalMap, uvA).rgb * 2.0 - 1.0;
           vec3 nB = texture2D(uNormalMap, uvB).rgb * 2.0 - 1.0;
-          vec3 normal = normalize(vec3((nA.x + nB.x) * 0.55, 2.2, (nA.y + nB.y) * 0.55));
+          vec3 normal = normalize(vec3((nA.x + nB.x) * 0.48, 2.35, (nA.y + nB.y) * 0.48));
+
           vec3 sunDir = normalize(vec3(-0.55, 0.72, 0.42));
           vec3 viewDir = normalize(cameraPosition - vWorldPos);
           vec3 halfDir = normalize(sunDir + viewDir);
-          float diff = clamp(dot(normal, sunDir), 0.35, 1.0);
-          float spec = pow(max(dot(normal, halfDir), 0.0), 42.0) * 0.45;
+          float diff = clamp(dot(normal, sunDir), 0.42, 1.0);
+          float spec = pow(max(dot(normal, halfDir), 0.0), 56.0) * 0.58;
+          float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 3.2) * 0.34;
 
-          float depthT = smoothstep(52.0, 135.0, vDist);
-          vec3 midWater = vec3(0.22, 0.74, 0.97); // #38BDF8 sky blue
-          vec3 baseWater = depthT < 0.34
-            ? mix(uShallowColor, midWater, depthT / 0.34)
-            : mix(midWater, uDeepColor, (depthT - 0.34) / 0.66);
+          // Rich coastal depth gradient following the organic island shoreline
+          float depthT = smoothstep(0.95, 2.05, cR);
+          vec3 midWater = vec3(0.16, 0.68, 0.94);
+          vec3 baseWater = depthT < 0.36
+            ? mix(uShallowColor, midWater, depthT / 0.36)
+            : mix(midWater, uDeepColor, (depthT - 0.36) / 0.64);
           vec3 col = baseWater * (0.84 + 0.22 * diff);
-          col += vec3(0.92, 0.98, 1.0) * spec;
+          col = mix(col, uFogColor * 0.96, fresnel * smoothstep(1.0, 1.6, cR));
+          col += vec3(0.95, 0.99, 1.0) * spec;
 
-          // Delicate thin shoreline foam rim hugging the coast
-          float foamBand = 1.0 - smoothstep(51.5, 53.6, vDist);
-          float foamPulse = 0.5 + 0.5 * sin(vDist * 2.6 - uTime * 1.4 + nA.x * 2.2);
-          col = mix(col, vec3(0.94, 0.99, 0.99), foamBand * foamPulse * 0.22);
+          // Subtle open-ocean sunlit wave crest streaks (only on rolling peaks)
+          float openCrest = smoothstep(0.76, 0.95, vWaveCrest + nA.x * 0.14) * smoothstep(1.12, 1.45, cR) * (1.0 - smoothstep(2.6, 4.2, cR));
+          col = mix(col, vec3(0.88, 0.97, 1.0), openCrest * 0.24);
 
-          float horizonFade = smoothstep(165.0, 380.0, vDist);
+          // Natural rolling shoreline surf waves washing gently toward the sandy beach
+          float surfZone = smoothstep(0.90, 0.96, cR) * (1.0 - smoothstep(1.01, 1.13, cR));
+          float surfPhase = fract(cR * 12.0 + uTime * 0.32 + (nA.x + nB.y) * 0.14);
+          float surfLine = smoothstep(0.76, 0.90, surfPhase) * (1.0 - smoothstep(0.90, 0.99, surfPhase));
+          float beachLap = (1.0 - smoothstep(0.93, 0.995, cR)) * (0.55 + 0.45 * sin(uTime * 1.4 + nA.x * 3.0));
+          float foamAmt = clamp((surfZone * surfLine * 0.62) + (beachLap * 0.38), 0.0, 0.78);
+          col = mix(col, vec3(0.95, 0.99, 1.0), foamAmt);
+
+          // Seamless circular horizon fade (zero square edges ever!)
+          float horizonFade = smoothstep(195.0, 415.0, vDist);
           col = mix(col, uFogColor, horizonFade);
           float fogFactor = pow(smoothstep(uFogNear, uFogFar, vFogDepth), 0.85);
           col = mix(col, uFogColor, fogFactor);
-          // Radial translucency near island (0.56) -> 100% opaque deep blue by vDist=86 so zero underwater geometry ever shows!
-          float waterAlpha = mix(0.56, 1.0, smoothstep(52.0, 86.0, vDist));
-          waterAlpha = clamp(waterAlpha + foamBand * foamPulse * 0.12 + fogFactor * 0.35, 0.56, 1.0);
+
+          float waterAlpha = mix(0.62, 1.0, smoothstep(0.95, 1.28, cR));
+          waterAlpha = clamp(waterAlpha + foamAmt * 0.28 + fogFactor * 0.35, 0.62, 1.0);
           gl_FragColor = vec4(col, waterAlpha);
         }
       `,
       transparent: true,
       depthWrite: false
     });
-    // Huge Circular Deep Ocean Seabed (radius 460u, beyond camera far & fog)
-    const seabedGeo = new THREE.CircleGeometry(460, 64);
+    // Huge Circular Deep Ocean Seabed (radius 520u, beyond camera far & fog)
+    const seabedGeo = new THREE.CircleGeometry(520, 64);
     seabedGeo.rotateX(-Math.PI / 2);
-    const seabedMat = new THREE.MeshBasicMaterial({ color: 0x166894 });
+    const seabedMat = new THREE.MeshBasicMaterial({ color: 0x145388 });
     const seabed = new THREE.Mesh(seabedGeo, seabedMat);
     seabed.position.y = -4.2;
     group.add(seabed);
@@ -1734,78 +2033,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     ocean.renderOrder = 2;
     group.add(ocean);
     this.oceanMesh = ocean;
+    // Shoreline surf is now computed organically inside the ocean shader (no stiff RingGeometry!)
+    this.foamRing = null;
+    this.foamMat = null;
 
-    // Delicate Thin Animated Shoreline Foam Rim hugging organic island beach edge
-    const foamMat = new THREE.MeshBasicMaterial({
-      color: 0xf0fdfa,
-      transparent: true,
-      opacity: 0.14,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const foamGeo = new THREE.RingGeometry(52.4, 53.1, 84);
-    const fPos = foamGeo.attributes['position'];
-    for (let i = 0; i < fPos.count; i++) {
-      const fx = fPos.getX(i);
-      const fy = fPos.getY(i);
-      const ang = Math.atan2(-fy, fx);
-      const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
-      fPos.setX(i, fx * wave);
-      fPos.setY(i, fy * wave);
-    }
-    const foamRing = new THREE.Mesh(foamGeo, foamMat);
-    foamRing.rotation.x = -Math.PI / 2;
-    foamRing.position.y = -0.50;
-    group.add(foamRing);
-    this.foamRing = foamRing;
-    this.foamMat = foamMat;
-
-    // 2. Single Continuous 128x128 Low-Poly Heightmap Terrain with Carved River, Mountain Rise & Multi-Tone Vertex Colors
-    const northRiverCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-1.5, 0.95, -24.5),
-      new THREE.Vector3(4.5, 0.34, -14.0),
-      new THREE.Vector3(8.5, 0.28, -6.5),
-      new THREE.Vector3(11.4, 0.24, 0.2) // Curves smoothly inside Crystal Lake (zero rectangular step!)
-    ]);
-    const southRiverCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(12.8, 0.24, 8.6),  // Starts cleanly INSIDE Crystal Lake (r=6.3 at (12.5,4.5)) so zero rectangular step!
-      new THREE.Vector3(12.4, 0.24, 15.5),
-      new THREE.Vector3(13.6, 0.24, 23.0), // Narrow mid-river bridge crossing (~12.5u south of lake!)
-      new THREE.Vector3(13.2, 0.20, 32.5),
-      new THREE.Vector3(16.2, 0.02, 42.5),
-      new THREE.Vector3(18.5, -0.52, 52.0)
-    ]);
-    const riverSamples: Array<{ x: number; z: number; halfW: number }> = [];
-    for (let i = 0; i <= 24; i++) {
-      const p = northRiverCurve.getPoint(i / 24);
-      riverSamples.push({ x: p.x, z: p.z, halfW: 1.55 });
-    }
-    const bridgeT = 0.34; // Mid-river narrow crossing (>= 12u from lake)
-    const getSouthRiverHalfW = (t: number): number => {
-      const base = 1.45 + 0.25 * Math.sin(t * Math.PI * 2.5) + t * 2.0;
-      // Smoothly narrow river at the mid-river bridge crossing (t=0.34) to halfW ~0.88 (total water width ~1.76u)
-      const pinch = 1 - 0.56 * Math.exp(-Math.pow((t - bridgeT) / 0.13, 2));
-      return Math.max(0.85, base * pinch);
-    };
-    for (let i = 0; i <= 44; i++) {
-      const t = i / 44;
-      const p = southRiverCurve.getPoint(t);
-      riverSamples.push({ x: p.x, z: p.z, halfW: getSouthRiverHalfW(t) });
-    }
-
-    const riverDistInfo = (x: number, z: number): { dist: number; halfW: number } => {
-      let minD = 999;
-      let bestW = 1.6;
-      for (let i = 0; i < riverSamples.length; i++) {
-        const s = riverSamples[i];
-        const d = Math.hypot(x - s.x, z - s.z);
-        if (d < minD) {
-          minD = d;
-          bestW = s.halfW;
-        }
-      }
-      return { dist: minD, halfW: bestW };
-    };
+    // 2. Single Continuous 128x128 Low-Poly Heightmap Terrain with Unified Carved River, Mountain Rise & Multi-Tone Vertex Colors
+    this.riverSvc.initSpline();
+    const riverDistInfo = (x: number, z: number): { dist: number; halfW: number; waterY: number; t: number; inLake: boolean } =>
+      this.riverSvc.getRiverDist(x, z);
+    const bridgePlacement = this.riverSvc.getBridgePlacement();
 
     const smoothstep = (e0: number, e1: number, x: number): number => {
       const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1);
@@ -1813,7 +2049,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     };
 
     // Painted Light-Brown Dirt Road Splines (Harbor -> Village -> Farm, and Village -> Lake -> Mountain Trail)
-    const bridgePtForRoad = southRiverCurve.getPoint(bridgeT);
+    const bridgePtForRoad = new THREE.Vector3(bridgePlacement.x, bridgePlacement.y, bridgePlacement.z);
     const dirtRoadCurves = [
       new THREE.CatmullRomCurve3([
         new THREE.Vector3(-2.5, 0, 46.2),
@@ -1855,10 +2091,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return best;
     };
 
-    const getTerrainHeight = (x: number, z: number): number => {
-      const ang = Math.atan2(z, x);
+    const getIslandRNorm = (x: number, z: number): number => {
+      const zShift = z + 18.0;
+      const ang = Math.atan2(zShift, x);
       const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
-      const rNorm = Math.hypot(x / (54.0 * wave), z / (57.8 * wave));
+      return Math.hypot(x / (86.0 * wave), zShift / (80.0 * wave));
+    };
+
+    const getTerrainHeight = (x: number, z: number): number => {
+      const rNorm = getIslandRNorm(x, z);
 
       // Smooth plateau staying grassy out to rNorm=0.89 so NO dry beige inland patches appear (only crisp coastal beach!)
       const beachSlope = 1 - smoothstep(0.89, 1.02, rNorm);
@@ -1870,43 +2111,52 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const dFarm = Math.hypot(x - 25.5, z - 21.5);
       const flatMask = smoothstep(9.0, 14.5, dVillage) * smoothstep(6.5, 10.5, dLake) * smoothstep(8.5, 13.0, dFarm);
       const noiseH =
-        Math.sin(x * 0.075 + 0.5) * Math.cos(z * 0.07 - 0.3) * 0.42 +
-        Math.sin(x * 0.16 - z * 0.14) * 0.18 +
-        Math.cos((x + z) * 0.11) * 0.14;
+        Math.sin(x * 0.055 + 0.5) * Math.cos(z * 0.052 - 0.3) * 0.55 +
+        Math.sin(x * 0.12 - z * 0.11) * 0.22 +
+        Math.cos((x + z) * 0.085) * 0.18;
       h += noiseH * beachSlope * flatMask;
 
-      // Soft Gaussian hills for Back-Left Forest, NE Dream Tower, and continuous rise into Back-Right Mountain
-      const dForest = Math.hypot(x + 26.0, z + 18.0);
-      const dDream = Math.hypot(x - 25.0, z + 14.0);
-      const dMtn = Math.hypot(x - 2.0, z + 37.0);
-      h += 1.35 * Math.exp(-(dForest * dForest) / 155) * beachSlope;
-      h += 1.45 * Math.exp(-(dDream * dDream) / 115) * beachSlope;
-      h += 5.4 * Math.exp(-(dMtn * dMtn) / 235) * smoothstep(1.02, 0.72, rNorm);
+      // Soft Gaussian hills for Deep Western Forest & NE Dream Tower
+      const dForest = Math.hypot(x + 44.0, z + 18.0);
+      const dDream = Math.hypot(x - 42.0, z + 26.0);
+      h += 1.85 * Math.exp(-(dForest * dForest) / 420) * beachSlope;
+      h += 1.95 * Math.exp(-(dDream * dDream) / 260) * beachSlope;
 
-      // Carve Crystal Lake basin
-      const lakeCarve = 1 - smoothstep(4.8, 7.2, dLake);
-      h -= lakeCarve * 0.72;
+      // Gentle rolling green foothill apron under the Quaternius 3D mountain range (no procedural blob peaks!)
+      const mtnCoastMask = smoothstep(0.98, 0.78, rNorm);
+      const dMtnHill = Math.hypot((x - 4.0) / 68.0, (z + 55.0) / 34.0);
+      const foothill = dMtnHill < 1.0 ? Math.pow(1.0 - dMtnHill, 1.8) * 3.8 : 0;
+      h += foothill * mtnCoastMask * smoothstep(-8.0, -24.0, z);
 
-      // Carve winding river channel slightly below banks
+      // Unified smooth riverbed & organic Crystal Lake basin carve (1.5-2.0u sloped bank, zero sandbar at estuary mouth!)
       const rv = riverDistInfo(x, z);
-      const riverCarve = 1 - smoothstep(rv.halfW * 0.65, rv.halfW * 1.45, rv.dist);
-      h -= riverCarve * 0.68;
+      const bankSlope = 1 - smoothstep(rv.halfW * 0.65, rv.halfW + 1.9, rv.dist);
+      if (bankSlope > 0.001) {
+        const mouthExtra = smoothstep(43.0, 52.0, z) * 0.68;
+        const targetBed = rv.waterY - 0.55 - mouthExtra;
+        h = THREE.MathUtils.lerp(h, Math.min(h, targetBed), bankSlope);
+      }
 
       return h;
     };
 
-    const terrainGeo = new THREE.PlaneGeometry(132, 138, 128, 128);
+    const terrainGeo = new THREE.PlaneGeometry(216, 212, 160, 160);
     terrainGeo.rotateX(-Math.PI / 2);
+    terrainGeo.translate(0, 0, -18.0);
     const tPos = terrainGeo.attributes['position'];
     const tColors = new Float32Array(tPos.count * 3);
     const cSand = new THREE.Color(0xe8cf8e);
     const cWetSand = new THREE.Color(0xd4b672);
+    const cWetEarth = new THREE.Color(0x8c7352);
     const cDeepSeabed = new THREE.Color(0x166894);
     const cDirtPath = new THREE.Color(0xd2ae7e);
     const cLightGreen = new THREE.Color(0x9cf09e);
     const cMeadowGreen = new THREE.Color(0x5ad47c);
     const cYellowGreen = new THREE.Color(0xb8eb68);
     const cDarkGreen = new THREE.Color(0x32965a);
+    const cRockWarm = new THREE.Color(0x6b7280);
+    const cRockSlate = new THREE.Color(0x475569);
+    const cAlpineSnow = new THREE.Color(0xf1f5f9);
     const tmpCol = new THREE.Color();
 
     for (let i = 0; i < tPos.count; i++) {
@@ -1915,10 +2165,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const vy = getTerrainHeight(vx, vz);
       tPos.setY(i, vy);
 
-      const ang = Math.atan2(vz, vx);
-      const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
-      const rNorm = Math.hypot(vx / (54.0 * wave), vz / (57.8 * wave));
-      const dMtn = Math.hypot(vx - 2.0, vz + 37.0);
+      const rNorm = getIslandRNorm(vx, vz);
+      const dMtn = Math.hypot((vx - 2.0) * 0.62, vz + 66.0);
       const dVillage = Math.hypot(vx + 10.0, vz - 3.0);
       const rv = riverDistInfo(vx, vz);
 
@@ -1932,9 +2180,30 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         .lerp(cYellowGreen, smoothstep(0.45, 0.92, patchB) * 0.55)
         .lerp(cDarkGreen, smoothstep(0.65, 0.98, patchC) * 0.35);
 
-      // Darker pine-green near mountain & high elevation
-      const mtnTint = smoothstep(28.0, 10.0, dMtn) * 0.68 + smoothstep(1.2, 4.0, vy) * 0.32;
-      tmpCol.lerp(cDarkGreen, THREE.MathUtils.clamp(mtnTint, 0, 0.82));
+      // Lush temperate-island foothills: rich forest green climbs high up the lower & mid slopes
+      const mtnTint = smoothstep(38.0, 14.0, dMtn) * 0.55 + smoothstep(2.0, 11.0, vy) * 0.42;
+      tmpCol.lerp(cDarkGreen, THREE.MathUtils.clamp(mtnTint, 0, 0.78));
+
+      if (vy > 8.0) {
+        // Soft stylized rock exposure ONLY on higher/steeper upper mountain faces (keeps lower slopes lush green!)
+        const hx = getTerrainHeight(vx + 1.6, vz);
+        const hz = getTerrainHeight(vx, vz + 1.6);
+        const slope = Math.hypot(hx - vy, hz - vy) / 1.6;
+        const rockFactor = THREE.MathUtils.clamp(
+          smoothstep(13.5, 24.5, vy) * 0.68 + smoothstep(0.62, 1.25, slope) * 0.48,
+          0,
+          0.86
+        );
+        const cragShade = 0.5 + 0.5 * Math.sin(vx * 0.16 - vz * 0.14);
+        const rockCol = cRockSlate.clone().lerp(cRockWarm, 0.35 + cragShade * 0.45);
+        tmpCol.lerp(rockCol, rockFactor);
+
+        // Light, soft-feathered snow dusting ONLY on the highest summit & upper crest (zero hard edge!)
+        const snowNoise = Math.sin(vx * 0.12 + vz * 0.10) * 2.2 + Math.cos(vx * 0.21 - vz * 0.18) * 1.1;
+        const snowLine = 26.5 + snowNoise + smoothstep(0.75, 1.45, slope) * 3.0;
+        const snowFactor = smoothstep(snowLine - 3.5, snowLine + 5.5, vy);
+        tmpCol.lerp(cAlpineSnow, snowFactor * 0.80);
+      }
 
       // Paler coastal grass near beach rim (keep inland lush green, no dry beige blobs)
       const coastTint = smoothstep(0.76, 0.89, rNorm);
@@ -1946,19 +2215,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const plazaBlend = smoothstep(5.4, 3.2, dVillage) * smoothstep(0.18, 0.34, vy);
       tmpCol.lerp(cDirtPath, Math.max(roadBlend * 0.85, plazaBlend * 0.78));
 
-      // Soft natural wet-earth/sand shoreline bank around Crystal Lake (r=5.2..7.8) blending smoothly into meadow grass
-      const dLake = Math.hypot(vx - 12.5, vz - 4.5);
-      const lakeBankBlend = (1 - smoothstep(5.4, 7.8, dLake)) * smoothstep(3.8, 5.8, dLake);
-      tmpCol.lerp(cWetSand, lakeBankBlend * 0.72);
-      if (dLake < 5.8) {
-        tmpCol.lerp(cWetSand, 0.85);
-      }
-
-      // Crisp coastal beach sand ONLY right along shoreline & carved riverbed, fading radially to deep ocean blue outside rNorm=0.96
+      // Crisp coastal beach sand along shoreline + natural ~0.55u dark wet-earth rim along river & organic Crystal Lake banks
       const sandBlend = smoothstep(0.08, -0.12, vy);
       tmpCol.lerp(cSand, sandBlend);
-      if (rv.dist < rv.halfW * 1.15 && vy < 0.22) {
-        tmpCol.lerp(cWetSand, 0.65);
+      const bankRimDist = rv.dist - rv.halfW;
+      if (bankRimDist < 0.85 && vz < 50.0) {
+        const wetRim = (1 - smoothstep(0.15, 0.85, bankRimDist)) * smoothstep(-0.65, 0.05, bankRimDist);
+        tmpCol.lerp(cWetEarth, wetRim * 0.72);
+        if (bankRimDist <= 0.05) {
+          tmpCol.lerp(cWetSand, 0.58).lerp(cWetEarth, 0.32);
+        }
       }
       const deepSeaBlend = smoothstep(0.95, 1.12, rNorm);
       tmpCol.lerp(cDeepSeabed, deepSeaBlend);
@@ -2044,160 +2310,43 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     ];
     this.livingMovement.setEnvironment(getTerrainHeight, exclusions, WORLD_HEIGHTS.oceanSurfaceY);
 
-    // 3. Crystal Lake with Soft Organic Edge-Faded Shader (blends into wet-earth bank, NOT a hard flat disc!)
-    const lakeGeo = new THREE.CircleGeometry(6.6, 56);
-    lakeGeo.rotateX(-Math.PI / 2);
-    const lakeMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uCenterColor: { value: new THREE.Color(0x0ea5e9) },
-        uEdgeColor: { value: new THREE.Color(0x5eead4) }
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uCenterColor;
-        uniform vec3 uEdgeColor;
-        varying vec2 vUv;
-        void main() {
-          vec2 p = (vUv - 0.5) * 2.0;
-          float ang = atan(p.y, p.x);
-          // Subtle organic shoreline wobble so the lake is never a rigid geometric circle
-          float wobble = 1.0 + 0.045 * sin(ang * 3.0 + 0.7) + 0.03 * cos(ang * 5.0 - 0.5);
-          float r = length(p) / wobble;
-          vec3 col = mix(uCenterColor, uEdgeColor, smoothstep(0.35, 0.92, r));
-          float alpha = mix(0.92, 0.0, smoothstep(0.80, 1.0, r));
-          if (alpha < 0.01) discard;
-          gl_FragColor = vec4(col, alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false
-    });
-    const lake = new THREE.Mesh(lakeGeo, lakeMat);
-    lake.position.set(12.5, 0.25, 4.5);
-    lake.renderOrder = 2;
-    group.add(lake);
+    // 3. Unified Single-System River + Organic Crystal Lake + Waterfall + Mist + Riverbank Props (RiverService)
+    this.riverSvc.buildWaterSystem(
+      group,
+      oUniforms['uTime'],
+      this.glbLoader,
+      getTerrainHeight,
+      this.autoTier() <= 1
+    );
 
-    // Expanding Water Ripple around Central Lake (1 mesh)
+    // Subtle delicate water ripple in Central Lake (no harsh opaque ring!)
     const rp = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.28, 32),
-      new THREE.MeshBasicMaterial({ color: 0xecfeff, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+      new THREE.RingGeometry(1.1, 1.22, 32),
+      new THREE.MeshBasicMaterial({ color: 0xecfeff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
     );
     rp.rotation.x = -Math.PI / 2;
-    rp.position.set(12.5, 0.31, 4.5);
+    rp.position.set(this.riverSvc.lakeCenter[0], this.riverSvc.lakeLevelY + 0.04, this.riverSvc.lakeCenter[1]);
     group.add(rp);
     this.lakeRipples.push(rp);
 
-    const northRiverGeo = new THREE.TubeGeometry(northRiverCurve, 32, 1.15, 10, false);
-    const nrPos = northRiverGeo.attributes['position'];
-    const nrProg = new Float32Array(nrPos.count);
-    for (let i = 0; i < nrPos.count; i++) {
-      const vz = nrPos.getZ(i);
-      const t = THREE.MathUtils.clamp((vz + 24.5) / 24.7, 0, 1);
-      nrProg[i] = t;
-      const pt = northRiverCurve.getPoint(t);
-      // Flare gently into Crystal Lake at t->1
-      const wMult = 0.85 + Math.pow(t, 2.0) * 0.55;
-      nrPos.setX(i, pt.x + (nrPos.getX(i) - pt.x) * wMult);
-      nrPos.setY(i, pt.y + (nrPos.getY(i) - pt.y) * 0.08);
-    }
-    northRiverGeo.setAttribute('aRiverT', new THREE.BufferAttribute(nrProg, 1));
-    northRiverGeo.computeVertexNormals();
-    const northRiverMat = new THREE.ShaderMaterial({
-      uniforms: { uCol: { value: new THREE.Color(0x38bdf8) } },
-      vertexShader: `attribute float aRiverT; varying float vT; void main() { vT = aRiverT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 uCol; varying float vT; void main() { float a = mix(0.88, 0.0, smoothstep(0.84, 1.0, vT)); gl_FragColor = vec4(uCol, a); }`,
-      transparent: true,
-      depthWrite: false
-    });
-    const northRiverMesh = new THREE.Mesh(northRiverGeo, northRiverMat);
-    northRiverMesh.position.y = 0.0;
-    northRiverMesh.renderOrder = 2;
-    group.add(northRiverMesh);
-
-    // Smooth Flared Curved River Estuary with seamless lake outlet fade-in & ocean fade-out + narrow mid-river bridge pinch
-    const southRiverGeo = new THREE.TubeGeometry(southRiverCurve, 56, 1.0, 12, false);
-    const srPos = southRiverGeo.attributes['position'];
-    const srProgress = new Float32Array(srPos.count);
-    for (let i = 0; i < srPos.count; i++) {
-      const vz = srPos.getZ(i);
-      const t = THREE.MathUtils.clamp((vz - 8.6) / 43.4, 0, 1);
-      srProgress[i] = t;
-      const pt = southRiverCurve.getPoint(t);
-      const targetHalfW = getSouthRiverHalfW(t) * (1 + Math.pow(t, 2.3) * 0.65);
-      srPos.setX(i, pt.x + (srPos.getX(i) - pt.x) * targetHalfW);
-      // Flush with lake (y=0.24) at t=0, sloping smoothly down into ocean (-0.55) at mouth
-      const mouthDrop = smoothstep(0.68, 1.0, t) * 0.72;
-      srPos.setY(i, pt.y + (srPos.getY(i) - pt.y) * 0.08 - mouthDrop);
-    }
-    southRiverGeo.setAttribute('aRiverT', new THREE.BufferAttribute(srProgress, 1));
-    southRiverGeo.computeVertexNormals();
-    const estuaryMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uRiverColor: { value: new THREE.Color(0x38bdf8) },
-        uMouthColor: { value: new THREE.Color(0x2dd4bf) }
-      },
-      vertexShader: `
-        attribute float aRiverT;
-        varying float vT;
-        void main() {
-          vT = aRiverT;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 uRiverColor;
-        uniform vec3 uMouthColor;
-        varying float vT;
-        void main() {
-          float blend = smoothstep(0.55, 0.96, vT);
-          vec3 col = mix(uRiverColor, uMouthColor, blend);
-          float softShimmer = smoothstep(0.76, 0.90, vT) * (1.0 - smoothstep(0.90, 1.0, vT)) * 0.12;
-          col = mix(col, vec3(0.90, 0.98, 0.98), softShimmer);
-          // Smooth fade-in inside Crystal Lake (0..0.08) and smooth fade-out into Ocean (0.76..1.0)
-          float alphaIn = smoothstep(0.0, 0.08, vT);
-          float alphaOut = mix(0.90, 0.0, smoothstep(0.76, 1.0, vT));
-          gl_FragColor = vec4(col, alphaIn * alphaOut);
-        }
-      `,
-      transparent: true,
-      depthWrite: false
-    });
-    const southRiverMesh = new THREE.Mesh(southRiverGeo, estuaryMat);
-    southRiverMesh.position.y = 0.0; // Matches lake.position.y = 0.24 cleanly (zero step!)
-    southRiverMesh.renderOrder = 2;
-    group.add(southRiverMesh);
-
-    // Uniform-Scale Warm-Sandstone Arch Bridge (bridge-A.glb) at Narrow Mid-River (t=0.34, >=12u south of lake!)
-    const bridgePt = southRiverCurve.getPoint(bridgeT);
-    const bridgeTan3 = southRiverCurve.getTangent(bridgeT);
-    const tanLen2D = Math.hypot(bridgeTan3.x, bridgeTan3.z) || 1;
-    const tanX = bridgeTan3.x / tanLen2D;
-    const tanZ = bridgeTan3.z / tanLen2D;
-    const bridgeRotY = Math.atan2(tanX, tanZ) + Math.PI / 2;
-    // Verify dot product between bridge long axis (local Z rotated by bridgeRotY) and river tangent -> |dot| < 0.001
-    const bridgeAxisX = Math.sin(bridgeRotY);
-    const bridgeAxisZ = Math.cos(bridgeRotY);
-    const bridgeDot = bridgeAxisX * tanX + bridgeAxisZ * tanZ;
-    const uniformBridgeScale = 1.88; // Raw bridge-A.glb: 1.333(W) x 1.250(H) x 1.924(L) -> 2.51(W) x 2.35(H) x 3.62(L)
-    const bridgeWaterY = bridgePt.y; // ~0.24
-    const bridgeDeckY = bridgeWaterY + 0.60; // 0.60u above water surface (within 0.5-0.7u spec!)
+    // Uniform-Scale Arched Wooden Bridge (Bridge_Small.glb) perpendicular to unified river spline
+    const bridgePt = new THREE.Vector3(bridgePlacement.x, bridgePlacement.y, bridgePlacement.z);
+    const bridgeRotY = bridgePlacement.rotY;
+    const bridgeDot = bridgePlacement.dot;
+    const bridgeWaterY = bridgePlacement.y;
+    const bridgeDeckY = bridgeWaterY + 0.55;
     const bridgeA = new THREE.Group();
-    // Since attachGlbToGroup places model bottom at local y=0 and top arch deck is ~2.35u, sink piers slightly below riverbed so deck sits at bridgeDeckY
-    bridgeA.position.set(bridgePt.x, bridgeDeckY - 2.05, bridgePt.z);
+    // Detailed Quaternius Arched Wooden Bridge (Bridge_Small.glb, 72KB): long span along local X -> rotate +PI/2 to cross river!
+    bridgeA.position.set(bridgePt.x, bridgeWaterY - 0.15, bridgePt.z);
     bridgeA.rotation.y = bridgeRotY;
     this.attachGlbToGroup(
       bridgeA,
-      '/assets/world/models/medieval-kaykit-extra/bridge-A.glb',
+      '/assets/world/models/kenney-nature/Bridge_Small.glb',
       () => new THREE.Group(),
       {
-        targetHeight: 1.25 * uniformBridgeScale, // Uniform scale 1.88 across X, Y, Z!
+        targetHeight: 2.55, // Uniform scale -> ~6.0u long spanning cleanly onto both banks x ~2.7u wide!
         position: [0, 0, 0],
+        rotationY: Math.PI / 2,
         castShadow: true,
         skipGroundSnap: true,
         onGlbLoaded: (model) => {
@@ -2206,10 +2355,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
               const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               for (const m of mats) {
                 if (m instanceof THREE.MeshStandardMaterial) {
-                  m.color.setHex(0xf7efe0);
-                  m.emissive.setHex(0x6b563c);
-                  m.emissiveIntensity = 0.34;
-                  m.roughness = 0.82;
+                  m.roughness = 0.78;
                   m.needsUpdate = true;
                 }
               }
@@ -2218,17 +2364,31 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         }
       }
     );
+    // Warm medieval lanterns framing both ends of the wooden bridge
+    for (const endZ of [-3.2, 3.2]) {
+      this.attachGlbToGroup(
+        bridgeA,
+        '/assets/world/models/kenney-fantasy/lantern.glb',
+        () => new THREE.Group(),
+        {
+          targetHeight: 1.85,
+          position: [1.55, 0.25, endZ],
+          castShadow: false,
+          skipGroundSnap: true
+        }
+      );
+    }
     if (typeof window !== 'undefined') {
       const distFromLake = Math.hypot(bridgePt.x - 12.5, bridgePt.z - 4.5) - 6.3;
       (window as unknown as Record<string, unknown>)['__spendlyBridgeAudit'] = {
         x: Number(bridgePt.x.toFixed(2)),
         z: Number(bridgePt.z.toFixed(2)),
         distFromLakeEdge: Number(distFromLake.toFixed(2)),
-        riverWidthAtBridge: Number((getSouthRiverHalfW(bridgeT) * 2).toFixed(2)),
-        bridgeLength: Number((1.924 * uniformBridgeScale).toFixed(2)),
-        bridgeWidth: Number((1.333 * uniformBridgeScale).toFixed(2)),
+        riverWidthAtBridge: Number((riverDistInfo(bridgePt.x, bridgePt.z).halfW * 2).toFixed(2)),
+        bridgeLength: 6.0,
+        bridgeWidth: 2.7,
         dotProduct: Number(bridgeDot.toFixed(5)),
-        uniformScale: uniformBridgeScale,
+        uniformScale: 1,
         waterY: Number(bridgeWaterY.toFixed(2)),
         deckY: Number(bridgeDeckY.toFixed(2)),
         deckAboveWater: Number((bridgeDeckY - bridgeWaterY).toFixed(2))
@@ -2289,7 +2449,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (Math.hypot(x - 13.0, z - 3.5) < 7.6 + clearance) return true; // Crystal Lake
       if (Math.hypot(x - 12.2, z - 16.5) < 5.0 + clearance) return true; // Bridge A
       if (Math.hypot(x - 2.0, z + 37.0) < 13.5 + clearance) return true; // Back-Right Mountain
-      if (Math.hypot(x - 25.0, z + 14.0) < 4.4 + clearance) return true; // Dream District Tower/House
+      if (Math.hypot(x - 25.0, z + 14.0) < 4.4 + clearance) return true; // Dream District Tower/House (legacy)
+      if (Math.hypot(x - 42.0, z + 26.0) < 6.8 + clearance) return true; // NE Dream Tower & Cottage
+      if (Math.hypot(x + 6.0, z + 28.0) < 6.2 + clearance) return true;  // Mountain Foothill Watchtower
+      if (Math.hypot(x + 1.5, z + 26.8) < 4.5 + clearance) return true;  // Waterfall Plunge Pool & Cliff
       if (Math.hypot(x - 0.5, z - 41.5) < 6.5 + clearance) return true; // Front-Left Adventure Harbor
       if (x >= 18.8 && x <= 34.5 && z >= 15.2 && z <= 28.5) return true; // Front-Right Parallel-Row Farm
       if (distToDirtRoad(x, z) < 2.3 + clearance) return true; // Painted Light-Brown Dirt Pathways
@@ -2312,14 +2475,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return false;
     };
     const addTreeIfValid = (x: number, z: number, kind: number, minDist: number, scaleMin = 0.85, scaleMax = 1.35, allowMtnBase = false): boolean => {
-      const ang = Math.atan2(z, x);
-      const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
-      const rNorm = Math.hypot(x / (54.0 * wave), z / (57.8 * wave));
+      const rNorm = getIslandRNorm(x, z);
       if (rNorm > 0.87) return false;
       if (Math.hypot(x + 10.0, z - 3.0) < 10.5) return false; // Keep R>=10 around village clear so forest never blocks houses!
       if (Math.hypot(x - 13.0, z - 3.5) < 7.6) return false; // Keep lake clear
       if (Math.hypot(x - 12.2, z - 16.5) < 4.8) return false; // Keep bridge clear
       if (Math.hypot(x - 25.0, z + 14.0) < 4.5) return false; // Keep dream tower clear
+      if (Math.hypot(x - 42.0, z + 26.0) < 6.8) return false; // Keep NE Dream Tower & Cottage clear
+      if (Math.hypot(x + 6.0, z + 28.0) < 6.2) return false;  // Keep Mountain Foothill Watchtower clear (zero tree clipping!)
+      if (Math.hypot(x + 1.5, z + 26.8) < 4.5) return false;  // Keep Waterfall Plunge Pool clear
       if (Math.hypot(x - 0.5, z - 41.5) < 6.8) return false; // Keep harbor clear
       if (Math.hypot(x + 24.0, z - 9.0) < 5.2) return false; // Keep West Animal Paddock clear
       if (Math.hypot(x + 31.0, z + 4.0) < 5.5) return false; // Keep West Camp clear
@@ -2328,9 +2492,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (x >= 18.2 && x <= 34.8 && z >= 14.8 && z <= 28.8) return false; // Keep farm clear
       if (distToDirtRoad(x, z) < 2.2) return false; // Keep narrow dirt roads clear
       if (riverDistInfo(x, z).dist < 3.4) return false; // Keep river clear
-      if (!allowMtnBase && Math.hypot(x - 2.0, z + 37.0) < 12.5) return false;
+      if (!allowMtnBase && Math.hypot((x - 2.0) * 0.55, z + 66.0) < 16.0) return false;
       const y = getTerrainHeight(x, z);
-      if (y < 0.25) return false;
+      if (y < 0.25 || y > 13.5) return false;
       if (isTooCloseToTree(x, z, minDist)) return false;
       const s = scaleMin + rand() * (scaleMax - scaleMin);
       treeSpots.push([x, y, z, s]);
@@ -2351,30 +2515,43 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return 7;                 // 8% Quaternius maple (warm orange/red)
     };
 
-    // A) Dense Forest #1: Back-Left (-28, -16), 58 varied trees via Poisson-disk
+    // A) Dense Forest #1: Deep Western Savings Forest (-46, -16), 145 varied trees via Poisson-disk
     let f1Count = 0;
-    for (let attempt = 0; attempt < 1100 && f1Count < 58; attempt++) {
+    for (let attempt = 0; attempt < 2600 && f1Count < 145; attempt++) {
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * 14.8;
-      const tx = -28.0 + Math.cos(a) * r;
-      const tz = -16.5 + Math.sin(a) * r;
-      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt), 1.85, 0.85, 1.36)) f1Count++;
+      const r = Math.sqrt(rand());
+      const tx = -46.0 + Math.cos(a) * r * 26.0;
+      const tz = -16.0 + Math.sin(a) * r * 30.0;
+      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt), 2.15, 0.88, 1.45)) f1Count++;
     }
 
-    // B) Dense Forest #2: Right Mountain Foothills & Mountain Base Collar (64 varied trees wrapping rock base)
+    // B) Dense Forest #2: Northern Highland Foothills & Mountain Valleys (135 varied trees spanning the full northern ridge!)
     let f2Count = 0;
-    for (let attempt = 0; attempt < 1300 && f2Count < 64; attempt++) {
+    for (let attempt = 0; attempt < 2600 && f2Count < 135; attempt++) {
       const a = rand() * Math.PI * 2;
-      const tx = 6.0 + Math.cos(a) * Math.sqrt(rand()) * 23.0;
-      const tz = -26.5 + Math.sin(a) * Math.sqrt(rand()) * 10.5;
-      if (Math.hypot(tx - 2.0, tz + 37.0) < 9.0) continue;
-      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt + 3), 1.9, 0.88, 1.38, true)) f2Count++;
+      const r = Math.sqrt(rand());
+      const tx = 2.0 + Math.cos(a) * r * 54.0;
+      const tz = -39.0 + Math.sin(a) * r * 16.5;
+      if (Math.hypot((tx - 2.0) * 0.55, tz + 66.0) < 14.0) continue;
+      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt + 3), 2.1, 0.90, 1.46, true)) f2Count++;
     }
 
-    // C) 9 Small Meadow & Riverbank Clusters (4-5 varied trees each)
+    // B2) Dense Forest #3: Eastern Emerald Woodland & Coastal Groves (+48, +2), 115 varied trees filling the expanded east!
+    let f3Count = 0;
+    for (let attempt = 0; attempt < 2200 && f3Count < 115; attempt++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand());
+      const tx = 48.0 + Math.cos(a) * r * 24.0;
+      const tz = 2.0 + Math.sin(a) * r * 36.0;
+      if (Math.hypot(tx - 42.0, tz + 26.0) < 6.5) continue; // Keep Dream Tower clear
+      if (addTreeIfValid(tx, tz, pickVariedTreeKind(attempt + 7), 2.2, 0.88, 1.42)) f3Count++;
+    }
+
+    // C) 13 Meadow, Riverbank & Outer Coastal Clusters (5-6 varied trees each)
     const clusterCenters: [number, number, number][] = [
-      [-36.0, 6.0, 5], [-33.0, 18.0, 5], [-25.0, 27.0, 5], [-16.0, 32.0, 4],
-      [35.0, 4.0, 5], [37.0, 15.0, 5], [35.0, 29.0, 5], [26.0, 36.0, 5], [7.5, 29.0, 4]
+      [-56.0, 14.0, 6], [-44.0, 24.0, 6], [-32.0, 28.0, 5], [-16.0, 32.0, 4],
+      [35.0, 4.0, 5], [37.0, 15.0, 5], [35.0, 29.0, 5], [26.0, 36.0, 5], [7.5, 29.0, 4],
+      [52.0, 26.0, 6], [42.0, 38.0, 6], [-58.0, -34.0, 6], [56.0, -30.0, 6]
     ];
     for (const [cx, cz, cnt] of clusterCenters) {
       let placed = 0;
@@ -2564,12 +2741,15 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (bushInst.instanceColor) bushInst.instanceColor.needsUpdate = true;
     fallbackTreeGroup.add(bushInst);
 
-    // Add 10 small spaced-out natural shoreline pebbles around Crystal Lake (no thick grey ring)
+    // Add 10 small spaced-out natural shoreline pebbles around Crystal Lake (Item 5c: exclude camera sightline rocks!)
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2 + 0.25;
       if (Math.abs(a - Math.PI * 1.45) < 0.28 || Math.abs(a - Math.PI * 0.48) < 0.28) continue;
       const r = 6.25 + (i % 3) * 0.25;
-      rockSpots.push([12.5 + Math.cos(a) * r, 0.32, 4.5 + Math.sin(a) * r, 0.34 + (i % 3) * 0.06]);
+      const rx = 12.5 + Math.cos(a) * r;
+      const rz = 4.5 + Math.sin(a) * r;
+      if (isPointInFishingRockExclusion(rx, rz)) continue;
+      rockSpots.push([rx, 0.32, rz, 0.34 + (i % 3) * 0.06]);
     }
 
     // Add decorative rocks on back mountain ledges (removed stray farm-interior rocks/stump at (27,23) & (32,18)!)
@@ -2589,13 +2769,13 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       const ang = i * 2.3999632;
       const rNorm = Math.sqrt(((i * 97 + 17) % 10000) / 10000) * 0.88;
       const wave = 1 + 0.14 * Math.sin(3 * ang + 0.4) + 0.08 * Math.cos(5 * ang - 0.4) + 0.04 * Math.sin(7 * ang);
-      const gx = Math.cos(ang) * 52.0 * rNorm * wave;
-      const gz = Math.sin(ang) * 55.5 * rNorm * wave;
+      const gx = Math.cos(ang) * 82.0 * rNorm * wave;
+      const gz = Math.sin(ang) * 77.0 * rNorm * wave - 18.0;
       if (Math.hypot(gx + 10.0, gz - 3.0) < 8.5) continue;
       if (Math.hypot(gx - 13.0, gz - 3.5) < 7.0) continue;
       if (Math.hypot(gx - 12.2, gz - 16.5) < 4.5) continue;
-      if (Math.hypot(gx - 2.0, gz + 37.0) < 12.5) continue;
-      if (Math.hypot(gx - 25.0, gz + 14.0) < 4.2) continue;
+      if (Math.hypot((gx - 2.0) * 0.55, gz + 66.0) < 16.0) continue;
+      if (Math.hypot(gx - 42.0, gz + 26.0) < 4.5) continue;
       if (Math.hypot(gx - 0.5, gz - 41.5) < 6.4) continue;
       if (gx >= 18.8 && gx <= 34.4 && gz >= 15.4 && gz <= 28.2) continue;
       if (riverDistInfo(gx, gz).dist < 3.0) continue;
@@ -2604,7 +2784,10 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       if (dRoad < 3.0 && i % 3 !== 0) continue; // Sparse grass near road edges
       const gy = getTerrainHeight(gx, gz);
       if (gy < 0.20 || gy > 3.6) continue;
-      const gs = 0.82 + ((i * 29) % 55) * 0.01;
+      // Item 5b: Trim/shorten tall grass inside fishing camera foreground cones at generation time (not runtime hide!)
+      const fishGrassMult = getFishingGrassScale(gx, gz);
+      if (fishGrassMult <= 0) continue;
+      const gs = (0.82 + ((i * 29) % 55) * 0.01) * fishGrassMult;
       grassSmallSpots.push([gx, gy, gz, gs]);
     }
 
@@ -2614,6 +2797,148 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       [-7.5, 0.36, 12.0, 0.95], [-5.2, 0.36, 22.0, 0.9], [-2.2, 0.36, 32.0, 0.95]
     ];
     for (const s of roadSpots) s[1] = Math.max(0.28, getTerrainHeight(s[0], s[2])) + 0.02;
+
+    // Build shared 0.5u Walkability Grid (single source of truth for player, NPCs, animals & fishing travel!)
+    const solidCircles: SolidCircleFootprint[] = [
+      { x: -12.5, z: -2.0, r: 2.3, kind: 'building' },
+      { x: -16.8, z: 3.5, r: 2.2, kind: 'building' },
+      { x: -7.5, z: -3.2, r: 2.2, kind: 'building' },
+      { x: -16.5, z: 9.8, r: 2.1, kind: 'building' },
+      { x: -2.5, z: -2.0, r: 2.2, kind: 'building' },
+      { x: -10.5, z: 3.5, r: 1.2, kind: 'building' },
+      { x: -4.8, z: 7.8, r: 1.65, kind: 'stall' },
+      { x: 27.0, z: 11.8, r: 2.4, kind: 'building' },
+      { x: 17.8, z: 22.4, r: 2.4, kind: 'building' },
+      { x: 42.0, z: -26.0, r: 3.1, kind: 'building' },
+      { x: 2.0, z: -66.0, r: 22.0, kind: 'mountain' },
+      { x: -30.0, z: -61.0, r: 16.0, kind: 'mountain' },
+      { x: 34.0, z: -61.0, r: 16.0, kind: 'mountain' }
+    ];
+    for (const [tx, , tz] of treeSpots) {
+      solidCircles.push({ x: tx, z: tz, r: 0.42, kind: 'tree' });
+    }
+    for (const [rx, , rz] of rockSpots) {
+      solidCircles.push({ x: rx, z: rz, r: 0.45, kind: 'rock' });
+    }
+    const solidRects: SolidRectFootprint[] = [
+      { minX: 19.3, maxX: 34.0, minZ: 15.9, maxZ: 16.5, kind: 'fence' },
+      { minX: 19.3, maxX: 34.0, minZ: 27.1, maxZ: 27.7, kind: 'fence' },
+      { minX: 33.6, maxX: 34.2, minZ: 16.0, maxZ: 27.6, kind: 'fence' },
+      { minX: 19.0, maxX: 19.6, minZ: 16.0, maxZ: 20.2, kind: 'fence' },
+      { minX: 19.0, maxX: 19.6, minZ: 23.4, maxZ: 27.6, kind: 'fence' },
+      { minX: -30.8, maxX: -21.2, minZ: 9.5, maxZ: 10.1, kind: 'fence' },
+      { minX: -30.8, maxX: -21.2, minZ: 16.5, maxZ: 17.1, kind: 'fence' },
+      { minX: -30.8, maxX: -30.2, minZ: 9.6, maxZ: 17.0, kind: 'fence' }
+    ];
+    this.collision.buildGrid({
+      getTerrainHeight,
+      getRiverDist: riverDistInfo,
+      oceanSurfaceY: WORLD_HEIGHTS.oceanSurfaceY,
+      lakeCenter: [12.8, 4.5],
+      lakeRadius: 6.6,
+      solidCircles,
+      solidRects,
+      bridges: [{ cx: bridgePt.x, cz: bridgePt.z, rotY: bridgeRotY, halfLen: 4.5, halfWid: 2.0 }],
+      walkableRects: [
+        { minX: -4.2, maxX: -0.8, minZ: 40.5, maxZ: 52.8 }, // Harbor wooden pier
+        { minX: 5.5, maxX: 12.8, minZ: -6.8, maxZ: -3.2 },  // Northern dirt-trail creek crossing to Waterfall
+        { minX: bridgePt.x - 3.6, maxX: bridgePt.x + 3.6, minZ: bridgePt.z + 2.6, maxZ: bridgePt.z + 4.4 } // Stepping stones beside bridge
+      ],
+      lockedSpots: []
+    });
+    this.livingMovement.setEnvironment(getTerrainHeight, exclusions, WORLD_HEIGHTS.oceanSurfaceY, (x, z) =>
+      this.collision.isWalkable(x, z, 0.3)
+    );
+    const safeStart = this.collision.recoverIfStuck(this.walkPos.x, this.walkPos.z, PLAYER_COLLISION_RADIUS);
+    this.walkPos.set(safeStart.x, Math.max(0.32, getTerrainHeight(safeStart.x, safeStart.z)), safeStart.z);
+    this.walkTarget.copy(this.walkPos);
+    if (this.scene) this.collisionDebug.attach(this.scene);
+
+    if (this.collisionDebug.isDev && typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>)['__spendlyCollisionQA'] = {
+        collision: this.collision,
+        debug: this.collisionDebug,
+        livingMovement: this.livingMovement,
+        solidCircles,
+        solidRects,
+        bridgePt: { x: bridgePt.x, z: bridgePt.z },
+        getRiverDist: riverDistInfo,
+        getTerrainHeight,
+        riverSvc: this.riverSvc,
+        runRiverAudit: () => this.riverSvc.runAudit(getTerrainHeight),
+        syncLockedSpotFogs: () => this.syncLockedSpotFogs(),
+        setDevRank: (rank: number) => {
+          this.fishingSvc.anglerRank.state.update((s) => ({ ...s, rank: Math.max(1, Math.min(8, rank)) as AnglerRank }));
+          this.syncLockedSpotFogs();
+          if (this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
+        },
+        enterFishingSpot: (spotId: FishingSpotId) => {
+          this.fishingSvc.selectSpotAndTravel(spotId, 1);
+        },
+        setCameraLook: (pos: [number, number, number], target: [number, number, number]) => {
+          if (!this.camera || !this.controls) return;
+          this.camera.position.set(pos[0], pos[1], pos[2]);
+          this.controls.target.set(target[0], target[1], target[2]);
+          this.controls.update();
+          if (this.renderer && this.scene) this.renderer.render(this.scene, this.camera);
+        },
+        setCloudTestState: (tod: 'day' | 'sunset' | 'night', w: 'clear' | 'wind' | 'rain') => {
+          this.timeOfDay = tod;
+          this.weather = w;
+          this.applyWeather();
+          // Snap transition for deterministic screenshot capture
+          for (let k = 0; k < 25; k++) this.updateCloudInstances(0.2);
+          if (this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
+        },
+        getCloudStats: () => ({
+          totalSlots: this.cloudSlots.length,
+          activeCount: this.cloudSlots.filter((c) => c.targetVis > 0.5).length,
+          minY: Number(Math.min(...this.cloudSlots.map((c) => c.baseY + this.cloudCurrentYOffset)).toFixed(1)),
+          maxY: Number(Math.max(...this.cloudSlots.map((c) => c.baseY + this.cloudCurrentYOffset)).toFixed(1)),
+          hasBigInst: !!this.cloudInstBig,
+          hasSmallInst: !!this.cloudInstSmall,
+          drawCalls: this.renderer?.info.render.calls ?? 0,
+          fps: this.fpsDisplay()
+        }),
+        getPlayerPos: () => ({ x: this.walkPos.x, y: this.walkPos.y, z: this.walkPos.z }),
+        walkTo: (x: number, z: number) => {
+          const res = this.collision.findPath(this.walkPos.x, this.walkPos.z, x, z, PLAYER_COLLISION_RADIUS);
+          if (res.found && res.path.length > 0) {
+            this.playerPathWaypoints = [...res.path];
+            this.collision.currentPath.set(res.path);
+            const first = this.playerPathWaypoints.shift()!;
+            this.walkTarget.set(first[0], Math.max(0.28, getTerrainHeight(first[0], first[1])), first[1]);
+            this.isWalking = true;
+          }
+          return res;
+        },
+        setTopDownCamera: () => {
+          if (this.camera && this.controls) {
+            this.camera.position.set(0, 88, 12);
+            this.controls.target.set(0, 0, 6);
+            this.controls.update();
+          }
+        },
+        setCameraAt: (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
+          if (this.camera && this.controls) {
+            this.camera.position.set(px, py, pz);
+            this.controls.target.set(tx, ty, tz);
+            this.controls.update();
+          }
+        },
+        placePlayer: (x: number, z: number) => {
+          const s = this.collision.recoverIfStuck(x, z, PLAYER_COLLISION_RADIUS);
+          this.walkPos.set(s.x, Math.max(0.3, getTerrainHeight(s.x, s.z)), s.z);
+          this.walkTarget.copy(this.walkPos);
+          this.isWalking = false;
+          if (this.companionGroup) this.companionGroup.position.copy(this.walkPos);
+          const trig = this.collision.getClosestTrigger(s.x, s.z);
+          this.ngZone.run(() => this.activeTrigger.set(trig));
+          return { pos: s, trigger: trig };
+        }
+      };
+    }
+
     void this.loadGlbNature(group, treeSpots, treeKinds, rockSpots, flowerSpots, grassSmallSpots, roadSpots, fallbackTreeGroup);
 
     // Selection Target Ring
@@ -3312,20 +3637,90 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     group.add(lakeZone);
     this.interactiveMeshes.push(lakeZone);
 
-    // 4. Achievement Mountain Range (Back-Right <= 20% area, growing seamlessly out of rising heightmap terrain)
+    // 4. Quaternius CC0 Stylized Low-Poly Mountain Range + Grounded Medieval Base Outpost
     const mtn = new THREE.Group();
-    mtn.position.set(2.0, 2.2, -37.0);
+    mtn.position.set(2.0, 0, -30.0);
     mtn.userData['regionCode'] = 'achievement-mountain';
     const buildFallbackMtn = () => new THREE.Group();
-    this.attachGlbToGroup(mtn, `${kay}/mountain-A-grass-trees.glb`, buildFallbackMtn, { targetHeight: 23.0, position: [0, -2.4, 0], skipGroundSnap: true });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-B-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 17.5, position: [-13.5, -2.8, 2.5], rotationY: 0.45, castShadow: false, skipGroundSnap: true });
-    this.attachGlbToGroup(mtn, `${kay}/mountain-C-grass-trees.glb`, () => new THREE.Group(), { targetHeight: 16.5, position: [13.0, -2.8, 2.2], rotationY: -0.5, castShadow: false, skipGroundSnap: true });
+    const quaternius = '/assets/world/models/nature-quaternius';
+    const kayExtra = '/assets/world/models/medieval-kaykit-extra';
+    const kenneyFant = '/assets/world/models/kenney-fantasy';
+    const mtnBasePos = (lx: number, lz: number, sink = 0.25): [number, number, number] => [
+      lx,
+      Math.max(0.35, this.getTerrainHeightFn(2.0 + lx, -30.0 + lz)) - sink,
+      lz
+    ];
+    // Hand-sculpted Quaternius CC0 low-poly mountain GLBs (100% uniform scale, Center > Left > Right!)
+    this.attachGlbToGroup(mtn, `${quaternius}/Mountain_Group_1.glb`, buildFallbackMtn, {
+      targetHeight: 34.0,
+      position: mtnBasePos(2.0, -28.0, 1.8),
+      rotationY: 0.12,
+      skipGroundSnap: true
+    });
+    this.attachGlbToGroup(mtn, `${quaternius}/Mountain_Group_2.glb`, () => new THREE.Group(), {
+      targetHeight: 24.0,
+      position: mtnBasePos(-30.0, -24.0, 1.5),
+      rotationY: 0.45,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    this.attachGlbToGroup(mtn, `${quaternius}/MountainLarge_Single.glb`, () => new THREE.Group(), {
+      targetHeight: 21.0,
+      position: mtnBasePos(33.0, -23.0, 1.5),
+      rotationY: -0.55,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    this.attachGlbToGroup(mtn, `${quaternius}/Mountain_Single.glb`, () => new THREE.Group(), {
+      targetHeight: 13.5,
+      position: mtnBasePos(-48.0, -15.0, 1.2),
+      rotationY: 0.9,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    this.attachGlbToGroup(mtn, `${quaternius}/Mountain_Single.glb`, () => new THREE.Group(), {
+      targetHeight: 12.5,
+      position: mtnBasePos(48.0, -14.0, 1.2),
+      rotationY: -0.85,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    // Grounded Medieval Stone Watchtower at the foot of the mountain trail (flat meadow, 100% seated on ground!)
+    this.attachGlbToGroup(mtn, `${kay}/tower-A.glb`, buildFallbackMtn, {
+      targetHeight: 9.2,
+      position: mtnBasePos(-8.0, 2.0, 0.35),
+      rotationY: 0.3,
+      skipGroundSnap: true
+    });
+    // Grounded medieval banners flanking the trailhead (clear of waterfall plunge pool!)
+    this.attachGlbToGroup(mtn, `${kenneyFant}/banner-green.glb`, () => new THREE.Group(), {
+      targetHeight: 2.6,
+      position: mtnBasePos(-8.8, 5.5, 0.15),
+      rotationY: 0.2,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    this.attachGlbToGroup(mtn, `${kenneyFant}/banner-red.glb`, () => new THREE.Group(), {
+      targetHeight: 2.6,
+      position: mtnBasePos(6.5, 4.5, 0.15),
+      rotationY: -0.25,
+      castShadow: false,
+      skipGroundSnap: true
+    });
+    // Grounded ancient ruin arch on flat eastern meadow edge
+    this.attachGlbToGroup(mtn, `${kayExtra}/destroyed.glb`, () => new THREE.Group(), {
+      targetHeight: 3.6,
+      position: mtnBasePos(11.0, 3.5, 0.25),
+      rotationY: -0.4,
+      castShadow: false,
+      skipGroundSnap: true
+    });
     group.add(mtn);
     this.interactiveMeshes.push(mtn);
 
-    // 5. Dream District Tower (9.0) + Cottage on NE Hill
+    // 5. Dream District Tower (9.0) + Cottage on Expanded NE Hill
     const dream = new THREE.Group();
-    dream.position.set(25.0, 1.25, -14.0);
+    dream.position.set(42.0, 1.75, -26.0);
     dream.userData['regionCode'] = 'dream-district';
     const buildFallbackDream = () => new THREE.Group();
     this.attachGlbToGroup(dream, `${kay}/tower-A.glb`, buildFallbackDream, { targetHeight: WORLD_HEIGHTS.tower, position: [0, 0, 0], rotationY: -0.35 });
@@ -3888,23 +4283,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.weatherPoints.visible = this.weather === 'snow' && allowParticles;
     }
 
-    // Dynamically adjust cloud density & storm cloud shading by weather!
-    const isRain = this.weather === 'rain';
-    const isCloudy = this.weather === 'wind';
-    const isSnow = this.weather === 'snow';
-    const cloudColor = isRain ? 0x5b6b7f : isCloudy ? 0xcbd5e1 : isSnow ? 0xe2e8f0 : 0xffffff;
-    const baseOp = isRain ? 0.96 : isCloudy ? 0.91 : isSnow ? 0.92 : 0.88;
-    const maxVisible = isRain ? this.cloudGroups.length : isSnow ? 14 : isCloudy ? 13 : 7;
-
-    for (let i = 0; i < this.cloudGroups.length; i++) {
-      const cg = this.cloudGroups[i];
-      cg.visible = i < maxVisible;
-      cg.userData['baseOpacity'] = baseOp;
-      const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
-      if (cMat) {
-        cMat.color.setHex(cloudColor);
-      }
-    }
+    // Update smooth GLB cloud targets (color, opacity, altitude, density) on weather/time change
+    this.updateCloudTargets();
     this.applyTimeOfDayLighting();
   }
 
@@ -4046,7 +4426,22 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       this.butterflies.push(bf);
     }
 
-    // 3. Golden Fountain Sparkles (40) rising around Crystal Lake
+    // 3. Soft Circular Golden Sparkles (40) rising around Crystal Lake (Item 5a: soft radial alpha sprite, smaller, softer!)
+    const spCanvas = document.createElement('canvas');
+    spCanvas.width = 64;
+    spCanvas.height = 64;
+    const spCtx = spCanvas.getContext('2d');
+    if (spCtx) {
+      const grad = spCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255, 251, 214, 0.95)');
+      grad.addColorStop(0.4, 'rgba(254, 240, 138, 0.55)');
+      grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      spCtx.fillStyle = grad;
+      spCtx.fillRect(0, 0, 64, 64);
+    }
+    const spTex = new THREE.CanvasTexture(spCanvas);
+    spTex.colorSpace = THREE.SRGBColorSpace;
+    this.textures.push(spTex);
     const spCount = 40;
     const spPos = new Float32Array(spCount * 3);
     for (let i = 0; i < spCount; i++) {
@@ -4060,8 +4455,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
     const spPts = new THREE.Points(
       spGeo,
-      new THREE.PointsMaterial({ color: 0xfef08a, size: 0.24, transparent: true, opacity: 0.85 })
+      new THREE.PointsMaterial({
+        color: 0xfef3c7,
+        map: spTex,
+        size: 0.17,
+        transparent: true,
+        opacity: 0.52,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
     );
+    spPts.name = 'lakeSoftSparkles';
     scene.add(spPts);
     this.fountainSparkles = spPts;
 
@@ -4142,6 +4546,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     // Doing so on mobile GPUs leaves shadow samplers reading black (0,0,0) when modals drop FPS.
     if (this.fountainSparkles) this.fountainSparkles.visible = t >= 2;
     if (this.driftingLeaves) this.driftingLeaves.visible = t >= 2;
+    this.riverSvc.setLowQuality(t <= 1);
     const isMob = typeof window !== 'undefined' && window.innerWidth < 768;
     const tierRatio = t >= 4 ? 1.0 : t === 3 ? 0.78 : t === 2 ? 0.55 : 0.35;
     const effRatio = isMob ? Math.min(0.4, tierRatio) : tierRatio;
@@ -4335,8 +4740,8 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         if (this.playerFallbackGroup) this.playerFallbackGroup.visible = !useNew;
         this.companionGroup.name = 'playerCharacterGroup';
         this.companionGroup.add(res.scene);
-        if (this.camera) {
-          this.fishingScene.attach(scene, this.camera, this.companionGroup, handSlot);
+        if (this.camera && this.controls) {
+          this.fishingScene.attach(scene, this.camera, this.controls, this.companionGroup, this.getTerrainHeightFn, handSlot);
         }
       })
       .catch((err) => console.warn('[World] Failed to load player knight.glb, using fallback:', err));
@@ -4487,6 +4892,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private applyTimeOfDayLighting(): void {
+    this.updateCloudTargets();
     if (!this.sunLight || !this.hemiLight) return;
     const isRain = this.weather === 'rain';
     const isSnow = this.weather === 'snow';
@@ -4636,7 +5042,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       }
       try {
         this.animate(t * 0.001);
-        this.controls?.update();
+        if (this.fishingScene.sceneState() === 'WORLD') {
+          this.controls?.update();
+        }
         if (this.renderer && this.scene && this.camera) {
           this.renderer.info.autoReset = false;
           this.renderer.info.reset();
@@ -4692,17 +5100,16 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     const dt = this.lastSec > 0 ? Math.min(0.05, Math.max(0.001, sec - this.lastSec)) : 0.016;
     this.lastSec = sec;
     this.windUniform.value = sec;
+    this.riverSvc.update(sec);
+    this.updateEventAtmosphereFx(dt, sec);
     this.updateLockedSpotFogsAndUnlock(sec);
-    if (this.fishingActiveSpot) {
+    const smState = this.fishingScene.sceneState();
+    if (smState !== 'WORLD') {
       const fPhase = this.fishingSvc.phase();
-      if (fPhase === 'struggling') {
-        this.playerAnimCtrl?.play('pull', this.fishingSvc.struggleThrashing() ? 1.55 : 1.0);
-      }
       const res = this.fishingScene.update({
         dt,
         elapsed: sec,
         phase: fPhase,
-        spot: this.fishingActiveSpot,
         shadowProgress: this.fishingSvc.shadowProgress(),
         bobberDriftPx: this.fishingSvc.bobberDriftPx(),
         waveFakeShake: this.fishingSvc.waveFakeShake(),
@@ -4712,8 +5119,17 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         pendingSpecies: this.fishingSvc.pendingCatch()?.species ?? null,
         caughtSpecies: this.fishingSvc.lastCatch()?.species ?? null
       });
-      if (this.camera && this.fishingCamBasePos.lengthSq() > 0.1 && (fPhase === 'bite' || fPhase === 'struggling')) {
-        this.camera.position.copy(this.fishingCamBasePos).add(res.cameraShakeOffset);
+      if (this.companionGroup) {
+        this.walkPos.copy(this.companionGroup.position);
+      }
+      if (res.playerAnim === 'walk') {
+        this.playerAnimCtrl?.play('walk', 1.25);
+      } else if (res.playerAnim === 'run') {
+        this.playerAnimCtrl?.play('run', 1.15);
+      } else if (res.playerAnim === 'pull') {
+        this.playerAnimCtrl?.play('pull', this.fishingSvc.struggleThrashing() ? 1.55 : 1.0);
+      } else if (smState === 'EXITING' || smState === 'ARRIVING') {
+        this.playerAnimCtrl?.play('idle', 1);
       }
     }
     if (this.oceanUniforms) this.oceanUniforms['uTime'].value = sec;
@@ -4794,23 +5210,7 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.orbGroup) {
       for (const c of this.orbGroup.children) c.rotation.y = sec * 1.8;
     }
-    const cloudSpeed = this.weather === 'rain' ? 1.85 : this.weather === 'wind' ? 1.45 : 0.75;
-    for (let i = 0; i < this.cloudGroups.length; i++) {
-      const cg = this.cloudGroups[i];
-      if (!cg.visible) continue;
-      const spdMult = (cg.userData['speedMult'] as number) ?? 1.0;
-      cg.position.x += cloudSpeed * spdMult * dt;
-      if (cg.position.x > 46) cg.position.x = -46;
-      const cMat = cg.userData['cloudMat'] as THREE.MeshStandardMaterial | undefined;
-      if (cMat && this.camera) {
-        const baseOp = (cg.userData['baseOpacity'] as number) ?? 0.88;
-        const dist = this.camera.position.distanceTo(cg.position);
-        const distFade = THREE.MathUtils.clamp((dist - 10) / 14, 0, 1);
-        const proj = cg.position.clone().project(this.camera);
-        const topFade = THREE.MathUtils.clamp((0.72 - proj.y) / 0.24, 0, 1);
-        cMat.opacity = Math.min(distFade, topFade) * baseOp;
-      }
-    }
+    this.updateCloudInstances(dt);
     if (this.rainLines && this.rainLines.visible) {
       const rAttr = this.rainLines.geometry.getAttribute('position') as THREE.BufferAttribute;
       const dropY = 32 * dt;
@@ -4876,15 +5276,28 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
       return cur + diff * alpha;
     };
 
-    if (this.isWalking) {
-      const dist = this.walkPos.distanceTo(this.walkTarget);
-      if (dist < 0.18) {
-        this.walkPos.copy(this.walkTarget);
-        if (this.fishingWaypoints.length > 0) {
+    if (this.fishingScene.sceneState() !== 'WORLD') {
+      if (this.isWalking) {
+        this.isWalking = false;
+        this.playerPathWaypoints = [];
+        this.collision.currentPath.set([]);
+      }
+    } else if (this.isWalking) {
+      const dist = Math.hypot(this.walkTarget.x - this.walkPos.x, this.walkTarget.z - this.walkPos.z);
+      if (dist < 0.22) {
+        this.walkPos.x = this.walkTarget.x;
+        this.walkPos.z = this.walkTarget.z;
+        this.walkPos.y = Math.max(0.28, this.getTerrainHeightFn(this.walkPos.x, this.walkPos.z));
+        if (this.playerPathWaypoints.length > 0) {
+          const nextPt = this.playerPathWaypoints.shift()!;
+          this.walkTarget.set(nextPt[0], Math.max(0.28, this.getTerrainHeightFn(nextPt[0], nextPt[1])), nextPt[1]);
+        } else if (this.fishingWaypoints.length > 0) {
           const nextPt = this.fishingWaypoints.shift()!;
           this.walkTarget.set(nextPt[0], this.getTerrainHeightFn(nextPt[0], nextPt[1]), nextPt[1]);
         } else {
           this.isWalking = false;
+          this.collision.currentPath.set([]);
+          if (this.targetRing) this.targetRing.visible = false;
           if (this.fishingActiveSpot && this.fishingArriveCb) {
             const cb = this.fishingArriveCb;
             const spot = this.fishingActiveSpot;
@@ -4912,12 +5325,12 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
               this.dailyGemCollected.emit(total);
             });
           }
-        } else if (this.arrivalMsg) {
+        } else if (this.arrivalMsg && !this.isWalking) {
           this.showSpeech(this.arrivalMsg);
           this.arrivalMsg = null;
         }
       } else {
-        const moveSpeed = dist > 4.5 ? 3.8 : 2.3;
+        const moveSpeed = dist > 4.5 ? 3.8 : 2.6;
         const step = Math.min(dist, moveSpeed * dt);
         const dx = this.walkTarget.x - this.walkPos.x;
         const dz = this.walkTarget.z - this.walkPos.z;
@@ -4925,28 +5338,57 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
         if (this.companionGroup) {
           this.companionGroup.rotation.y = lerpAngle(this.companionGroup.rotation.y, yaw, Math.min(1, dt * 10));
         }
-        this.walkPos.x += (dx / dist) * step;
-        this.walkPos.z += (dz / dist) * step;
-        this.walkPos.y = THREE.MathUtils.lerp(this.walkPos.y, this.walkTarget.y, step / dist);
-        this.playerAnimCtrl?.play(dist > 4.5 ? 'run' : 'walk', moveSpeed / 2.3);
+        const candX = this.walkPos.x + (dx / dist) * step;
+        const candZ = this.walkPos.z + (dz / dist) * step;
+        const slid = this.collision.resolveSlideMove(this.walkPos.x, this.walkPos.z, candX, candZ, PLAYER_COLLISION_RADIUS);
+        const moved = Math.hypot(slid.x - this.walkPos.x, slid.z - this.walkPos.z);
+        this.walkPos.x = slid.x;
+        this.walkPos.z = slid.z;
+        this.walkPos.y = Math.max(0.28, this.getTerrainHeightFn(this.walkPos.x, this.walkPos.z));
+        if (slid.blocked && moved < 0.002) {
+          this.isWalking = false;
+          this.playerPathWaypoints = [];
+          this.collision.currentPath.set([]);
+          this.playerAnimCtrl?.play('idle', 1);
+        } else {
+          this.playerAnimCtrl?.play(dist > 4.5 ? 'run' : 'walk', moveSpeed / 2.3);
+        }
       }
-    } else {
+    } else if (this.fishingScene.sceneState() === 'WORLD') {
       this.playerAnimCtrl?.play('idle', 1);
     }
+
+    const nowTrigMs = performance.now();
+    if (nowTrigMs - this.lastTriggerCheckMs > 180) {
+      this.lastTriggerCheckMs = nowTrigMs;
+      const trig = this.fishingScene.sceneState() === 'WORLD'
+        ? this.collision.getClosestTrigger(this.walkPos.x, this.walkPos.z)
+        : null;
+      if (trig?.id !== this.activeTrigger()?.id) {
+        this.ngZone.run(() => this.activeTrigger.set(trig));
+      }
+    }
+    this.collisionDebug.update(this.walkPos, this.livingMovement.getGroundAgentPositions());
     if (this.compJump > 0.01) this.compJump *= 0.88;
     else this.compJump = 0;
 
     if (this.companionGroup) {
-      const usingGlbPlayer = !!(this.playerGlbModel && this.useGlbTrees());
-      if (usingGlbPlayer) {
-        this.companionGroup.scale.setScalar(1);
-        this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + this.compJump * 0.65, this.walkPos.z);
+      if (this.fishingScene.sceneState() !== 'WORLD') {
+        // FishingSceneService owns player position during ENTERING/FISHING/EXITING/TRAVELING/ARRIVING
+        this.walkPos.copy(this.companionGroup.position);
+        this.walkTarget.copy(this.companionGroup.position);
       } else {
-        const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.36 : Math.abs(Math.sin(sec * 3.5)) * 0.14;
-        const breath = this.isWalking ? 1.45 : 1.45 * (1 + Math.sin(sec * 2.8) * 0.035);
-        if (this.playerFallbackGroup) this.playerFallbackGroup.scale.setScalar(breath);
-        this.companionGroup.scale.setScalar(1);
-        this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + walkHop + this.compJump * 0.75, this.walkPos.z);
+        const usingGlbPlayer = !!(this.playerGlbModel && this.useGlbTrees());
+        if (usingGlbPlayer) {
+          this.companionGroup.scale.setScalar(1);
+          this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + this.compJump * 0.65, this.walkPos.z);
+        } else {
+          const walkHop = this.isWalking ? Math.abs(Math.sin(sec * 12)) * 0.36 : Math.abs(Math.sin(sec * 3.5)) * 0.14;
+          const breath = this.isWalking ? 1.45 : 1.45 * (1 + Math.sin(sec * 2.8) * 0.035);
+          if (this.playerFallbackGroup) this.playerFallbackGroup.scale.setScalar(breath);
+          this.companionGroup.scale.setScalar(1);
+          this.companionGroup.position.set(this.walkPos.x, this.walkPos.y + walkHop + this.compJump * 0.75, this.walkPos.z);
+        }
       }
     }
 
@@ -5121,7 +5563,9 @@ export class WorldIslandComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   private disposeThree(): void {
+    this.riverSvc.dispose();
     this.fishingScene.dispose();
+    this.collisionDebug.dispose();
     this.controls?.dispose();
     this.controls = null;
     if (this.scene) {

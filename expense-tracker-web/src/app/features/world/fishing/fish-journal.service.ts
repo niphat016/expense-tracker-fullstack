@@ -14,6 +14,7 @@ import {
   WorldTimeBand,
   WorldWeatherKind
 } from './fishing.config';
+import { FishVariantId } from './fishing-events.config';
 
 export interface FishCatchLog {
   timestampUtc: string;
@@ -34,6 +35,7 @@ export interface FishJournalEntry {
   trophyCount: number;
   firstCaughtAtUtc: string;
   logs: FishCatchLog[];
+  variantsCaught?: FishVariantId[];
 }
 
 export interface FishBagItem {
@@ -102,6 +104,10 @@ export class FishJournalService {
 
   readonly trophyCount = computed(() =>
     Object.values(this.state().entries).reduce((sum, e) => sum + (e.trophyCount ?? 0), 0)
+  );
+
+  readonly totalVariantsDiscovered = computed(() =>
+    Object.values(this.state().entries).reduce((sum, e) => sum + (e.variantsCaught?.length ?? 0), 0)
   );
 
   initForUser(userId: number, legacyDex?: Record<string, { caughtCount: number; maxSizeCm: number; firstCaughtAtUtc: string }>): void {
@@ -216,6 +222,7 @@ export class FishJournalService {
     weather: WorldWeatherKind;
     spot: FishingSpotId;
     bait: BaitId;
+    variant?: FishVariantId;
   }): {
     isNewSpecies: boolean;
     isNewRecord: boolean;
@@ -240,6 +247,12 @@ export class FishJournalService {
       isTrophy: params.isTrophy
     };
 
+    const prevVariants = prev?.variantsCaught ?? [];
+    const nextVariants =
+      params.variant && !prevVariants.includes(params.variant)
+        ? [...prevVariants, params.variant]
+        : prevVariants;
+
     const nextEntry: FishJournalEntry = prev
       ? {
           ...prev,
@@ -247,7 +260,8 @@ export class FishJournalService {
           maxSizeCm: Math.max(prev.maxSizeCm, params.sizeCm),
           minSizeCm: Math.min(prev.minSizeCm || params.sizeCm, params.sizeCm),
           trophyCount: (prev.trophyCount ?? 0) + (params.isTrophy ? 1 : 0),
-          logs: [newLog, ...(prev.logs ?? [])].slice(0, 30)
+          logs: [newLog, ...(prev.logs ?? [])].slice(0, 30),
+          variantsCaught: nextVariants
         }
       : {
           speciesId: params.species.id,
@@ -256,7 +270,8 @@ export class FishJournalService {
           minSizeCm: params.sizeCm,
           trophyCount: params.isTrophy ? 1 : 0,
           firstCaughtAtUtc: nowUtc,
-          logs: [newLog]
+          logs: [newLog],
+          variantsCaught: nextVariants
         };
 
     const isRarePlus =

@@ -442,7 +442,10 @@ export class FishStallService {
     const ord = st.orders.find((o) => o.id === orderId && !o.completed);
     if (!ord) return false;
     const matchInBag = this.inv.items().find((f) => f.speciesId === ord.speciesId && f.weightKg >= ord.minWeightKg);
-    if (!matchInBag) return false;
+    if (!matchInBag) {
+      this.showToast(`⚠️ ยังไม่มี ${ord.speciesNameTh} (≥ ${ord.minWeightKg} กก.) ในกระเป๋า`);
+      return false;
+    }
 
     const baseVal = this.market.estimateWholesalePrice(matchInBag);
     const rewardCoins = Math.round(baseVal * ord.bonusMult);

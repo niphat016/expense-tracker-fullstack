@@ -17,6 +17,7 @@ import {
   formatHourWindow,
   formatSizeDisplay
 } from '../fishing/fishing.config';
+import { FISH_VARIANTS, FishVariantId } from '../fishing/fishing-events.config';
 
 type FishFilterTab = 'all' | FishingSpotId | 'legendary';
 
@@ -86,6 +87,7 @@ type FishFilterTab = 'all' | FishingSpotId | 'legendary';
           <span>🎣 ตกแล้ว {{ journal.totalCaughtCount() }} ตัว</span>
           <span>🏅 เชี่ยวชาญ {{ journal.masteredCount() }}</span>
           <span>🏆 Trophy {{ journal.trophyCount() }}</span>
+          <span>🌠 สถานะพิเศษ {{ journal.totalVariantsDiscovered() }}</span>
           <span>🍀 กันซวย {{ journal.dryStreak() }}/{{ pityThreshold }}</span>
         </div>
 
@@ -153,6 +155,20 @@ type FishFilterTab = 'all' | FishingSpotId | 'legendary';
                     }
                   </h4>
                   <p class="c-desc">{{ fish.loreTh }}</p>
+
+                  <!-- Event Variant Collection Badges (5 variants orthogonal to rarity) -->
+                  <div class="v-row">
+                    @for (vid of variantOrder; track vid) {
+                      @let gotV = entry?.variantsCaught?.includes(vid);
+                      <span
+                        class="v-chip"
+                        [class.got]="gotV"
+                        [style.borderColor]="gotV ? variants[vid].colorHex : null"
+                        [title]="variants[vid].nameTh + (gotV ? ' (สะสมแล้ว)' : ' (ยังไม่เคยจับ)')">
+                        {{ variants[vid].icon }}
+                      </span>
+                    }
+                  </div>
 
                   <!-- Level 1 info: Caught size -->
                   @if (entry && entry.caughtCount > 0) {
@@ -245,6 +261,9 @@ type FishFilterTab = 'all' | FishingSpotId | 'legendary';
     .c-hint { margin: 0; font-size: 10.5px; color: #94A3B8; background: #0B1120; border: 1px solid #1E293B; border-radius: 10px; padding: 6px 9px; line-height: 1.45; }
     .c-hint.full { color: #CBD5E1; border-color: rgba(56, 189, 248, 0.28); }
     .c-hint.mystery { color: #FDE68A; border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.08); }
+    .v-row { display: flex; gap: 4px; margin: 4px 0 6px; }
+    .v-chip { width: 22px; height: 22px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; border: 1px solid #ffffff1a; background: #0f172a80; opacity: 0.3; filter: grayscale(1); }
+    .v-chip.got { opacity: 1; filter: none; background: #1e293b; }
   `]
 })
 export class WorldCollectionsComponent {
@@ -254,6 +273,8 @@ export class WorldCollectionsComponent {
   readonly spotFilter = signal<FishFilterTab>('all');
 
   readonly rarityMeta = RARITY_META;
+  readonly variants = FISH_VARIANTS;
+  readonly variantOrder: FishVariantId[] = ['moonlit', 'starfall', 'rainblessed', 'sunset', 'festival'];
   readonly knowledgeMeta = KNOWLEDGE_LEVEL_META;
   readonly pityThreshold = PITY_THRESHOLD;
 
@@ -264,7 +285,7 @@ export class WorldCollectionsComponent {
     { id: 'river', label: 'แม่น้ำ' },
     { id: 'waterfall', label: 'น้ำตก' },
     { id: 'deepsea', label: 'ทะเลลึก' },
-    { id: 'legendary', label: '👑 ตำนาน (6)' }
+    { id: 'legendary', label: `👑 ตำนาน (${FISH_CATALOG.filter((f) => f.rarity === 'legendary').length})` }
   ];
 
   readonly filteredFish = computed<FishSpeciesConfig[]>(() => {

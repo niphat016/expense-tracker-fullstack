@@ -330,6 +330,17 @@ export class AnglerRankService {
     return bonus;
   }
 
+  /** Grants Angler XP from non-order milestones (e.g. Aquarium Hall collection goals) */
+  awardBonusXp(amount: number): number {
+    const safe = Math.max(0, Math.min(250, Math.round(amount)));
+    if (safe <= 0) return 0;
+    const cur = this.state();
+    this.state.set({ ...cur, xp: cur.xp + safe });
+    this.saveToStorage();
+    this.tryAdvanceRank();
+    return safe;
+  }
+
   tryAdvanceRank(): boolean {
     if (!this.canAdvanceRank()) return false;
     const nextCfg = this.nextRankConfig();

@@ -1,3 +1,5 @@
+import { FISH_CATALOG_ADDITIONS_155 } from './fish-catalog-additions';
+
 export type WorldTimeBand = 'dawn' | 'day' | 'dusk' | 'night';
 
 export type WorldWeatherKind = 'clear' | 'cloudy' | 'rain';
@@ -71,7 +73,7 @@ export interface FishingSpotConfig {
 export interface FishSpeciesConfig {
   id: string;
   nameTh: string;
-  spots: ActiveFishingSpotId[];
+  spots: FishingSpotId[];
   timeBands: WorldTimeBand[];
   hourWindow?: [number, number];
   /** Optional evening alternative window for late-night legendaries (with reduced chance e.g. 0.5x) */
@@ -88,11 +90,21 @@ export interface FishSpeciesConfig {
   allowedBaits: BaitId[];
   minRodTier?: RodTier;
   modelFile: 'fish-a.glb' | 'fish-b.glb';
+  /** Direct verified GLB asset path under /assets/world/models/ */
+  modelUrl?: string;
+  /** Internal model family alias (e.g. QCF-01..QCF-52) */
+  modelFamilyId?: string;
   tintHex: string;
   modelScale: number;
   loreTh: string;
   vagueHintTh: string;
   legendaryHintTh?: string;
+  /** True for event-exclusive species (only catchable when requiredEventId is active) */
+  eventOnly?: boolean;
+  requiredEventId?: string;
+  forcedVariant?: string;
+  /** True when species belongs to a comingSoon spot (blocked from catch pools until spot opens) */
+  comingSoonSpot?: boolean;
 }
 
 export interface ShopGuideItem {
@@ -294,10 +306,10 @@ export const RARITY_TAP_MULT: Record<FishRarity, number> = {
 };
 
 export const RARITY_META: Record<FishRarity, { labelTh: string; color: string; reactionMs: number }> = {
-  common: { labelTh: 'สามัญ', color: '#94A3B8', reactionMs: 1000 },
+  common: { labelTh: 'ทั่วไป', color: '#94A3B8', reactionMs: 1000 },
   uncommon: { labelTh: 'ไม่ธรรมดา', color: '#34D399', reactionMs: 1000 },
   rare: { labelTh: 'หายาก', color: '#38BDF8', reactionMs: 850 },
-  epic: { labelTh: 'เอพิก', color: '#C084FC', reactionMs: 700 },
+  epic: { labelTh: 'มหากาพย์', color: '#C084FC', reactionMs: 700 },
   legendary: { labelTh: 'ตำนาน', color: '#FBBF24', reactionMs: 550 }
 };
 
@@ -587,7 +599,7 @@ const ALL_BAITS: BaitId[] = ['mixed', 'earthworm', 'shrimp', 'lure', 'lantern', 
  * Farther spots feature larger size ranges & higher coin values.
  * Guaranteed >= 2 catchable species at EVERY active spot × EVERY hour (0..23) × EVERY weather.
  */
-export const FISH_CATALOG: FishSpeciesConfig[] = [
+export const BASE_FISH_CATALOG_65: FishSpeciesConfig[] = [
   // --- R1 Lake & R2 River Staples ---
   {
     id: 'silver-minnow',
@@ -921,6 +933,706 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
     vagueHintTh: 'มักลอยขึ้นช่วงเช้ามืดหรือกลางดึกในทะเลลึก'
   },
 
+  // --- Additional Diverse Freshwater & Lake Species (makes R1 Lake & R2 River rich & varied!) ---
+  {
+    id: 'lotus-gourami',
+    nameTh: 'ปลากระดี่ใบบัว',
+    spots: ['lake', 'river'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.15, cloudy: 1.15, rain: 1.05 },
+    rarity: 'common',
+    minSizeCm: 10,
+    maxSizeCm: 18,
+    basePrice: 10,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-b.glb',
+    tintHex: '#5EEAD4',
+    modelScale: 0.7,
+    loreTh: 'ปลาน้ำจืดตัวแบนสีเขียวมิ้นต์ ชอบว่ายหลบแดดใต้ใบบัวในทะเลสาบคริสตัล',
+    vagueHintTh: 'พบได้ตลอดวันตามแนวใบบัวในทะเลสาบและแม่น้ำ'
+  },
+  {
+    id: 'golden-loach',
+    nameTh: 'ปลาหมูทอง',
+    spots: ['lake', 'river'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.1, cloudy: 1.2, rain: 1.2 },
+    rarity: 'common',
+    minSizeCm: 14,
+    maxSizeCm: 26,
+    basePrice: 13,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#FDE047',
+    modelScale: 0.78,
+    loreTh: 'ปลาลายพาดสีเหลืองทองคล่องแคล่ว ชอบคุ้ยหากินตามก้อนกรวดริมตลิ่ง',
+    vagueHintTh: 'ออกช่วงเช้าถึงเย็นตามพื้นกรวดในทะเลสาบและแม่น้ำ'
+  },
+  {
+    id: 'ruby-tilapia',
+    nameTh: 'ปลาทับทิมคริสตัล',
+    spots: ['lake', 'river'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.25, cloudy: 1.1, rain: 0.95 },
+    rarity: 'uncommon',
+    minSizeCm: 26,
+    maxSizeCm: 48,
+    basePrice: 26,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#FB7185',
+    modelScale: 1.02,
+    loreTh: 'ปลาเนื้อหวานสีแดงอมชมพูใส เป็นที่นิยมมากที่ตลาดเย็นหมู่บ้านมรกต',
+    vagueHintTh: 'ออกช่วงมีแสงแดดในทะเลสาบและแม่น้ำ ชอบเหยื่อรวมและไส้เดือน'
+  },
+  {
+    id: 'emerald-perch',
+    nameTh: 'ปลากะพงมรกตน้ำจืด',
+    spots: ['lake', 'river', 'waterfall'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.1, cloudy: 1.2, rain: 1.15 },
+    rarity: 'uncommon',
+    minSizeCm: 28,
+    maxSizeCm: 54,
+    basePrice: 30,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#4ADE80',
+    modelScale: 1.06,
+    loreTh: 'ปลานักล่าขนาดกลางเกล็ดเขียวมะกอก ชอบซุ่มรอเหยื่อใกล้รากไม้ใต้น้ำ',
+    vagueHintTh: 'พบได้ตลอดวันทั้งทะเลสาบ แม่น้ำ และแอ่งน้ำตก'
+  },
+  {
+    id: 'jade-snakehead',
+    nameTh: 'ปลาช่อนหยก',
+    spots: ['lake', 'river'],
+    timeBands: ['day', 'dusk', 'night'],
+    weatherMult: { clear: 1.0, cloudy: 1.3, rain: 1.45 },
+    rarity: 'rare',
+    minSizeCm: 42,
+    maxSizeCm: 78,
+    basePrice: 64,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#10B981',
+    modelScale: 1.24,
+    loreTh: 'ปลาช่อนลายหินอ่อนสีเขียวหยก แรงดึงหนักหน่วงและชอบพุ่งกระชากเวลาติดเบ็ด',
+    vagueHintTh: 'ออกตั้งแต่กลางวันถึงดึก ชุกชุมขึ้นในวันเมฆครึ้มและฝนตก'
+  },
+  {
+    id: 'sakura-betta',
+    nameTh: 'ปลากัดซากุระ',
+    spots: ['lake', 'waterfall'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.35, cloudy: 1.1, rain: 0.85 },
+    rarity: 'rare',
+    minSizeCm: 9,
+    maxSizeCm: 16,
+    basePrice: 54,
+    allowedBaits: ['mixed', 'earthworm', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#F9A8D4',
+    modelScale: 0.68,
+    loreTh: 'ปลากัดป่าครีบพลิ้วสีชมพูซากุระ หายากและเป็นที่ต้องการของนักสะสม',
+    vagueHintTh: 'มักพบช่วงฟ้าโปร่งตอนเช้าถึงเย็นในทะเลสาบและน้ำตก'
+  },
+  {
+    id: 'river-chub',
+    nameTh: 'ปลาสร้อยลำธาร',
+    spots: ['river', 'waterfall'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.1, cloudy: 1.15, rain: 1.1 },
+    rarity: 'common',
+    minSizeCm: 15,
+    maxSizeCm: 28,
+    basePrice: 12,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#BAE6FD',
+    modelScale: 0.8,
+    loreTh: 'ปลาลำธารเกล็ดเงินเหลือบฟ้า ว่ายทวนน้ำเป็นฝูงแถวสะพานไม้',
+    vagueHintTh: 'พบได้ตลอดวันตามลำธารและแอ่งน้ำตก'
+  },
+  {
+    id: 'spotted-featherback',
+    nameTh: 'ปลากรายจุดทอง',
+    spots: ['river', 'lake'],
+    timeBands: ['dusk', 'night', 'dawn'],
+    weatherMult: { clear: 1.1, cloudy: 1.25, rain: 1.2 },
+    rarity: 'uncommon',
+    minSizeCm: 36,
+    maxSizeCm: 68,
+    basePrice: 34,
+    allowedBaits: ['mixed', 'earthworm', 'lantern', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#FCD34D',
+    modelScale: 1.16,
+    loreTh: 'ลำตัวแบนสีเงินมีจุดสีทองเรียงข้างหาง ชอบออกหากินตอนเย็นถึงเช้ามืด',
+    vagueHintTh: 'ออกช่วงเย็น ดึก และเช้ามืดในแม่น้ำและทะเลสาบ'
+  },
+  {
+    id: 'amber-mahseer',
+    nameTh: 'ปลาพลวงอำพัน',
+    spots: ['river', 'waterfall'],
+    timeBands: ['dawn', 'day'],
+    weatherMult: { clear: 1.3, cloudy: 1.15, rain: 0.9 },
+    rarity: 'rare',
+    minSizeCm: 38,
+    maxSizeCm: 72,
+    basePrice: 68,
+    allowedBaits: ['earthworm', 'lure', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#F59E0B',
+    modelScale: 1.22,
+    loreTh: 'ปลาพลวงเกล็ดใหญ่สีอำพันแวววาว ชอบน้ำไหลแรงและใสสะอาด',
+    vagueHintTh: 'ออกช่วงเช้าและกลางวันในคุ้งแม่น้ำและน้ำตก'
+  },
+  {
+    id: 'thunder-catfish',
+    nameTh: 'ปลาบึกสายฟ้า',
+    spots: ['river'],
+    timeBands: ['dusk', 'night'],
+    weatherMult: { clear: 0.85, cloudy: 1.3, rain: 1.8 },
+    rarity: 'epic',
+    minSizeCm: 95,
+    maxSizeCm: 185,
+    basePrice: 165,
+    allowedBaits: ['earthworm', 'lure', 'lantern', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-a.glb',
+    tintHex: '#3B82F6',
+    modelScale: 1.5,
+    loreTh: 'ปลายักษ์แห่งลำน้ำมรกต ครีบมีแถบเหลืองคล้ายสายฟ้า ออกล่าเหยื่อช่วงค่ำ',
+    vagueHintTh: 'ออกช่วงเย็นและดึกในแม่น้ำ โดยเฉพาะวันเมฆครึ้มหรือฝนตก'
+  },
+
+  // --- Additional Coastal, Waterfall & Deepsea Species ---
+  {
+    id: 'harbor-sardine',
+    nameTh: 'ปลาซาร์ดีนเกล็ดเงิน',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.15, cloudy: 1.1, rain: 1.0 },
+    rarity: 'common',
+    minSizeCm: 12,
+    maxSizeCm: 22,
+    basePrice: 12,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#CBD5E1',
+    modelScale: 0.68,
+    loreTh: 'ปลาทะเลตัวเล็กว่ายเป็นฝูงแน่นรอบท่าเรือและชายฝั่ง',
+    vagueHintTh: 'พบได้ตลอดวันที่ท่าเรือและทะเลลึก'
+  },
+  {
+    id: 'sunny-clownfish',
+    nameTh: 'ปลาการ์ตูนอ่าวส้ม',
+    spots: ['harbor'],
+    timeBands: ['dawn', 'day'],
+    weatherMult: { clear: 1.35, cloudy: 1.0, rain: 0.7 },
+    rarity: 'uncommon',
+    minSizeCm: 10,
+    maxSizeCm: 18,
+    basePrice: 29,
+    allowedBaits: ['mixed', 'shrimp', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#FB923C',
+    modelScale: 0.66,
+    loreTh: 'ปลาสีส้มสดลายขาวน่ารัก มักว่ายเล่นใกล้แนวโขดหินใต้ท่าเรือตอนแดดออก',
+    vagueHintTh: 'ออกช่วงเช้าและกลางวันฟ้าใสแถวท่าเรือ'
+  },
+  {
+    id: 'azure-parrotfish',
+    nameTh: 'ปลานกแก้วคราม',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.3, cloudy: 1.1, rain: 0.85 },
+    rarity: 'rare',
+    minSizeCm: 34,
+    maxSizeCm: 64,
+    basePrice: 74,
+    allowedBaits: ['shrimp', 'lure', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#06B6D4',
+    modelScale: 1.14,
+    loreTh: 'ปลาสีฟ้าครามสดใสริมแนวปะการัง เป็นที่ชื่นชอบของลูกค้าตลาดปลา',
+    vagueHintTh: 'ออกช่วงเช้าถึงเย็นแถวท่าเรือและทะเลลึก'
+  },
+  {
+    id: 'royal-stingray',
+    nameTh: 'ปลากระเบนราชา',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ['dusk', 'night'],
+    weatherMult: { clear: 1.0, cloudy: 1.25, rain: 1.4 },
+    rarity: 'epic',
+    minSizeCm: 78,
+    maxSizeCm: 150,
+    basePrice: 170,
+    allowedBaits: ['shrimp', 'lure', 'lantern', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-b.glb',
+    tintHex: '#6366F1',
+    modelScale: 1.46,
+    loreTh: 'ปลากระเบนปีกกว้างสีน้ำเงินม่วง ว่ายร่อนเหนือพื้นทรายทะเลในยามค่ำคืน',
+    vagueHintTh: 'ออกช่วงเย็นและดึกที่ท่าเรือและทะเลลึก'
+  },
+  {
+    id: 'mist-dace',
+    nameTh: 'ปลาแปบละอองหมอก',
+    spots: ['waterfall', 'river'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.1, cloudy: 1.2, rain: 1.25 },
+    rarity: 'common',
+    minSizeCm: 14,
+    maxSizeCm: 26,
+    basePrice: 15,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#E0F2FE',
+    modelScale: 0.76,
+    loreTh: 'ปลาน้ำเย็นตัวใสที่ชอบกระโดดเล่นละอองน้ำตกตลอดทั้งวัน',
+    vagueHintTh: 'พบได้ตลอดวันบริเวณน้ำตกและลำธารต้นน้ำ'
+  },
+  {
+    id: 'rainbow-trout',
+    nameTh: 'ปลาเทราต์สายรุ้ง',
+    spots: ['waterfall', 'lake'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.2, cloudy: 1.25, rain: 1.15 },
+    rarity: 'uncommon',
+    minSizeCm: 32,
+    maxSizeCm: 62,
+    basePrice: 38,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#F472B6',
+    modelScale: 1.12,
+    loreTh: 'มีแถบสีชมพูเหลือบเขียวพาดข้างลำตัว รสชาติอร่อยและแรงสู้ดีมาก',
+    vagueHintTh: 'ออกช่วงเช้าถึงเย็นในน้ำตกและทะเลสาบคริสตัล'
+  },
+  {
+    id: 'mountain-char',
+    nameTh: 'ปลาชาร์ยอดเขา',
+    spots: ['waterfall'],
+    timeBands: ['dawn', 'dusk', 'night'],
+    weatherMult: { clear: 1.15, cloudy: 1.25, rain: 1.3 },
+    rarity: 'rare',
+    minSizeCm: 36,
+    maxSizeCm: 68,
+    basePrice: 78,
+    allowedBaits: ['earthworm', 'lure', 'lantern', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#EF4444',
+    modelScale: 1.18,
+    loreTh: 'ปลาน้ำเย็นสีแดงส้มจุดขาว อาศัยเฉพาะแอ่งน้ำตกที่เย็นจัด',
+    vagueHintTh: 'ออกช่วงเช้ามืด เย็น และดึกที่แอ่งน้ำตกยอดเขา'
+  },
+  {
+    id: 'cobalt-mahi',
+    nameTh: 'ปลาอีโต้มอญคราม',
+    spots: ['deepsea', 'harbor'],
+    timeBands: ['dawn', 'day'],
+    weatherMult: { clear: 1.3, cloudy: 1.15, rain: 0.9 },
+    rarity: 'uncommon',
+    minSizeCm: 60,
+    maxSizeCm: 120,
+    basePrice: 46,
+    allowedBaits: ['shrimp', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#22C55E',
+    modelScale: 1.3,
+    loreTh: 'ปลานักล่าสีเขียวมะนาวเหลือบฟ้า ว่ายเร็วและกระโดดเหนือผิวน้ำกลางแดด',
+    vagueHintTh: 'ออกช่วงเช้าและกลางวันในทะเลลึกและท่าเรือ'
+  },
+  {
+    id: 'crimson-marlin',
+    nameTh: 'ปลากระโทงแดง',
+    spots: ['deepsea'],
+    timeBands: ['day', 'dusk'],
+    weatherMult: { clear: 1.25, cloudy: 1.2, rain: 1.1 },
+    rarity: 'rare',
+    minSizeCm: 130,
+    maxSizeCm: 240,
+    basePrice: 115,
+    allowedBaits: ['shrimp', 'lure', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-a.glb',
+    tintHex: '#DC2626',
+    modelScale: 1.48,
+    loreTh: 'นักวิ่งแห่งมหาสมุทรสีแดงเข้ม พุ่งกระชากแรงจนสายเบ็ดสะเทือน',
+    vagueHintTh: 'ออกช่วงกลางวันถึงเย็นในทะเลลึกปลายแหลม'
+  },
+  {
+    id: 'phantom-sunfish',
+    nameTh: 'ปลาโมลาโมลาสีเงิน',
+    spots: ['deepsea'],
+    timeBands: ['dawn', 'day', 'night'],
+    weatherMult: { clear: 1.1, cloudy: 1.3, rain: 1.4 },
+    rarity: 'epic',
+    minSizeCm: 120,
+    maxSizeCm: 250,
+    basePrice: 210,
+    allowedBaits: ['shrimp', 'lantern', 'lure', 'golden'],
+    minRodTier: 3,
+    modelFile: 'fish-b.glb',
+    tintHex: '#94A3B8',
+    modelScale: 1.56,
+    loreTh: 'ปลายักษ์รูปร่างกลมแบนสีเงินอมฟ้า มักลอยขึ้นมาอาบแดดและแสงจันทร์กลางทะเลลึก',
+    vagueHintTh: 'พบในทะเลลึกช่วงเช้า กลางวัน และดึก (ต้องใช้เบ็ด T3+)'
+  },
+
+  // --- Wave 2 Expansion: +20 Diverse Species (45 -> 65 Total across all 5 spots!) ---
+  {
+    id: 'moss-guppy',
+    nameTh: 'ปลาหางนกยูงมอส',
+    spots: ['lake', 'river'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.2, cloudy: 1.1, rain: 1.0 },
+    rarity: 'common',
+    minSizeCm: 5,
+    maxSizeCm: 10,
+    basePrice: 9,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-b.glb',
+    tintHex: '#86EFAC',
+    modelScale: 0.56,
+    loreTh: 'ปลาตัวจิ๋วหางพริ้วสีเขียวมอส ว่ายรวมฝูงตามริมฝั่งน้ำตื้นของทะเลสาบ',
+    vagueHintTh: 'พบได้ตลอดวันตามริมตลิ่งทะเลสาบและแม่น้ำ'
+  },
+  {
+    id: 'pearl-danio',
+    nameTh: 'ปลาซิวไข่มุก',
+    spots: ['lake', 'waterfall'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.25, cloudy: 1.1, rain: 0.9 },
+    rarity: 'common',
+    minSizeCm: 7,
+    maxSizeCm: 13,
+    basePrice: 11,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#F5D0FE',
+    modelScale: 0.6,
+    loreTh: 'เกล็ดสีชมพูมุกสะท้อนแสงแดดอ่อนๆ ชอบว่ายใกล้ผิวน้ำใส',
+    vagueHintTh: 'ออกช่วงเช้าถึงเย็นในทะเลสาบและแอ่งน้ำตก'
+  },
+  {
+    id: 'crystal-crayfish',
+    nameTh: 'กุ้งเครย์ฟิชคริสตัล',
+    spots: ['lake', 'river'],
+    timeBands: ['dusk', 'night', 'dawn'],
+    weatherMult: { clear: 1.0, cloudy: 1.25, rain: 1.35 },
+    rarity: 'uncommon',
+    minSizeCm: 12,
+    maxSizeCm: 24,
+    basePrice: 27,
+    allowedBaits: ['mixed', 'earthworm', 'lantern', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#38BDF8',
+    modelScale: 0.78,
+    loreTh: 'กุ้งน้ำจืดเปลือกสีฟ้าคริสตัล ออกเดินหากินตามก้อนหินใต้ทะเลสาบตอนพลบค่ำถึงเช้า',
+    vagueHintTh: 'ออกช่วงเย็น ดึก และเช้ามืดตามก้นทะเลสาบและแม่น้ำ'
+  },
+  {
+    id: 'jade-carp',
+    nameTh: 'ปลาไนหยก',
+    spots: ['lake', 'river'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.15, cloudy: 1.2, rain: 1.1 },
+    rarity: 'rare',
+    minSizeCm: 40,
+    maxSizeCm: 76,
+    basePrice: 66,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#059669',
+    modelScale: 1.22,
+    loreTh: 'ปลาไนตัวโตเกล็ดสีหยกเข้ม ขึ้นชื่อเรื่องความอึดและแรงดึงหนัก',
+    vagueHintTh: 'พบได้ในทะเลสาบและแม่น้ำตลอดวัน ชอบเหยื่อน้ำจืดและเหยื่อปลอม'
+  },
+  {
+    id: 'lotus-empress',
+    nameTh: 'ปลาจักรพรรดิใบบัว',
+    spots: ['lake'],
+    timeBands: ['dawn', 'dusk'],
+    weatherMult: { clear: 1.4, cloudy: 1.1, rain: 0.7 },
+    rarity: 'epic',
+    minSizeCm: 48,
+    maxSizeCm: 88,
+    basePrice: 150,
+    allowedBaits: ['earthworm', 'lure', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-b.glb',
+    tintHex: '#F472B6',
+    modelScale: 1.38,
+    loreTh: 'ปลางามสง่าครีบยาวดุจกลีบบัว มักโผล่ใต้ใบบัวกลางทะเลสาบยามรุ่งสางและเย็น',
+    vagueHintTh: 'ออกเฉพาะช่วงเช้าและเย็นฟ้าโปร่งกลางทะเลสาบคริสตัล'
+  },
+  {
+    id: 'pebble-goby',
+    nameTh: 'ปลาบู่กรวด',
+    spots: ['river', 'lake'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.0, cloudy: 1.2, rain: 1.25 },
+    rarity: 'common',
+    minSizeCm: 10,
+    maxSizeCm: 20,
+    basePrice: 11,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#A8A29E',
+    modelScale: 0.7,
+    loreTh: 'ปลาพรางตัวเก่งลายจุดสีน้ำตาลกรวด เกาะนิ่งตามพื้นแม่น้ำใกล้ตอม่อสะพาน',
+    vagueHintTh: 'พบได้ตลอดวันตามพื้นกรวดแม่น้ำและทะเลสาบ'
+  },
+  {
+    id: 'copper-barbel',
+    nameTh: 'ปลาบาร์เบลทองแดง',
+    spots: ['river', 'waterfall'],
+    timeBands: ['day', 'dusk'],
+    weatherMult: { clear: 1.2, cloudy: 1.15, rain: 1.0 },
+    rarity: 'uncommon',
+    minSizeCm: 28,
+    maxSizeCm: 54,
+    basePrice: 33,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#D97706',
+    modelScale: 1.06,
+    loreTh: 'ลำตัวสีทองแดงเงางาม มีหนวดยาวคู่หน้าไว้คลำหาเหยื่อในกระแสน้ำไหล',
+    vagueHintTh: 'ออกช่วงกลางวันถึงเย็นในคุ้งน้ำและแอ่งน้ำตก'
+  },
+  {
+    id: 'emerald-pike',
+    nameTh: 'ปลาไพก์มรกต',
+    spots: ['river', 'lake'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.1, cloudy: 1.3, rain: 1.25 },
+    rarity: 'rare',
+    minSizeCm: 54,
+    maxSizeCm: 108,
+    basePrice: 76,
+    allowedBaits: ['earthworm', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#16A34A',
+    modelScale: 1.32,
+    loreTh: 'นักล่าลำตัวยาวดุจลูกศรสีเขียวมรกต พุ่งฉกเหยื่อปลอมอย่างรวดเร็ว',
+    vagueHintTh: 'ออกช่วงเช้าถึงเย็นในแม่น้ำและทะเลสาบ ชอบเหยื่อปลอม'
+  },
+  {
+    id: 'golden-sturgeon',
+    nameTh: 'ปลาสเตอร์เจียนทอง',
+    spots: ['river'],
+    timeBands: ['dawn', 'night'],
+    weatherMult: { clear: 1.0, cloudy: 1.3, rain: 1.5 },
+    rarity: 'epic',
+    minSizeCm: 110,
+    maxSizeCm: 210,
+    basePrice: 185,
+    allowedBaits: ['earthworm', 'lure', 'lantern', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-a.glb',
+    tintHex: '#EAB308',
+    modelScale: 1.54,
+    loreTh: 'ปลาโบราณเกราะทองคำที่ว่ายลึกอยู่ใต้สะพานมรกตในยามค่ำและรุ่งสาง',
+    vagueHintTh: 'ออกช่วงเช้ามืดและดึกในคุ้งน้ำสะพานมรกต (เบ็ด T2+)'
+  },
+  {
+    id: 'pier-anchovy',
+    nameTh: 'ปลากะตักท่าเรือ',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.15, cloudy: 1.15, rain: 1.0 },
+    rarity: 'common',
+    minSizeCm: 9,
+    maxSizeCm: 16,
+    basePrice: 10,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#93C5FD',
+    modelScale: 0.6,
+    loreTh: 'ปลาตัวเล็กสีเงินวาว ว่ายเป็นฝูงใหญ่รอบเสาท่าเรือผจญภัย',
+    vagueHintTh: 'พบได้ตลอดวันรอบท่าเรือและชายฝั่ง'
+  },
+  {
+    id: 'velvet-seahorse',
+    nameTh: 'ม้าน้ำกำมะหยี่',
+    spots: ['harbor'],
+    timeBands: ['dawn', 'day', 'dusk'],
+    weatherMult: { clear: 1.3, cloudy: 1.05, rain: 0.8 },
+    rarity: 'uncommon',
+    minSizeCm: 10,
+    maxSizeCm: 19,
+    basePrice: 36,
+    allowedBaits: ['mixed', 'shrimp', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#FACC15',
+    modelScale: 0.68,
+    loreTh: 'ม้าน้ำสีเหลืองทองเกาะสาหร่ายข้างเสาไม้ท่าเรือ เป็นที่ชื่นชอบในตู้พิพิธภัณฑ์',
+    vagueHintTh: 'พบช่วงเช้าถึงเย็นอากาศแจ่มใสที่ท่าเรือผจญภัย'
+  },
+  {
+    id: 'coral-lionfish',
+    nameTh: 'ปลาสิงโตปะการัง',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ['dusk', 'night'],
+    weatherMult: { clear: 1.25, cloudy: 1.15, rain: 0.9 },
+    rarity: 'rare',
+    minSizeCm: 22,
+    maxSizeCm: 42,
+    basePrice: 78,
+    allowedBaits: ['shrimp', 'lure', 'lantern', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#F43F5E',
+    modelScale: 1.0,
+    loreTh: 'ครีบแผ่สง่างามลายแดงขาว ออกล่าเหยื่อช่วงพลบค่ำถึงกลางคืน',
+    vagueHintTh: 'ออกช่วงเย็นและดึกบริเวณท่าเรือและทะเลลึก'
+  },
+  {
+    id: 'silver-tarpon',
+    nameTh: 'ปลาตาเหลือกยักษ์',
+    spots: ['harbor', 'deepsea'],
+    timeBands: ['dawn', 'dusk'],
+    weatherMult: { clear: 1.15, cloudy: 1.3, rain: 1.3 },
+    rarity: 'epic',
+    minSizeCm: 95,
+    maxSizeCm: 190,
+    basePrice: 175,
+    allowedBaits: ['shrimp', 'lure', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-a.glb',
+    tintHex: '#E2E8F0',
+    modelScale: 1.5,
+    loreTh: 'เกล็ดเงินสะท้อนแสงดุจกระจก ชอบกระโดดพ้นน้ำเมื่อติดเบ็ดช่วงเช้าและเย็น',
+    vagueHintTh: 'ออกช่วงรุ่งเช้าและเย็นที่ท่าเรือและทะเลลึก (เบ็ด T2+)'
+  },
+  {
+    id: 'cascade-shiner',
+    nameTh: 'ปลาซิวประกายน้ำตก',
+    spots: ['waterfall', 'river'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.2, cloudy: 1.1, rain: 1.15 },
+    rarity: 'common',
+    minSizeCm: 9,
+    maxSizeCm: 17,
+    basePrice: 13,
+    allowedBaits: ALL_BAITS,
+    modelFile: 'fish-a.glb',
+    tintHex: '#67E8F9',
+    modelScale: 0.65,
+    loreTh: 'ลำตัวใสสะท้อนแสงรุ้งจากละอองน้ำตก ว่ายคล่องแคล่วในน้ำเย็น',
+    vagueHintTh: 'พบได้ตลอดวันในแอ่งน้ำตกและลำธารต้นน้ำ'
+  },
+  {
+    id: 'sapphire-grayling',
+    nameTh: 'ปลาเกรย์ลิงไพลิน',
+    spots: ['waterfall'],
+    timeBands: ['dawn', 'day'],
+    weatherMult: { clear: 1.3, cloudy: 1.2, rain: 1.0 },
+    rarity: 'uncommon',
+    minSizeCm: 26,
+    maxSizeCm: 48,
+    basePrice: 42,
+    allowedBaits: ['mixed', 'earthworm', 'lure', 'golden'],
+    modelFile: 'fish-b.glb',
+    tintHex: '#3B82F6',
+    modelScale: 1.02,
+    loreTh: 'ครีบหลังสูงสีน้ำเงินไพลิน ชอบสายน้ำใสเย็นที่ไหลลงจากยอดเขา',
+    vagueHintTh: 'ออกช่วงเช้าและกลางวันในแอ่งน้ำตกยอดเขา'
+  },
+  {
+    id: 'frost-trout',
+    nameTh: 'ปลาเทราต์น้ำค้างแข็ง',
+    spots: ['waterfall'],
+    timeBands: ['night', 'dawn'],
+    weatherMult: { clear: 1.2, cloudy: 1.3, rain: 1.2 },
+    rarity: 'rare',
+    minSizeCm: 40,
+    maxSizeCm: 76,
+    basePrice: 86,
+    allowedBaits: ['earthworm', 'lure', 'lantern', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#A5F3FC',
+    modelScale: 1.24,
+    loreTh: 'เกล็ดสีฟ้าเย็นราวเกล็ดน้ำแข็ง ปรากฏตัวเฉพาะยามอากาศเย็นจัดในแอ่งน้ำตก',
+    vagueHintTh: 'ออกช่วงดึกและเช้ามืดที่น้ำตกยอดเขา'
+  },
+  {
+    id: 'indigo-mackerel',
+    nameTh: 'ปลาทูแขกคราม',
+    spots: ['deepsea', 'harbor'],
+    timeBands: ALL_TIMES,
+    weatherMult: { clear: 1.15, cloudy: 1.2, rain: 1.15 },
+    rarity: 'uncommon',
+    minSizeCm: 30,
+    maxSizeCm: 58,
+    basePrice: 40,
+    allowedBaits: ['mixed', 'shrimp', 'lure', 'golden'],
+    modelFile: 'fish-a.glb',
+    tintHex: '#4F46E5',
+    modelScale: 1.08,
+    loreTh: 'ปลาฝูงทะเลลึกหลังสีน้ำเงินคราม ว่ายเร็วและสู้เบ็ดสนุก',
+    vagueHintTh: 'พบได้ตลอดวันในทะเลลึกและท่าเรือ'
+  },
+  {
+    id: 'deep-anglerfish',
+    nameTh: 'ปลาแองเกลอร์น้ำลึก',
+    spots: ['deepsea'],
+    timeBands: ['night'],
+    weatherMult: { clear: 1.0, cloudy: 1.3, rain: 1.5 },
+    rarity: 'rare',
+    minSizeCm: 34,
+    maxSizeCm: 68,
+    basePrice: 105,
+    allowedBaits: ['shrimp', 'lantern', 'golden'],
+    minRodTier: 2,
+    modelFile: 'fish-b.glb',
+    tintHex: '#7C3AED',
+    modelScale: 1.2,
+    loreTh: 'มีโคมไฟเรืองแสงหน้าผากไว้ล่อเหยื่อ ลอยขึ้นจากเหวลึกเฉพาะยามดึก',
+    vagueHintTh: 'ออกเฉพาะช่วงดึกในทะเลลึก ชอบตะเกียงล่อ (เบ็ด T2+)'
+  },
+  {
+    id: 'abyssal-nautilus',
+    nameTh: 'หอยงวงช้างน้ำลึก',
+    spots: ['deepsea'],
+    timeBands: ['dusk', 'night', 'dawn'],
+    weatherMult: { clear: 1.1, cloudy: 1.25, rain: 1.35 },
+    rarity: 'epic',
+    minSizeCm: 22,
+    maxSizeCm: 44,
+    basePrice: 195,
+    allowedBaits: ['shrimp', 'lantern', 'golden'],
+    minRodTier: 3,
+    modelFile: 'fish-b.glb',
+    tintHex: '#FB923C',
+    modelScale: 1.12,
+    loreTh: 'สิ่งมีชีวิตเปลือกก้นหอยลายเกลียวโบราณ ลอยขึ้นใกล้ผิวน้ำลึกในยามค่ำคืน',
+    vagueHintTh: 'ออกช่วงเย็น ดึก และเช้ามืดในทะเลลึก (เบ็ด T3+)'
+  },
+  {
+    id: 'astral-whale-calf',
+    nameTh: 'ปลาวาฬดารา',
+    spots: ['deepsea'],
+    timeBands: ['night'],
+    hourWindow: [21, 2],
+    legendaryBaseProb: 0.012,
+    requiredWeather: 'clear',
+    weatherMult: { clear: 1.0, cloudy: 0, rain: 0 },
+    rarity: 'legendary',
+    minSizeCm: 260,
+    maxSizeCm: 480,
+    basePrice: 780,
+    allowedBaits: ['lantern', 'golden'],
+    minRodTier: 3,
+    modelFile: 'fish-b.glb',
+    tintHex: '#C4B5FD',
+    modelScale: 1.88,
+    loreTh: 'วาฬน้อยลำตัวประดับลวดลายหมู่ดาว ปรากฏกายเฉพาะคืนฟ้าเปิดกลางทะเลลึก',
+    vagueHintTh: 'ปรากฏในทะเลลึกช่วงดึก 21:00–02:00 น. คืนฟ้าใส',
+    legendaryHintTh: 'ช่วง 21:00–02:00 น. ที่ทะเลลึกปลายแหลม คืนฟ้าใส ใช้ตะเกียงล่อหรือเหยื่อทองคำ (เบ็ด T3+)'
+  },
+
   // =========================================================================
   // 6 LEGENDARY FISH (All windows >= 3h; 5 of 6 playable during 06:00-23:00!)
   // =========================================================================
@@ -1062,6 +1774,12 @@ export const FISH_CATALOG: FishSpeciesConfig[] = [
   }
 ];
 
+/** Complete unified catalog: 65 base species + 155 expansion species = 220 total species */
+export const FISH_CATALOG: FishSpeciesConfig[] = [
+  ...BASE_FISH_CATALOG_65,
+  ...FISH_CATALOG_ADDITIONS_155
+];
+
 export function getTimeBandForHour(hour: number): WorldTimeBand {
   const h = ((Math.floor(hour) % 24) + 24) % 24;
   if (h >= 5 && h < 8) return 'dawn';
@@ -1096,24 +1814,37 @@ export function computeReactionMs(spot: FishingSpotConfig, rarity: FishRarity): 
 }
 
 export interface StruggleTuning {
-  tensionHoldCalm: number;
-  tensionHoldThrash: number;
-  tensionReleaseCalm: number;
-  tensionReleaseThrash: number;
-  progressHoldCalm: number;
-  progressHoldThrash: number;
-  progressDecay: number;
-  cycleTicks: number;
-  thrashStartTick: number;
+  /** Base width (%) of the green catch bar before rod tier bonus */
+  barSize: number;
+  /** Max fish swim speed (% of track per second) */
+  fishMaxSpeed: number;
+  /** Fish steering acceleration (% per s^2) */
+  fishAccel: number;
+  /** Min/max seconds before fish picks a new swim target */
+  retargetMinSec: number;
+  retargetMaxSec: number;
+  /** Probability (0..1) of a sudden dart/dash on retarget */
+  dartChance: number;
+  /** Catch progress gained per second while fish is inside green bar */
+  progressGainPerSec: number;
+  /** Catch progress LOST per second while fish escapes outside green bar */
+  progressLossPerSec: number;
+  /** Starting distance from shore in meters (visual feedback) */
+  baseDistanceM: number;
 }
 
-/** Per-rarity pull-vs-release struggle tuning (55ms tick): common ~2.5-3s, rare ~5-6s, legendary ~9-12s */
+/**
+ * Stardew-style per-rarity fishing fight tuning:
+ * - Common: wide bar, gentle swim, forgiving loss rate
+ * - Rare/Epic: narrower bar, frequent darts, noticeable progress drop when off-target
+ * - Legendary: tight bar, erratic high-speed dashes, rapid escape if you lose the fish!
+ */
 export const STRUGGLE_BY_RARITY: Record<FishRarity, StruggleTuning> = {
-  common:    { tensionHoldCalm: 1.4, tensionHoldThrash: 3.4, tensionReleaseCalm: 4.5, tensionReleaseThrash: 2.8, progressHoldCalm: 3.6, progressHoldThrash: 1.6, progressDecay: 0.15, cycleTicks: 46, thrashStartTick: 32 },
-  uncommon:  { tensionHoldCalm: 1.9, tensionHoldThrash: 4.2, tensionReleaseCalm: 4.1, tensionReleaseThrash: 2.4, progressHoldCalm: 2.8, progressHoldThrash: 1.2, progressDecay: 0.22, cycleTicks: 44, thrashStartTick: 28 },
-  rare:      { tensionHoldCalm: 2.3, tensionHoldThrash: 4.9, tensionReleaseCalm: 3.8, tensionReleaseThrash: 2.1, progressHoldCalm: 2.3, progressHoldThrash: 1.0, progressDecay: 0.30, cycleTicks: 42, thrashStartTick: 25 },
-  epic:      { tensionHoldCalm: 2.7, tensionHoldThrash: 5.5, tensionReleaseCalm: 3.5, tensionReleaseThrash: 1.9, progressHoldCalm: 1.9, progressHoldThrash: 0.85, progressDecay: 0.36, cycleTicks: 40, thrashStartTick: 22 },
-  legendary: { tensionHoldCalm: 3.1, tensionHoldThrash: 6.2, tensionReleaseCalm: 3.2, tensionReleaseThrash: 1.7, progressHoldCalm: 1.55, progressHoldThrash: 0.7, progressDecay: 0.42, cycleTicks: 38, thrashStartTick: 20 }
+  common:    { barSize: 34, fishMaxSpeed: 28, fishAccel: 58,  retargetMinSec: 1.25, retargetMaxSec: 2.1,  dartChance: 0.08, progressGainPerSec: 24, progressLossPerSec: 15, baseDistanceM: 8 },
+  uncommon:  { barSize: 28, fishMaxSpeed: 42, fishAccel: 95,  retargetMinSec: 0.90, retargetMaxSec: 1.65, dartChance: 0.20, progressGainPerSec: 21, progressLossPerSec: 19, baseDistanceM: 12 },
+  rare:      { barSize: 23, fishMaxSpeed: 58, fishAccel: 150, retargetMinSec: 0.65, retargetMaxSec: 1.25, dartChance: 0.36, progressGainPerSec: 18, progressLossPerSec: 23, baseDistanceM: 16 },
+  epic:      { barSize: 19, fishMaxSpeed: 74, fishAccel: 215, retargetMinSec: 0.45, retargetMaxSec: 0.95, dartChance: 0.52, progressGainPerSec: 16, progressLossPerSec: 27, baseDistanceM: 22 },
+  legendary: { barSize: 16, fishMaxSpeed: 92, fishAccel: 285, retargetMinSec: 0.30, retargetMaxSec: 0.72, dartChance: 0.68, progressGainPerSec: 14, progressLossPerSec: 32, baseDistanceM: 30 }
 };
 
 export function shouldTriggerStruggle(_spot: FishingSpotConfig, _species: FishSpeciesConfig, _sizeCm: number): boolean {
@@ -1126,10 +1857,22 @@ export function getAvailableFish(
   time: WorldTimeBand,
   weather: WorldWeatherKind,
   bait?: BaitId,
-  hour?: number
+  hour?: number,
+  activeEventIds?: string[]
 ): FishSpeciesConfig[] {
+  // Strictly respect comingSoon spot locks: never allow catches in unopened zones
+  const spotCfg = FISHING_SPOTS.find((s) => s.id === spot);
+  if (!spotCfg || spotCfg.comingSoon) return [];
+
   return FISH_CATALOG.filter((f) => {
-    if (!f.spots.includes(spot as ActiveFishingSpotId)) return false;
+    if (f.comingSoonSpot) return false;
+    if (!f.spots.includes(spot)) return false;
+    // Event-exclusive species ONLY spawn when their required in-game event is active!
+    if (f.eventOnly) {
+      if (!f.requiredEventId || !activeEventIds || !activeEventIds.includes(f.requiredEventId)) {
+        return false;
+      }
+    }
     if (f.hourWindow !== undefined) {
       if (hour === undefined) return false;
       const inMain = isHourInWindow(hour, f.hourWindow);
@@ -1160,16 +1903,18 @@ export function rollCatchFish(
   extraRareMult = 1.0,
   hour?: number,
   dryStreak = 0,
-  forceLegendaryId?: string | null
+  forceLegendaryId?: string | null,
+  activeEventIds?: string[],
+  eventRarityMult?: (rarity: FishRarity) => number
 ): RolledCatch | null {
   if (forceLegendaryId) {
     const forced = FISH_CATALOG.find((f) => f.id === forceLegendaryId);
     if (forced) return finalizeRoll(forced);
   }
 
-  let pool = getAvailableFish(spot, time, weather, bait, hour);
+  let pool = getAvailableFish(spot, time, weather, bait, hour, activeEventIds);
   if (pool.length === 0) {
-    pool = getAvailableFish(spot, time, weather, undefined, hour).filter((f) => f.rarity !== 'legendary');
+    pool = getAvailableFish(spot, time, weather, undefined, hour, activeEventIds).filter((f) => f.rarity !== 'legendary');
   }
   if (pool.length === 0) return null;
 
@@ -1198,8 +1943,9 @@ export function rollCatchFish(
   const weighted = activePool.map((f) => {
     const baseW = RARITY_WEIGHTS[f.rarity];
     const wMult = f.weatherMult[weather] ?? 1.0;
+    const evMult = eventRarityMult ? eventRarityMult(f.rarity) : 1.0;
     const isRarePlus = f.rarity === 'rare' || f.rarity === 'epic' || f.rarity === 'legendary';
-    return { fish: f, weight: baseW * wMult * (isRarePlus ? rareBoost * pityRareMult : 1.0) };
+    return { fish: f, weight: baseW * wMult * evMult * (isRarePlus ? rareBoost * pityRareMult : 1.0) };
   });
 
   const total = weighted.reduce((acc, item) => acc + item.weight, 0);

@@ -98,17 +98,64 @@ export class LivingMovementSystem {
 
   private readonly exclusions: ExclusionCircle[] = [];
   private getTerrainHeight: (x: number, z: number) => number = () => 0.35;
+  private gridWalkableCheck: ((x: number, z: number) => boolean) | null = null;
   private oceanY = -0.55;
 
   setEnvironment(
     getTerrainHeight: (x: number, z: number) => number,
     exclusions: ExclusionCircle[],
-    oceanY = -0.55
+    oceanY = -0.55,
+    gridWalkableCheck?: (x: number, z: number) => boolean
   ): void {
     this.getTerrainHeight = getTerrainHeight;
     this.exclusions.length = 0;
     this.exclusions.push(...exclusions);
     this.oceanY = oceanY;
+    this.gridWalkableCheck = gridWalkableCheck ?? null;
+    // Snap any already-registered ground agents that spawned in a blocked cell onto walkable ground
+    if (this.gridWalkableCheck) {
+      for (let i = 0; i < this.agents.length; i++) {
+        const a = this.agents[i];
+        if (a.mode === 'fish' || a.mode === 'dolphin' || a.mode === 'butterfly') continue;
+        if (!this.gridWalkableCheck(a.x, a.z)) {
+          const snapped = this.findNearestWalkablePos(a.x, a.z);
+          if (snapped) {
+            a.x = snapped[0];
+            a.z = snapped[1];
+            a.homeX = snapped[0];
+            a.homeZ = snapped[1];
+            a.y = this.getTerrainHeight(a.x, a.z);
+            a.group.position.set(a.x, a.y, a.z);
+            this.pickNewWaypoint(a);
+          }
+        }
+      }
+    }
+  }
+
+  private findNearestWalkablePos(x: number, z: number): [number, number] | null {
+    if (!this.gridWalkableCheck) return [x, z];
+    if (this.gridWalkableCheck(x, z)) return [x, z];
+    for (let r = 0.5; r <= 12.0; r += 0.5) {
+      for (let k = 0; k < 16; k++) {
+        const ang = (k / 16) * Math.PI * 2;
+        const cx = x + Math.cos(ang) * r;
+        const cz = z + Math.sin(ang) * r;
+        if (this.gridWalkableCheck(cx, cz)) return [cx, cz];
+      }
+    }
+    return null;
+  }
+
+  getGroundAgentPositions(): Array<{ x: number; y: number; z: number }> {
+    const out: Array<{ x: number; y: number; z: number }> = [];
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (a.mode === 'ground' || a.mode === 'procedural' || a.mode === 'crab') {
+        out.push({ x: a.x, y: a.y, z: a.z });
+      }
+    }
+    return out;
   }
 
   addAgent(cfg: LivingAgentConfig): void {
@@ -122,8 +169,20 @@ export class LivingMovementSystem {
 
     const isWater = cfg.mode === 'fish' || cfg.mode === 'dolphin';
     const orbitAngle = cfg.phase;
-    const initX = isWater ? Math.cos(orbitAngle) * (cfg.orbitRadius ?? 60) : cfg.homeX;
-    const initZ = isWater ? Math.sin(orbitAngle) * (cfg.orbitRadius ?? 60) : cfg.homeZ;
+    let initX = isWater ? Math.cos(orbitAngle) * (cfg.orbitRadius ?? 60) : cfg.homeX;
+    let initZ = isWater ? Math.sin(orbitAngle) * (cfg.orbitRadius ?? 60) : cfg.homeZ;
+    // If a ground agent spawns in a blocked cell, snap cleanly onto nearest walkable ground
+    let safeHomeX = cfg.homeX;
+    let safeHomeZ = cfg.homeZ;
+    if (!isWater && cfg.mode !== 'butterfly' && this.gridWalkableCheck && !this.gridWalkableCheck(initX, initZ)) {
+      const snapped = this.findNearestWalkablePos(initX, initZ);
+      if (snapped) {
+        initX = snapped[0];
+        initZ = snapped[1];
+        safeHomeX = snapped[0];
+        safeHomeZ = snapped[1];
+      }
+    }
     const initHeading = isWater ? -orbitAngle : (seed % (Math.PI * 2));
 
     cfg.group.position.set(initX, initY, initZ);
@@ -131,6 +190,8 @@ export class LivingMovementSystem {
 
     const agent = {
       ...cfg,
+      homeX: safeHomeX,
+      homeZ: safeHomeZ,
       x: initX,
       y: initY,
       z: initZ,
@@ -177,7 +238,11 @@ export class LivingMovementSystem {
     if (bounds) {
       if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) return true;
     }
-    // Keep land creatures out of ocean/deep shore
+    // Use shared WorldCollisionService walkability grid when available (single source of truth!)
+    if (this.gridWalkableCheck) {
+      return !this.gridWalkableCheck(x, z);
+    }
+    // Fallback if grid not yet built
     if (Math.hypot(x, z) > 45.5) return true;
     for (let i = 0; i < this.exclusions.length; i++) {
       const ex = this.exclusions[i];
@@ -298,10 +363,10 @@ export class LivingMovementSystem {
 
         const nx = a.x + Math.sin(a.heading) * a.speed * dt;
         const nz = a.z + Math.cos(a.heading) * a.speed * dt;
+        const nextCollisionBlocked = this.gridWalkableCheck ? !this.gridWalkableCheck(nx, nz) : false;
         const nextBlocked = this.isBlocked(nx, nz, a.bounds);
         const curBlocked = this.isBlocked(a.x, a.z, a.bounds);
-        if (!nextBlocked || curBlocked) {
-          // If somehow spawned inside an exclusion zone, allow escaping outward rather than walking in place forever!
+        if (!nextCollisionBlocked && (!nextBlocked || curBlocked)) {
           a.x = nx;
           a.z = nz;
         } else {

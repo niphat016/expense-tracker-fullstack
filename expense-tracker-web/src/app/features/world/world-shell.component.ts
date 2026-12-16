@@ -12,6 +12,10 @@ import { FishingShopComponent } from './fishing/fishing-shop.component';
 import { AnglerRankModalComponent } from './fishing/angler-rank-modal.component';
 import { FishStallUiComponent } from './fishing/fish-stall-ui.component';
 import { FishBagUiComponent } from './fishing/fish-bag-ui.component';
+import { AquariumHallUiComponent } from './fishing/aquarium-hall-ui.component';
+import { AquariumService } from './fishing/aquarium.service';
+import { FishingEventBoardUiComponent } from './fishing/fishing-event-board-ui.component';
+import { FishingEventService } from './fishing/fishing-event.service';
 import { FishStallService } from './fishing/fish-stall.service';
 import { FishInventoryService } from './fishing/fish-inventory.service';
 import { FishMarketService } from './fishing/fish-market.service';
@@ -44,6 +48,8 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     AnglerRankModalComponent,
     FishStallUiComponent,
     FishBagUiComponent,
+    AquariumHallUiComponent,
+    FishingEventBoardUiComponent,
     EventUiComponent
   ],
   template: `
@@ -132,6 +138,14 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
             <span>🏪</span>
             <span class="hud-btn-text">ร้านปลาของฉัน</span>
           </button>
+          <button type="button" (click)="aquarium.openModal()" aria-label="เปิดพิพิธภัณฑ์ตู้ปลา" class="hud-btn">
+            <span>🏛️</span>
+            <span class="hud-btn-text">พิพิธภัณฑ์ ({{ aquarium.displayedCount() }})</span>
+          </button>
+          <button type="button" (click)="fishEvents.openBoard()" aria-label="เปิดกระดานอีเวนต์ตกปลาพิเศษ" class="hud-btn">
+            <span>🌠</span>
+            <span class="hud-btn-text">อีเวนต์ปลา ({{ fishEvents.activeEvents().length }})</span>
+          </button>
           <button type="button" (click)="fishing.anglerRank.openModal()" aria-label="เปิดหน้า Angler Rank" class="hud-btn">
             <span>🏅</span>
             <span class="hud-btn-text">Rank {{ fishing.anglerRank.rank() }}</span>
@@ -144,15 +158,15 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
             [class.active]="!sfx.muted()">
             <span>{{ sfx.muted() ? '🔇' : '🔊' }}</span>
           </button>
-          <button type="button" (click)="sfx.playTap(); clock.cycleVisualPreview()" [attr.aria-label]="'โหมดดูภาพเวลาฉาก: ' + timeLabel()" class="hud-btn">
+          <span class="hud-btn" style="cursor:default" [attr.aria-label]="'ช่วงเวลาในเกม: ' + timeLabel() + ' ' + clock.formattedTime()">
             <span>{{ timeIcon() }}</span>
-            <span class="hud-btn-text">{{ timeLabel() }}</span>
-          </button>
-          <button type="button" (click)="sfx.playTap(); weatherSvc.cycleVisualWeather()" [attr.aria-label]="'สลับสภาพอากาศ: ' + weatherLabel()" class="hud-btn">
+            <span class="hud-btn-text">{{ timeLabel() }} {{ clock.formattedTime() }}</span>
+          </span>
+          <span class="hud-btn" style="cursor:default" [attr.aria-label]="'สภาพอากาศปัจจุบัน: ' + weatherLabel()">
             <span>{{ weatherIcon() }}</span>
             <span class="hud-btn-text">{{ weatherLabel() }}</span>
-          </button>
-          <button type="button" (click)="sfx.playTap(); world.cycleQuality()" [attr.aria-label]="'ปรับคุณภาพกราฟิก: ' + world.quality()" class="hud-btn">
+          </span>
+          <button type="button" (click)="onCycleQuality()" [attr.aria-label]="'ปรับคุณภาพกราฟิก: ' + world.quality()" class="hud-btn">
             <span>⚙️</span>
           </button>
           <button type="button" (click)="sfx.playTap(); world.photoMode.set(true)" aria-label="โหมดถ่ายภาพ" class="hud-btn">
@@ -281,7 +295,11 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
       <app-angler-rank-modal />
       <app-fish-stall-ui />
       <app-fish-bag-ui />
-      <app-event-ui />
+      <app-aquarium-hall-ui />
+      <app-fishing-event-board-ui />
+      @if (!world.photoMode() && fishing.sceneSvc.sceneState() === 'WORLD' && !islandRef?.inHouse()) {
+        <app-event-ui />
+      }
     </div>
   `,
   styles: [`
@@ -313,8 +331,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .hud-btn{height:34px;padding:0 10px;border-radius:12px;color:#ECFDF5;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:5px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
     .hud-btn.active{background:#10B981;color:#062825;border-color:#6EE7B7}
     .hud-btn-text{display:none}@media(min-width:640px){.hud-btn-text{display:inline}}
-    .minimap-drawer{position:absolute;top:102px;right:10px;z-index:35;width:240px;max-height:56%;overflow-y:auto;border-radius:18px;padding:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;pointer-events:auto}
-    @media(min-width:640px){.minimap-drawer{top:56px}}
+    .minimap-drawer{position:fixed;top:106px;right:52px;z-index:10035;width:240px;max-height:56%;overflow-y:auto;border-radius:18px;padding:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:6px;pointer-events:auto}
     .minimap-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:#6EE7B7;padding:2px 4px}
     .minimap-close,.game-modal-close{border-radius:999px;border:1px solid #334155;background:#0F172A;color:#CBD5E1;cursor:pointer}
     .minimap-close{width:24px;height:24px;font-size:12px}
@@ -328,7 +345,7 @@ type DockModalKey = 'quests' | 'collections' | 'companion' | 'achievements' | 'e
     .dock-btn:hover{background:rgba(30,41,59,.8)}.dock-btn.active{background:#10B981;color:#062825;font-weight:800;box-shadow:0 4px 14px rgba(16,185,129,.4)}
     .dock-emoji{font-size:17px;line-height:1}.dock-label{font-size:10px;font-weight:700;margin-top:3px;white-space:nowrap}
     .dock-badge{position:absolute;top:1px;right:2px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#F4C76A;color:#062825;font-size:9px;font-weight:900;display:flex;align-items:center;justify-content:center}
-    .game-modal-backdrop{position:absolute;inset:0;z-index:40;background:rgba(2,6,23,.7);display:flex;align-items:flex-end;justify-content:center}
+    .game-modal-backdrop{position:fixed;inset:0;z-index:10120;background:rgba(2,6,23,.74);display:flex;align-items:flex-end;justify-content:center}
     @media(min-width:640px){.game-modal-backdrop{align-items:center;padding:16px}}
     .game-modal{width:100%;max-width:720px;max-height:84%;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:#0B1120;border:1px solid rgba(16,185,129,.4);box-shadow:0 20px 50px rgba(0,0,0,.65);overflow:hidden}
     @media(min-width:640px){.game-modal{border-radius:22px}}
@@ -353,6 +370,8 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   readonly fishInv = inject(FishInventoryService);
   readonly fishMarket = inject(FishMarketService);
   readonly fishStall = inject(FishStallService);
+  readonly aquarium = inject(AquariumService);
+  readonly fishEvents = inject(FishingEventService);
   readonly eventCal = inject(EventCalendarService);
   dailyGemsCount = 0;
 
@@ -382,6 +401,8 @@ export class WorldShellComponent implements OnInit, OnDestroy {
         this.fishInv.initForUser(s.profile.userId);
         this.fishMarket.initForUser(s.profile.userId);
         this.fishStall.initForUser(s.profile.userId);
+        this.aquarium.initForUser(s.profile.userId);
+        this.fishEvents.initForUser(s.profile.userId);
         this.eventCal.initForUser(s.profile.userId);
       }
     });
@@ -440,17 +461,19 @@ export class WorldShellComponent implements OnInit, OnDestroy {
   }
 
   timeIcon(): string {
-    switch (this.clock.visualTimeOfDay()) {
-      case 'sunset': return '🌅';
+    switch (this.clock.timeBand()) {
+      case 'dawn': return '🌅';
+      case 'dusk': return '🌇';
       case 'night': return '🌙';
       default: return '☀️';
     }
   }
 
   timeLabel(): string {
-    switch (this.clock.visualTimeOfDay()) {
-      case 'sunset': return 'ยามเย็น';
-      case 'night': return 'กลางคืน';
+    switch (this.clock.timeBand()) {
+      case 'dawn': return 'เช้า';
+      case 'dusk': return 'เย็น';
+      case 'night': return 'ดึก';
       default: return 'กลางวัน';
     }
   }
@@ -487,5 +510,13 @@ export class WorldShellComponent implements OnInit, OnDestroy {
     this.sfx.playCardOpen();
     const ok = this.islandRef?.captureScreenshot();
     this.world.showToast(ok ? 'บันทึกภาพ Spendly World แล้ว 📸' : 'ไม่สามารถบันทึกภาพได้ในขณะนี้');
+  }
+
+  onCycleQuality(): void {
+    this.sfx.playTap();
+    this.world.cycleQuality();
+    const q = this.world.quality();
+    const label = q === 'high' ? 'สูง (High)' : q === 'low' ? 'ประหยัด (Low)' : 'ปานกลาง (Medium)';
+    this.world.showToast(`⚙️ คุณภาพกราฟิก: ${label}`);
   }
 }

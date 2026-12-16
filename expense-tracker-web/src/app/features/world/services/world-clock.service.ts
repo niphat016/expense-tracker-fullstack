@@ -10,43 +10,43 @@ export class WorldClockService {
         window.location.hostname === '127.0.0.1' ||
         window.location.search.includes('dev=1')));
 
-  /** Dev-only locked hour override (0..23); null = live real device time */
+  /** Dev-only locked hour override (0..23); null = live 12h=1-day game time derived from real clock */
   readonly devHourOverride = signal<number | null>(null);
-  /** Visual-only preview override (from the top HUD sun/moon button) — does NOT affect fish! */
+  /** Visual preview kept null (HUD time is read-only & follows real 12h=1-day clock) */
   readonly visualPreviewTimeOfDay = signal<'day' | 'sunset' | 'night' | null>(null);
 
   private readonly tickMs = signal<number>(Date.now());
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  readonly currentHour = computed<number>(() => {
+  /** Total in-game minutes (0..1439): 12 real hours = 1 full 24h in-game day (2x real clock) */
+  private readonly gameTotalMinutes = computed<number>(() => {
     const ov = this.devHourOverride();
-    if (ov !== null) return ((ov % 24) + 24) % 24;
-    return new Date(this.tickMs()).getHours();
+    if (ov !== null) return (((ov % 24) + 24) % 24) * 60;
+    const d = new Date(this.tickMs());
+    const realMins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    return (realMins * 2) % 1440;
   });
 
-  /** Continuous fractional hour (0.0 - 23.99) for smooth real-time East->West sun/moon arc */
-  readonly fractionalHour = computed<number>(() => {
-    const ov = this.devHourOverride();
-    if (ov !== null) return ((ov % 24) + 24) % 24;
-    const d = new Date(this.tickMs());
-    return d.getHours() + d.getMinutes() / 60;
-  });
+  readonly currentHour = computed<number>(() => Math.floor(this.gameTotalMinutes() / 60) % 24);
+
+  /** Continuous fractional in-game hour (0.0 - 23.99) for smooth East->West sun/moon arc */
+  readonly fractionalHour = computed<number>(() => this.gameTotalMinutes() / 60);
 
   readonly formattedTime = computed<string>(() => {
     const ov = this.devHourOverride();
-    if (ov !== null) return `${String(ov).padStart(2, '0')}:00 (Dev)`;
-    const d = new Date(this.tickMs());
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    if (ov !== null) return `${String(((ov % 24) + 24) % 24).padStart(2, '0')}:00 (Dev)`;
+    const total = Math.floor(this.gameTotalMinutes());
+    const hh = Math.floor(total / 60) % 24;
+    const mm = total % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   });
 
-  /** Real (or dev-locked) time band used for fish spawning */
+  /** In-game time band (12 real hours = 1 game day: เช้า / กลางวัน / เย็น / ดึก) */
   readonly timeBand = computed<WorldTimeBand>(() => getTimeBandForHour(this.currentHour()));
   readonly timeBandLabel = computed<string>(() => TIME_BAND_LABELS[this.timeBand()]);
 
-  /** Visual lighting mode for the 3D island (auto matches real time unless user clicks visual preview button) */
+  /** Visual lighting mode for the 3D island (strictly follows in-game clock, read-only for players) */
   readonly visualTimeOfDay = computed<'day' | 'sunset' | 'night'>(() => {
-    const preview = this.visualPreviewTimeOfDay();
-    if (preview) return preview;
     const band = this.timeBand();
     if (band === 'dawn' || band === 'dusk') return 'sunset';
     if (band === 'night') return 'night';
@@ -55,7 +55,8 @@ export class WorldClockService {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      this.timer = setInterval(() => this.tickMs.set(Date.now()), 30_000);
+      // 1 in-game minute = 30 real seconds -> poll every 15s for smooth updates
+      this.timer = setInterval(() => this.tickMs.set(Date.now()), 15_000);
     }
   }
 
